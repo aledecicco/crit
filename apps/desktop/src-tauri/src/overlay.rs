@@ -84,7 +84,8 @@ pub struct Overlay {
     /// Data Dragon version, for icons.
     pub version: String,
     pub champion: String,
-    pub role: Role,
+    /// The player's role; `None` in a mode without roles, such as ARAM.
+    pub role: Option<Role>,
     /// Whole seconds since the game started, for the countdowns to `respawns`.
     pub time: u32,
     /// The player's minions and monsters. The game counts them in tens; `CsCount` counts on between.
@@ -630,7 +631,7 @@ mod tests {
         assert_eq!(overlay.items.len(), build.main.core_items.len());
         assert!(overlay.items[0].owned);
         assert!(overlay.items[1..].iter().all(|i| !i.owned));
-        assert_eq!(overlay.role, Role::Middle);
+        assert_eq!(overlay.role, Some(Role::Middle));
         assert!((overlay.cs_per_minute - 7.5).abs() < 1e-9);
         assert_eq!(overlay.skill_order, build.main.skill_order);
     }

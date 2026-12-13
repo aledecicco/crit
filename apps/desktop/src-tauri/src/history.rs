@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use crit_types::badges::{self, Feats};
-use crit_types::{Badge, Role, Spread};
+use crit_types::{Badge, GameMode, Role, Spread};
 use lcu::identity::Identity;
 use lcu::live::{DeathEvent, Kills, LiveGame};
 use lcu::scoreboard::Teams;
@@ -42,6 +42,9 @@ pub struct GameRecord {
     #[serde(default)]
     pub skin: Option<u16>,
     pub role: Option<Role>,
+    /// The kind of game it was. Games recorded before Crit kept it read as Summoner's Rift's.
+    #[serde(default)]
+    pub mode: GameMode,
     /// The enemy champion in the same role.
     pub opponent: Option<String>,
     /// `None` when the game's end was not seen, as when the client closed first.
@@ -156,6 +159,7 @@ const ULTIMATE_LEVELS: [u8; 3] = [6, 11, 16];
 /// One game as it is being played.
 #[derive(Debug, Clone, Default)]
 pub struct Tape {
+    mode: GameMode,
     champion: String,
     skin: Option<u16>,
     role: Option<Role>,
@@ -227,6 +231,7 @@ impl Tape {
         let first = self.champion.is_empty();
         if first {
             self.champion.clone_from(&game.champion);
+            self.mode = game.mode;
             self.role = game.position;
             self.opponent = game
                 .players
@@ -282,6 +287,7 @@ impl Tape {
             champion: self.champion,
             skin: self.skin,
             role: self.role,
+            mode: self.mode,
             opponent: self.opponent,
             won: self.won,
             seconds,

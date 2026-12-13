@@ -36,8 +36,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use builds::BuildView;
-use crit_types::{ChampionId, GameClaim, Matchups, Patch, RankFilter, Region, RiotId, Role, StatsSnapshot};
+use builds::{BuildView, Slot};
+use crit_types::{ChampionId, GameClaim, GameMode, Matchups, Patch, RankFilter, Region, RiotId, Role, StatsSnapshot};
 use ddragon::{Catalog, ChampionDetail, GameData};
 use futures_util::future::join_all;
 use lcu::champ_select::ChampSelect;
@@ -132,7 +132,7 @@ struct AppState {
 }
 
 /// What the overlay follows for one champion and role: its build, and pace when known.
-type OverlayPlan = (String, Role, BuildView, Option<crit_types::Benchmark>);
+type OverlayPlan = (String, Slot, BuildView, Option<crit_types::Benchmark>);
 
 #[derive(Debug, Serialize)]
 struct StatsResponse {
@@ -170,12 +170,23 @@ impl AppState {
         self.game_data.get_or_try_init(|| ddragon::fetch_game_data(&self.http, &self.ddragon_url, version)).await
     }
 
-    async fn build(&self, slug: &str, role: Role, rank: RankFilter) -> Result<BuildView, Error> {
+    /// A champion's builds in a role, or in a mode without roles.
+    async fn build(&self, slug: &str, slot: impl Into<Slot>, rank: RankFilter) -> Result<BuildView, Error> {
         let champion = self.champion(slug).await?;
         let patch = &self.catalog().await?.patch;
         let data = self.game_data().await?;
-        let build = self.stats.build(&self.http, &champion, role, patch, rank, data).await?;
+        let build = match slot.into() {
+            Slot::Role(role) => self.stats.build(&self.http, &champion, role, patch, rank, data).await?,
+            Slot::Mode(mode) => self.stats.mode_build(&self.http, &champion, mode, patch, data).await?,
+        };
         builds::resolve(&build, data)
+    }
+
+    /// Every champion's games and wins in a mode without roles, on the catalog's patch.
+    async fn mode_stats(&self, mode: GameMode) -> Result<crit_types::ModeStats, Error> {
+        let catalog = self.catalog().await?;
+        let champions: Vec<ChampionId> = catalog.champions.iter().map(|c| c.id).collect();
+        self.stats.mode_stats(&self.http, &catalog.patch, mode, &champions).await
     }
 
     /// Writes the chosen build's rune page into the client, named after the champion and role.
@@ -184,13 +195,13 @@ impl AppState {
         &self,
         rest: &Rest,
         slug: &str,
-        role: Role,
+        slot: Slot,
         rank: RankFilter,
         choice: usize,
     ) -> Result<Option<String>, Error> {
-        let builds = self.build(slug, role, rank).await?;
+        let builds = self.build(slug, slot, rank).await?;
         let build = builds.choice(choice)?;
-        let title = format!("{} {}", self.champion(slug).await?.name, role_label(role));
+        let title = format!("{} {}", self.champion(slug).await?.name, slot.label());
         Ok(lcu::import::import_runes(rest, &title, &build.page).await?)
     }
 
@@ -198,11 +209,11 @@ impl AppState {
         &self,
         rest: &Rest,
         slug: &str,
-        role: Role,
+        slot: Slot,
         rank: RankFilter,
         choice: usize,
     ) -> Result<(), Error> {
-        let builds = self.build(slug, role, rank).await?;
+        let builds = self.build(slug, slot, rank).await?;
         let build = builds.choice(choice)?;
         let spells = [build.summoner_spells[0].id, build.summoner_spells[1].id];
         Ok(lcu::import::import_spells(rest, spells).await?)
@@ -213,14 +224,14 @@ impl AppState {
         &self,
         rest: &Rest,
         slug: &str,
-        role: Role,
+        slot: Slot,
         rank: RankFilter,
         choice: usize,
     ) -> Result<(), Error> {
-        let builds = self.build(slug, role, rank).await?;
+        let builds = self.build(slug, slot, rank).await?;
         let build = builds.choice(choice)?;
         let champion = self.champion(slug).await?;
-        let title = format!("{} {}", champion.name, role_label(role));
+        let title = format!("{} {}", champion.name, slot.label());
         let block = |title: &str, items: &[ddragon::Item]| lcu::import::ItemBlock {
             title: title.to_owned(),
             items: items.iter().map(|i| i.id).collect(),
@@ -230,15 +241,19 @@ impl AppState {
     }
 
     /// What the overlay shows for a snapshot of the game, with what the game's record has `seen` of
-    /// it. `None` outside Summoner's Rift's roles, such as ARAM, which has no builds.
+    /// it. `None` on Summoner's Rift while the game names no role, and in a mode Crit has no build
+    /// for. A mode without roles, such as ARAM, has its own build and no usual pace.
     async fn overlay(&self, game: &LiveGame, seen: overlay::Seen) -> Result<Option<Overlay>, Error> {
-        let Some(role) = game.position else { return Ok(None) };
+        let Some(slot) = Slot::of(game.mode, game.position) else { return Ok(None) };
         let mut cached = self.overlay_build.lock().await;
-        if !cached.as_ref().is_some_and(|(slug, r, ..)| *slug == game.champion && *r == role) {
-            let build = self.build(&game.champion, role, RankFilter::default()).await?;
+        if !cached.as_ref().is_some_and(|(slug, s, ..)| *slug == game.champion && *s == slot) {
+            let build = self.build(&game.champion, slot, RankFilter::default()).await?;
             // Pace is extra: without a benchmark the overlay still shows the build.
-            let benchmark = self.benchmark(&game.champion, role, RankFilter::default()).await.ok().flatten();
-            *cached = Some((game.champion.clone(), role, build, benchmark));
+            let benchmark = match slot.role() {
+                Some(role) => self.benchmark(&game.champion, role, RankFilter::default()).await.ok().flatten(),
+                None => None,
+            };
+            *cached = Some((game.champion.clone(), slot, build, benchmark));
         }
         let champion = self.champion(&game.champion).await?;
         let (name, free_ranks) = (&champion.name, champion.free_ranks());
@@ -537,10 +552,22 @@ async fn stats(state: tauri::State<'_, AppState>, rank: RankFilter) -> Result<St
 async fn build(
     state: tauri::State<'_, AppState>,
     slug: String,
-    role: Role,
+    role: Option<Role>,
     rank: RankFilter,
+    mode: Option<GameMode>,
 ) -> Result<BuildView, Error> {
-    state.build(&slug, role, rank).await
+    state.build(&slug, slot(mode, role)?, rank).await
+}
+
+/// The slot a window asks a build for: a role on Summoner's Rift, the mode elsewhere.
+fn slot(mode: Option<GameMode>, role: Option<Role>) -> Result<Slot, Error> {
+    Slot::of(mode.unwrap_or_default(), role).ok_or(Error::Malformed("a build on Summoner's Rift needs a role"))
+}
+
+/// Every champion's games and wins in a mode without roles, such as ARAM.
+#[tauri::command]
+async fn mode_stats(state: tauri::State<'_, AppState>, mode: GameMode) -> Result<crit_types::ModeStats, Error> {
+    state.mode_stats(mode).await
 }
 
 /// Each account's focus goal and its past results, and the game being tracked.
@@ -792,8 +819,10 @@ async fn overlay_for(handle: &tauri::AppHandle, game: Option<LiveGame>) -> Optio
     let owner = owner.as_deref();
     if let Some(game) = game {
         let seen = log.follow(&game, owner);
+        // The focus goal is a Summoner's Rift mark: no other mode counts for it or shows it.
+        let goal = if game.mode.has_lanes() { goals.follow(&game, owner) } else { None };
         handle.state::<AppState>().overlay(&game, seen).await.ok().flatten().map(|mut o| {
-            o.goal = goals.follow(&game, owner);
+            o.goal = goal;
             o
         })
     } else {
@@ -1511,17 +1540,6 @@ async fn matchups(
     state.matchups(&champions, role, rank).await
 }
 
-/// As the UI labels roles.
-const fn role_label(role: Role) -> &'static str {
-    match role {
-        Role::Top => "Top",
-        Role::Jungle => "Jungle",
-        Role::Middle => "Mid",
-        Role::Bottom => "Bot",
-        Role::Utility => "Support",
-    }
-}
-
 /// The running client's REST API, from the lockfile it writes while it runs.
 async fn client_rest() -> Result<Rest, Error> {
     let contents =
@@ -1534,33 +1552,36 @@ async fn client_rest() -> Result<Rest, Error> {
 async fn import_runes(
     state: tauri::State<'_, AppState>,
     slug: String,
-    role: Role,
+    role: Option<Role>,
     rank: RankFilter,
     choice: usize,
+    mode: Option<GameMode>,
 ) -> Result<Option<String>, Error> {
-    state.import_runes(&client_rest().await?, &slug, role, rank, choice).await
+    state.import_runes(&client_rest().await?, &slug, slot(mode, role)?, rank, choice).await
 }
 
 #[tauri::command]
 async fn import_spells(
     state: tauri::State<'_, AppState>,
     slug: String,
-    role: Role,
+    role: Option<Role>,
     rank: RankFilter,
     choice: usize,
+    mode: Option<GameMode>,
 ) -> Result<(), Error> {
-    state.import_spells(&client_rest().await?, &slug, role, rank, choice).await
+    state.import_spells(&client_rest().await?, &slug, slot(mode, role)?, rank, choice).await
 }
 
 #[tauri::command]
 async fn import_items(
     state: tauri::State<'_, AppState>,
     slug: String,
-    role: Role,
+    role: Option<Role>,
     rank: RankFilter,
     choice: usize,
+    mode: Option<GameMode>,
 ) -> Result<(), Error> {
-    state.import_items(&client_rest().await?, &slug, role, rank, choice).await
+    state.import_items(&client_rest().await?, &slug, slot(mode, role)?, rank, choice).await
 }
 
 /// The champion select the client is in, if any. The watcher keeps it current and emits
@@ -1780,10 +1801,24 @@ fn follow_champ_select(handle: tauri::AppHandle) {
     }));
     tauri::async_runtime::spawn(async move {
         let mut my_ban = None;
+        let mut asked_mode = None;
         while changes.changed().await.is_ok() {
             let mut select = changes.borrow_and_update().clone();
             if let Some(select) = select.as_mut() {
+                // A custom game has no queue: the client's word for its map is asked once a draft.
+                if !select.mode_unsure {
+                    asked_mode = None;
+                } else if asked_mode.is_none()
+                    && let Ok(rest) = client_rest().await
+                {
+                    asked_mode = lcu::lobby::game_mode(&rest).await.ok().flatten();
+                }
+                if let (true, Some(mode)) = (select.mode_unsure, asked_mode) {
+                    select.mode = mode;
+                }
                 handle.state::<AppState>().show_select_skins(select).await;
+            } else {
+                asked_mode = None;
             }
             // A champion select that ends leaves the player's ban with their account.
             let banned = bans::follow(&mut my_ban, select.as_ref().map(|select| select.my_ban));
@@ -2007,6 +2042,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             champion,
             stats,
             build,
+            mode_stats,
             benchmark,
             matchups,
             champ_select,
@@ -2526,12 +2562,51 @@ mod tests {
         let mid = state.build("Ahri", Role::Middle, RankFilter::All).await.unwrap();
         let top = state.build("Ahri", Role::Top, RankFilter::All).await.unwrap();
 
-        assert_eq!((mid.role, top.role), (Role::Middle, Role::Top));
+        assert_eq!((mid.role, top.role), (Some(Role::Middle), Some(Role::Top)));
         assert_eq!(mid.main.starting_items[0].name, "Doran's Ring", "Ahri's first tag is Mage");
         let item_hits =
             server.received_requests().await.unwrap().iter().filter(|r| r.url.path().ends_with("item.json")).count();
         assert_eq!(item_hits, 1);
         assert!(state.build("Nobody", Role::Top, RankFilter::All).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_game_without_lanes_has_its_modes_build_and_no_role() {
+        let server = ddragon::tests::fake_ddragon().await;
+        ddragon::tests::serve_game_data(&server).await;
+        wiremock::Mock::given(wiremock::matchers::path("/cdn/16.23.1/data/en_US/champion/Ahri.json"))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(ddragon::tests::ahri_file(4)))
+            .mount(&server)
+            .await;
+        let state = AppState::new(reqwest::Client::new(), server.uri(), StatsSource::Mock);
+
+        let aram = state.build("Ahri", Slot::Mode(GameMode::Aram), RankFilter::All).await.unwrap();
+        assert_eq!((aram.role, aram.mode), (None, GameMode::Aram));
+        assert!(aram.main.starting_items.is_empty(), "ARAM starts on its own gold");
+        assert_eq!(slot(Some(GameMode::Aram), None).unwrap(), Slot::Mode(GameMode::Aram));
+        assert_eq!(slot(None, Some(Role::Top)).unwrap(), Slot::Role(Role::Top));
+        assert!(slot(Some(GameMode::Rift), None).is_err(), "Summoner's Rift builds are a role's");
+
+        // In game the overlay follows that build, with no role, lane or usual pace to stand against.
+        let game = LiveGame {
+            mode: GameMode::Aram,
+            game_time: 120.0,
+            champion: "Ahri".into(),
+            level: 3,
+            ranks: [1, 1, 1, 0],
+            ..LiveGame::default()
+        };
+        let overlay = state.overlay(&game, overlay::Seen::default()).await.unwrap().unwrap();
+        assert_eq!((overlay.role, overlay.pace.is_none()), (None, true));
+        let ids = |items: &[overlay::BuildItem]| items.iter().map(|i| i.item.id).collect::<Vec<_>>();
+        assert_eq!(ids(&overlay.items), aram.main.core_items.iter().map(|i| i.id).collect::<Vec<_>>());
+        // On Summoner's Rift a game that names no role still shows nothing.
+        let unplaced = LiveGame { mode: GameMode::Rift, ..game };
+        assert!(state.overlay(&unplaced, overlay::Seen::default()).await.unwrap().is_none());
+
+        let stats = state.mode_stats(GameMode::Aram).await.unwrap();
+        assert_eq!(stats.mode, GameMode::Aram);
+        assert!(stats.rows.iter().all(|r| r.wins * 100 >= r.games * 44 && r.wins * 100 <= r.games * 57));
     }
 
     #[tokio::test]
@@ -2559,7 +2634,7 @@ mod tests {
         game.level = 3;
         let later = state.overlay(&game, overlay::Seen::default()).await.unwrap().unwrap();
 
-        assert_eq!((first.champion.as_str(), first.role), ("Ahri", Role::Middle));
+        assert_eq!((first.champion.as_str(), first.role), ("Ahri", Some(Role::Middle)));
         assert_eq!(first.items, later.items);
         let expected = state.build("Ahri", Role::Middle, RankFilter::All).await.unwrap();
         let ids = |items: &[overlay::BuildItem]| items.iter().map(|i| i.item.id).collect::<Vec<_>>();
@@ -2661,10 +2736,10 @@ mod tests {
         let state = AppState::new(reqwest::Client::new(), server.uri(), StatsSource::Mock);
         let rest = Rest::new(lcu.uri(), "Basic cmlvdDpwdw==".into()).unwrap();
 
-        state.import_runes(&rest, "Ahri", Role::Middle, RankFilter::All, 1).await.unwrap();
-        state.import_spells(&rest, "Ahri", Role::Middle, RankFilter::All, 0).await.unwrap();
-        state.import_items(&rest, "Ahri", Role::Middle, RankFilter::All, 2).await.unwrap();
-        let missing = state.import_items(&rest, "Ahri", Role::Middle, RankFilter::All, 3).await;
+        state.import_runes(&rest, "Ahri", Role::Middle.into(), RankFilter::All, 1).await.unwrap();
+        state.import_spells(&rest, "Ahri", Role::Middle.into(), RankFilter::All, 0).await.unwrap();
+        state.import_items(&rest, "Ahri", Role::Middle.into(), RankFilter::All, 2).await.unwrap();
+        let missing = state.import_items(&rest, "Ahri", Role::Middle.into(), RankFilter::All, 3).await;
         assert!(matches!(missing, Err(Error::Malformed("no such build"))));
 
         let build = state.build("Ahri", Role::Middle, RankFilter::All).await.unwrap();
