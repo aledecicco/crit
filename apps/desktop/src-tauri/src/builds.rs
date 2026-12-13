@@ -405,6 +405,24 @@ mod tests {
     const CLASSES: [&str; 6] = ["Mage", "Marksman", "Assassin", "Tank", "Support", "Fighter"];
 
     #[tokio::test]
+    async fn a_duels_nine_rune_ids_make_the_page_the_client_takes() {
+        let data = game_data().await;
+        // A build's own page, as a challenge carries it: nine ids in the client's order.
+        let build = mock(ChampionId(103), "Mage", Role::Middle, &patch(), RankFilter::All, &data).unwrap();
+        let set = build.main.runes;
+        let (written, shown) = page(&set.perks, &data).expect("a page");
+        assert_eq!(written, set);
+        assert_eq!(shown.primary.runes.iter().map(|r| r.id).collect::<Vec<_>>(), set.perks[..4]);
+        assert_eq!(shown.secondary.runes.iter().map(|r| r.id).collect::<Vec<_>>(), set.perks[4..6]);
+        assert_eq!(shown.shards.len(), 3);
+
+        assert!(page(&set.perks[..8], &data).is_none(), "eight ids are no page");
+        let mut unknown = set.perks;
+        unknown[0] = 1;
+        assert!(page(&unknown, &data).is_none(), "a keystone this patch does not have");
+    }
+
+    #[tokio::test]
     async fn every_mock_build_resolves_against_real_data() {
         let data = game_data().await;
         for champion in 1..=60u32 {

@@ -527,10 +527,9 @@ fn mock_mode_stats(patch: &Patch, mode: GameMode, champions: &[ChampionId]) -> M
         .iter()
         .map(|&champion| {
             let seed = splitmix64(u64::from(champion.0) ^ ((mode as u64) << 32) ^ 0xA7A3);
-            #[expect(clippy::cast_possible_truncation, reason = "bounded by the modulus")]
-            let games = 3_000 + (seed % 9_000) as u32;
-            #[expect(clippy::cast_possible_truncation, reason = "bounded by the modulus")]
-            let rate = 4_500 + (splitmix64(seed) % 1_100) as u32;
+            let below = |n: u64, bound: u64| u32::try_from(n % bound).unwrap_or(0);
+            let games = 3_000 + below(seed, 9_000);
+            let rate = 4_500 + below(splitmix64(seed), 1_100);
             ChampionStats { champion, games, wins: games * rate / 10_000 }
         })
         .collect();

@@ -937,6 +937,8 @@ function duelDraft(catalog: Catalog, stage: string | null): ChampSelect {
   return {
     ...base,
     queue_id: 0,
+    // A duel's lobby is a custom game on the Howling Abyss.
+    mode: "aram",
     allies: [
       {
         ...me,
@@ -1526,7 +1528,9 @@ export async function installPreview() {
   const viewAt = (at: number): LiveView => {
     const view = liveView(at);
     const flat = (track: LiveTrack): LiveTrack => ({ ...track, usual: [], standing: null });
-    return aram ? { ...view, mode: "aram", pace: { cs: flat(view.pace.cs), gold: flat(view.pace.gold) } } : view;
+    return aram || duelling
+      ? { ...view, mode: "aram", pace: { cs: flat(view.pace.cs), gold: flat(view.pace.gold) } }
+      : view;
   };
   const withTeams = (records: GameRecord[]) =>
     records.map((r) => {

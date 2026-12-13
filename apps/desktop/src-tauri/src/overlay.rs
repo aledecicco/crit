@@ -31,21 +31,10 @@ pub enum Widget {
 }
 
 impl Widget {
-    /// Top to bottom within each column, as they stack until the player moves them.
+    /// In the order they take their places until the player moves them.
     pub const ALL: [Self; 6] = [Self::Pace, Self::Lane, Self::Jungle, Self::Build, Self::Death, Self::Spikes];
     /// Every widget's width.
     pub const WIDTH: f64 = 220.0;
-
-    /// Which column it stands in until the player moves it, from the right: the widgets that show
-    /// all game in the first, the ones that come and go in the second, so the first ends above the
-    /// minimap.
-    #[must_use]
-    pub const fn column(self) -> u8 {
-        match self {
-            Self::Pace | Self::Lane | Self::Jungle | Self::Build => 0,
-            Self::Death | Self::Spikes => 1,
-        }
-    }
 
     /// Its window's label, by which the page knows which widget to draw.
     #[must_use]
@@ -77,6 +66,65 @@ impl Widget {
             Self::Build => 228.0,
         }
     }
+}
+
+// Where League draws its own HUD, from Riot's HUD definitions as CommunityDragon publishes them
+// (`https://raw.communitydragon.org/latest/game/clientstates/gameplay/ux/…/uibase.cdtb.bin.json`),
+// each a set of `UiPositionRect`s on a 1600 x 1200 layout that scales with the screen's height and
+// holds to the corner it is anchored at:
+//
+// - top right: the score header (`lol/lolgameheader`, y 0 to 59), the quest tracker
+//   (`lol/questtrackers`, 125 to 193), the kill callouts (`lol/killcallouts`, from 264 down) and
+//   the tips (`lol/tiptracker`, 550 to 620);
+// - bottom right: the surrender vote (`lol/surrender`, from 548), the enemy respawn timers
+//   (`lol/enemyrespawntimers`, from 730), the team frames (`lol/teamframes`, from 796) and the
+//   minimap (`lol/lolminimap`, from 767);
+// - bottom centre: the player's frame, stats, items and buffs (`lol/playerframe`, from 943);
+// - top left: the target frame, shown for whatever the player clicks (`lol/targetframe`, 394 wide,
+//   down to 240);
+// - bottom left: the chat (`ChatAnchors` in `lol/lolminimap`, from 709 where the minimap is on the
+//   left), and the minimap itself when the player flips it.
+//
+// So the right edge is taken from top to bottom, and the left edge is free between the target
+// frame and the chat. The widgets stand there until the player moves them. The sizes are the
+// layout's own, the largest League draws them: a smaller HUD scale only leaves more room.
+
+/// The height of Riot's HUD layout.
+const HUD_LAYOUT_HEIGHT: f64 = 1200.0;
+/// Where the target frame ends on the layout, down from the top.
+const TARGET_FRAME_BOTTOM: f64 = 240.0;
+/// Where the chat begins on the layout, at its highest.
+const CHAT_TOP: f64 = 709.0;
+/// From the screen's left edge to the first column, and between two widgets, in logical pixels.
+const EDGE: f64 = 20.0;
+pub const GAP: f64 = 8.0;
+
+/// Where each widget stands until the player moves it, from the top left of a screen `height`
+/// logical pixels tall: down the left edge in the band League's HUD leaves free, under the target
+/// frame and above the chat, in `Widget::ALL`'s order. Each goes in the first column with room for
+/// it, so a taller screen takes them in fewer columns; one taller than the band itself starts a
+/// column of its own.
+#[must_use]
+pub fn default_spots(height: f64) -> Vec<(Widget, (f64, f64))> {
+    let top = height * TARGET_FRAME_BOTTOM / HUD_LAYOUT_HEIGHT + GAP;
+    let bottom = height * CHAT_TOP / HUD_LAYOUT_HEIGHT - GAP;
+    // How far down each column is filled.
+    let mut columns: Vec<f64> = Vec::new();
+    Widget::ALL
+        .into_iter()
+        .map(|widget| {
+            let fits = |filled: &f64| filled + widget.height() <= bottom;
+            let column = columns.iter().position(fits).unwrap_or_else(|| {
+                columns.push(top);
+                columns.len() - 1
+            });
+            let y = columns[column];
+            columns[column] = y + widget.height() + GAP;
+            #[expect(clippy::cast_precision_loss, reason = "a handful of columns")]
+            let x = EDGE + (Widget::WIDTH + GAP) * column as f64;
+            (widget, (x, y))
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -511,6 +559,64 @@ mod tests {
     use crit_types::RankFilter;
 
     use super::*;
+
+    /// Each widget's spot as (label, column, top), on a screen `height` tall.
+    fn spots(height: f64) -> Vec<(&'static str, u32, f64)> {
+        default_spots(height)
+            .into_iter()
+            .map(|(widget, (x, y))| {
+                #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small whole number")]
+                let column = ((x - EDGE) / (Widget::WIDTH + GAP)).round() as u32;
+                (widget.label(), column, y)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn widgets_start_on_the_left_between_the_target_frame_and_the_chat() {
+        // 1080p: League's target frame ends at 216 and its chat can begin at 638.
+        let found = default_spots(1080.0);
+        assert_eq!(found.len(), Widget::ALL.len());
+        for (widget, (x, y)) in &found {
+            assert!(*y >= 216.0, "{} would cover the target frame", widget.label());
+            assert!(y + widget.height() <= 638.0, "{} would cover the chat", widget.label());
+            assert!(*x >= EDGE);
+        }
+        for (i, (a, (ax, ay))) in found.iter().enumerate() {
+            for (b, (bx, by)) in &found[i + 1..] {
+                let apart = (ax - bx).abs() >= Widget::WIDTH || ay + a.height() <= *by || by + b.height() <= *ay;
+                assert!(apart, "{} covers {}", a.label(), b.label());
+            }
+        }
+        assert_eq!(
+            spots(1080.0),
+            [
+                ("overlay-pace", 0, 224.0),
+                ("overlay-lane", 0, 380.0),
+                ("overlay-jungle", 0, 478.0),
+                ("overlay-build", 1, 224.0),
+                ("overlay-death", 2, 224.0),
+                ("overlay-spikes", 1, 460.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_taller_screen_takes_the_widgets_in_fewer_columns() {
+        let columns = |height| spots(height).iter().map(|s| s.1).max().unwrap_or(0) + 1;
+        assert_eq!(columns(1080.0), 3);
+        assert_eq!(columns(1440.0), 2);
+        assert_eq!(columns(2160.0), 2);
+    }
+
+    #[test]
+    fn on_a_screen_too_short_for_a_widget_it_still_gets_a_column_of_its_own() {
+        // 1080p at 150% is 720 logical pixels: the band is 152 to 417.
+        let found = spots(720.0);
+        assert!(found.iter().all(|s| s.2 >= 144.0));
+        let build = found.iter().find(|s| s.0 == "overlay-build").expect("the build widget");
+        assert!((build.2 - 152.0).abs() < f64::EPSILON, "the build widget tops its own column");
+    }
     use crate::{builds, ddragon};
 
     use Ability::{E, Q, R, W};

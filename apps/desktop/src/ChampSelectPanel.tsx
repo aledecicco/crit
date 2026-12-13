@@ -108,7 +108,7 @@ export function ChampSelectPanel(props: Props) {
         <Show when={(hasLanes(props.select.mode) && !props.noBans) || props.select.phase !== "BAN_PICK"}>
           <span class="phase-tag">{PHASE_LABEL[props.select.phase]}</span>
         </Show>
-        <Show when={!hasLanes(props.select.mode)}>
+        <Show when={!hasLanes(props.select.mode) && !props.noBans}>
           <span class="phase-tag mode-tag">{MODE_LABEL[props.select.mode]}</span>
         </Show>
         <Show when={props.noBans}>

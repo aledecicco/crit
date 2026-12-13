@@ -257,8 +257,8 @@ export function DraftNow(props: {
 
 /**
  * Champion select of a duel: the duel itself, what would keep it from counting, the champion it is
- * set to in place of pick suggestions, and the build with its set runes. A duel has no bans to
- * suggest and no pool to pick from.
+ * set to in place of pick suggestions, and the build with its set runes: the build of the map the
+ * duel is played on, the Howling Abyss's. A duel has no bans to suggest and no pool to pick from.
  */
 function DuelDraft(props: {
   duel: Duel;
@@ -330,7 +330,8 @@ function DuelDraft(props: {
                   slug={c().slug}
                   version={props.catalog.version}
                   rank={props.rank}
-                  roles={props.roles(c().slug)}
+                  roles={hasLanes(props.select.mode) ? props.roles(c().slug) : []}
+                  mode={props.select.mode}
                   locked={locked()}
                   canImport
                 />
@@ -415,7 +416,7 @@ export function GameNow(props: {
               />
               <div class="stage-body">
                 <h2 class="stage-title">{name(m().champion)}</h2>
-                <Show when={!laned()}>
+                <Show when={!laned() && !duel()}>
                   <span class="mode-tag">{MODE_LABEL[mode()]}</span>
                 </Show>
                 <Show when={props.live}>{(view) => <LiveThirds view={view()} />}</Show>
@@ -539,7 +540,7 @@ export function AfterNow(props: {
         />
         <div class="stage-body">
           <h1 class="stage-title">{result()}</h1>
-          <Show when={!laned()}>
+          <Show when={!laned() && !fought()}>
             <span class="mode-tag">{MODE_LABEL[props.game.mode ?? "rift"]}</span>
           </Show>
           <div class="thirds">

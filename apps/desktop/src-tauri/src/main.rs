@@ -1674,43 +1674,45 @@ fn overlay_windows(app: &tauri::App, browser_args: &str) -> tauri::Result<Vec<ta
 }
 
 /// Puts each overlay widget where `left` says the player left it, while a monitor still shows that
-/// corner. One never moved goes under the one before it in its column, the columns side by side at
-/// the top right of the main monitor. No widget covers another: one that would goes under it, so a
-/// new widget never lands on one the player placed.
+/// corner. One never moved stands where `overlay::default_spots` puts it on the main monitor: down
+/// the left edge, clear of League's own HUD. No widget covers another: one that would goes under
+/// it, so a new widget never lands on one the player placed.
 fn place_overlay(
     app: &tauri::AppHandle,
     left: &std::collections::BTreeMap<String, tab::Placement>,
 ) -> tauri::Result<()> {
-    /// Between two widgets, in logical pixels.
-    const GAP: f64 = 8.0;
     let mut placed: Vec<tab::Spot> = Vec::new();
-    let mut columns = [0.0_f64; 2];
+    let mut defaults: Option<Vec<(overlay::Widget, (i32, i32))>> = None;
     for widget in overlay::Widget::ALL {
         let Some(window) = app.get_webview_window(widget.label()) else { continue };
         let on_screen =
             |p: &&tab::Placement| matches!(window.monitor_from_point(f64::from(p.x), f64::from(p.y)), Ok(Some(_)));
-        let column = usize::from(widget.column());
-        let down = columns[column];
-        columns[column] += widget.height() + GAP;
-        let at = match (left.get(widget.label()).filter(on_screen), window.primary_monitor()?) {
-            (Some(p), _) => Some((p.x, p.y)),
-            (None, Some(monitor)) => {
-                let (corner, scale) = (monitor.position(), monitor.scale_factor());
-                let right = corner.x.saturating_add_unsigned(monitor.size().width);
-                #[expect(clippy::cast_precision_loss, reason = "one of two columns")]
-                let across = (overlay::Widget::WIDTH + GAP) * column as f64;
-                Some((
-                    right - physical(overlay::Widget::WIDTH + 20.0 + across, scale),
-                    corner.y + physical(120.0 + down, scale),
-                ))
+        let at = if let Some(p) = left.get(widget.label()).filter(on_screen) {
+            Some((p.x, p.y))
+        } else {
+            if defaults.is_none() {
+                defaults = window.primary_monitor()?.map(|monitor| {
+                    let (corner, scale) = (monitor.position(), monitor.scale_factor());
+                    overlay::default_spots(f64::from(monitor.size().height) / scale)
+                        .into_iter()
+                        .map(|(widget, (x, y))| {
+                            (widget, (corner.x + physical(x, scale), corner.y + physical(y, scale)))
+                        })
+                        .collect()
+                });
             }
-            (None, None) => None,
+            defaults.as_ref().and_then(|spots| spots.iter().find(|(w, _)| *w == widget).map(|(_, at)| *at))
         };
         let Some((x, y)) = at else { continue };
         let monitor = window.monitor_from_point(f64::from(x), f64::from(y))?;
         let scale = monitor.as_ref().map_or(1.0, tauri::window::Monitor::scale_factor);
-        let screen = monitor.map_or((i32::MIN, i32::MAX), |m| {
-            (m.position().x, m.position().y.saturating_add_unsigned(m.size().height))
+        let screen = monitor.map_or((i32::MIN, i32::MAX, i32::MAX), |m| {
+            let corner = m.position();
+            (
+                corner.x,
+                corner.x.saturating_add_unsigned(m.size().width),
+                corner.y.saturating_add_unsigned(m.size().height),
+            )
         });
         let spot = tab::Spot {
             x,
@@ -1718,7 +1720,7 @@ fn place_overlay(
             width: physical(overlay::Widget::WIDTH, scale),
             height: physical(widget.height(), scale),
         }
-        .clear_of(&placed, physical(GAP, scale), screen);
+        .clear_of(&placed, physical(overlay::GAP, scale), screen);
         window.set_position(tauri::PhysicalPosition::new(spot.x, spot.y))?;
         placed.push(spot);
     }
@@ -2629,9 +2631,9 @@ mod tests {
         let unplaced = LiveGame { mode: GameMode::Rift, ..game };
         assert!(state.overlay(&unplaced, overlay::Seen::default()).await.unwrap().is_none());
 
-        let stats = state.mode_stats(GameMode::Aram).await.unwrap();
-        assert_eq!(stats.mode, GameMode::Aram);
-        assert!(stats.rows.iter().all(|r| r.wins * 100 >= r.games * 44 && r.wins * 100 <= r.games * 57));
+        let in_aram = state.mode_stats(GameMode::Aram).await.unwrap();
+        assert_eq!(in_aram.mode, GameMode::Aram);
+        assert!(in_aram.rows.iter().all(|r| r.wins * 100 >= r.games * 44 && r.wins * 100 <= r.games * 57));
     }
 
     #[tokio::test]
