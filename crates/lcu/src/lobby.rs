@@ -4,7 +4,7 @@
 //! The endpoint shapes come from the client's lobby screens and have not yet been checked against
 //! a recording.
 
-use crit_types::Role;
+use crit_types::{GameMode, Role};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -58,6 +58,37 @@ pub async fn phase(rest: &Rest) -> Result<Phase, Error> {
         Phase::ReadyCheck if accepted(rest).await => Ok(Phase::Accepted),
         other => Ok(other),
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Session {
+    #[serde(default)]
+    map: SessionMap,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct SessionMap {
+    #[serde(default)]
+    game_mode: String,
+    #[serde(default)]
+    id: Option<u64>,
+}
+
+/// The kind of game the client is in, from champion select on, by the client's own word for its
+/// map and mode: what tells a custom game, which has no queue. `None` outside a game session.
+///
+/// # Errors
+/// When the client cannot be reached.
+pub async fn game_mode(rest: &Rest) -> Result<Option<GameMode>, Error> {
+    let response = rest.request(reqwest::Method::GET, "/lol-gameflow/v1/session").send().await?;
+    if !response.status().is_success() {
+        return Ok(None);
+    }
+    let Ok(session) = response.json::<Session>().await else { return Ok(None) };
+    let map = session.map;
+    Ok((!map.game_mode.is_empty() || map.id.is_some()).then(|| GameMode::of_game(&map.game_mode, map.id)))
 }
 
 #[derive(Deserialize)]

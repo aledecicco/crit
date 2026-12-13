@@ -9,7 +9,7 @@ use crit_types::{Patch, RankFilter, Region, Tier};
 use serde::Deserialize;
 
 use crate::ddragon::{self, ItemKinds};
-use crate::ingest::{self, Match, RANKED_SOLO, Timeline};
+use crate::ingest::{self, ARAM, Match, RANKED_SOLO, Timeline};
 use crate::riot::{Cluster, Error, Host, Riot};
 use crate::store::Store;
 
@@ -17,6 +17,8 @@ use crate::store::Store;
 const PLAYERS_PER_TIER: usize = 5;
 /// Recent games read per player.
 const MATCHES_PER_PLAYER: usize = 20;
+/// ARAM games read per player: enough for its builds, without halving the ranked crawl.
+const ARAM_PER_PLAYER: usize = 5;
 /// A player is read again after this long.
 const RECRAWL_AFTER_SECONDS: i64 = 24 * 3_600;
 const QUEUE: &str = "RANKED_SOLO_5x5";
@@ -155,8 +157,27 @@ impl Crawler {
 
     /// Stores a player's recent games on `patch`, newest first, until an older patch shows up.
     async fn player(&self, puuid: &str, tier: Tier, patch: &Patch, kinds: &ItemKinds) -> Result<usize, Error> {
+        let mut stored = 0;
+        // Ranked games first: they are what the rank's numbers rest on. Then a few of ARAM.
+        for (queue, count) in [(RANKED_SOLO, MATCHES_PER_PLAYER), (ARAM, ARAM_PER_PLAYER)] {
+            stored += self.queue(puuid, tier, patch, kinds, queue, count).await?;
+        }
+        Ok(stored)
+    }
+
+    /// Stores a player's recent games of one queue on `patch`, newest first, until an older patch
+    /// shows up.
+    async fn queue(
+        &self,
+        puuid: &str,
+        tier: Tier,
+        patch: &Patch,
+        kinds: &ItemKinds,
+        queue: u16,
+        count: usize,
+    ) -> Result<usize, Error> {
         let cluster = Host::Cluster(Cluster::for_matches(self.region));
-        let (queue, count) = (RANKED_SOLO.to_string(), MATCHES_PER_PLAYER.to_string());
+        let (queue, count) = (queue.to_string(), count.to_string());
         let ids = self
             .riot
             .get::<Vec<String>>(

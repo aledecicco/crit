@@ -2744,17 +2744,24 @@ tbody tr:hover {
   background: var(--text);
   color: var(--ground);
 }
+/* The picked build keeps the tabs' dark ground: a Raise fill over a 3px Paper rule, as the top
+   bar marks its page, while the others step back to Dim. */
 .build-choices button[aria-selected="true"] {
-  background: var(--text);
-  border-color: var(--text);
-  color: var(--ground);
+  background: var(--raise);
+  border-color: var(--raise);
+  box-shadow: inset 0 -3px 0 var(--text);
 }
-.build-choices button[aria-selected="true"] .played {
-  color: var(--ground);
+.build-choices button:not([aria-selected="true"]) {
+  color: var(--dim);
 }
-.build-choices button[aria-selected="true"] .main {
-  background: var(--ground);
+.build-choices button:not([aria-selected="true"]) img {
+  opacity: 0.6;
+}
+.build-choices button:not([aria-selected="true"]):hover {
   color: var(--text);
+}
+.build-choices button:not([aria-selected="true"]):hover img {
+  opacity: 1;
 }
 /* The picked build in two parts, each part a stack of sections under a Dim label. Each kind of
    icon holds one size (48px keystone, 40px core items, 32px spells and items, 28px runes, 20px

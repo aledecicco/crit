@@ -4,7 +4,7 @@
 //! It shows only what the client itself shows the player. Enemy hovers arrive as champion 0, and
 //! names hidden in ranked arrive empty; neither is read here.
 
-use crit_types::{ChampionId, Role};
+use crit_types::{ChampionId, GameMode, Role};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
@@ -68,6 +68,15 @@ pub struct Player {
 pub struct ChampSelect {
     pub phase: Phase,
     pub queue_id: i64,
+    /// The kind of game being drafted. A custom game has no queue to tell it by: until the
+    /// client's own word for the map is asked (`mode_unsure`), a bench says ARAM and anything
+    /// else Summoner's Rift.
+    pub mode: GameMode,
+    /// Whether `mode` is a guess, to be settled by asking the client which map the game is on.
+    #[serde(skip)]
+    pub mode_unsure: bool,
+    /// The champions on the bench, free for anyone on the team to take, as in ARAM.
+    pub bench: Vec<ChampionId>,
     pub allies: Vec<Player>,
     pub enemies: Vec<Player>,
     pub ally_bans: Vec<ChampionId>,
@@ -83,9 +92,20 @@ struct RawSession {
     timer: RawTimer,
     #[serde(default)]
     queue_id: i64,
+    #[serde(default, deserialize_with = "or_default")]
+    bench_enabled: bool,
+    #[serde(default, deserialize_with = "or_default")]
+    bench_champions: Vec<RawBenched>,
     my_team: Vec<RawMember>,
     their_team: Vec<RawMember>,
     actions: Vec<Vec<RawAction>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawBenched {
+    #[serde(default, deserialize_with = "or_default")]
+    champion_id: u32,
 }
 
 #[derive(Deserialize)]
@@ -164,6 +184,13 @@ pub fn parse(session: &Value) -> Result<ChampSelect, serde_json::Error> {
     Ok(ChampSelect {
         phase: raw.timer.phase,
         queue_id: raw.queue_id,
+        mode: GameMode::of_queue(raw.queue_id).unwrap_or(if raw.bench_enabled {
+            GameMode::Aram
+        } else {
+            GameMode::Rift
+        }),
+        mode_unsure: GameMode::of_queue(raw.queue_id).is_none() && !raw.bench_enabled,
+        bench: raw.bench_champions.iter().filter_map(|b| champion(b.champion_id)).collect(),
         allies: players(&raw.my_team, true),
         enemies: players(&raw.their_team, false),
         ally_bans: bans(true),

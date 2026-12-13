@@ -1,13 +1,14 @@
 //! Turns a ranked match and its timeline into one row per player: what they played, how it went,
 //! and the build they followed.
 
-use crit_types::{Ability, ChampionId, Patch, Role, RunePage};
+use crit_types::{Ability, ChampionId, GameMode, Patch, Role, RunePage};
 use serde::{Deserialize, Serialize};
 
 use crate::badges::{self, Stats};
 use crate::ddragon::ItemKinds;
 
 pub const RANKED_SOLO: u16 = 420;
+pub const ARAM: u16 = 450;
 /// Purchases before minions spawn make up the starting items.
 const STARTING_WINDOW_MS: u64 = 60_000;
 /// Boots and three legendaries.
@@ -20,6 +21,8 @@ const MILLIS_A_DAY: u64 = 86_400_000;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Game {
     pub id: String,
+    /// Summoner's Rift for a ranked game. In any other mode the picks' `role` says nothing.
+    pub mode: GameMode,
     pub patch: Patch,
     /// How long the game ran.
     pub seconds: u32,
@@ -212,17 +215,27 @@ impl Match {
         Patch::from_ddragon_version(&self.info.game_version)
     }
 
-    /// Ranked solo games on Summoner's Rift that counted. Remakes and other queues are `None`.
+    /// The mode a game counts in: ranked solo on Summoner's Rift, or ARAM. Remakes and other
+    /// queues are `None`.
+    pub fn mode(&self) -> Option<GameMode> {
+        if self.info.participants.iter().any(|p| p.game_ended_in_early_surrender) {
+            return None;
+        }
+        match self.info.queue_id {
+            RANKED_SOLO => Some(GameMode::Rift),
+            ARAM => Some(GameMode::Aram),
+            _ => None,
+        }
+    }
+
     pub fn is_countable(&self) -> bool {
-        self.info.queue_id == RANKED_SOLO && !self.info.participants.iter().any(|p| p.game_ended_in_early_surrender)
+        self.mode().is_some()
     }
 }
 
 /// Every player's row. `None` for games that do not count.
 pub fn game(m: &Match, timeline: &Timeline, kinds: &ItemKinds) -> Option<Game> {
-    if !m.is_countable() {
-        return None;
-    }
+    let mode = m.mode()?;
     let events: Vec<&Event> = timeline.info.frames.iter().flat_map(|f| &f.events).collect();
     // A player without a role or a full rune page is left out, not the whole game.
     let teams: Vec<(u32, Pick)> = m
@@ -230,7 +243,9 @@ pub fn game(m: &Match, timeline: &Timeline, kinds: &ItemKinds) -> Option<Game> {
         .participants
         .iter()
         .filter_map(|p| {
-            let mut pick = pick(p, &events, kinds)?;
+            // ARAM has no roles: its picks carry a role that is never read.
+            let role = if mode.has_lanes() { Role::from_team_position(&p.team_position)? } else { Role::Middle };
+            let mut pick = pick(p, &events, kinds, role)?;
             (pick.cs, pick.gold) = minutes(&timeline.info.frames, p.participant_id);
             Some((p.team_id, pick))
         })
@@ -238,8 +253,10 @@ pub fn game(m: &Match, timeline: &Timeline, kinds: &ItemKinds) -> Option<Game> {
     let picks: Vec<Pick> = teams
         .iter()
         .map(|(team, pick)| {
-            let opponent =
-                teams.iter().find(|(t, other)| t != team && other.role == pick.role).map(|(_, o)| o.champion);
+            let opponent = teams
+                .iter()
+                .find(|(t, other)| mode.has_lanes() && t != team && other.role == pick.role)
+                .map(|(_, o)| o.champion);
             Pick { opponent, ..pick.clone() }
         })
         .collect();
@@ -256,11 +273,18 @@ pub fn game(m: &Match, timeline: &Timeline, kinds: &ItemKinds) -> Option<Game> {
     bans.sort_unstable();
     bans.dedup();
     let day = u32::try_from(m.info.game_creation / MILLIS_A_DAY).unwrap_or(0);
-    Some(Game { id: m.metadata.match_id.clone(), patch: m.patch()?, seconds: m.info.game_duration, day, picks, bans })
+    Some(Game {
+        id: m.metadata.match_id.clone(),
+        mode,
+        patch: m.patch()?,
+        seconds: m.info.game_duration,
+        day,
+        picks,
+        bans,
+    })
 }
 
-fn pick(p: &Participant, events: &[&Event], kinds: &ItemKinds) -> Option<Pick> {
-    let role = Role::from_team_position(&p.team_position)?;
+fn pick(p: &Participant, events: &[&Event], kinds: &ItemKinds, role: Role) -> Option<Pick> {
     let style = |name: &str| p.perks.styles.iter().find(|s| s.description == name);
     let (primary, sub) = (style("primaryStyle")?, style("subStyle")?);
     let mut perks = [0; 9];

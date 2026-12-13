@@ -7,8 +7,8 @@ use std::sync::Mutex;
 
 use crit_types::{
     Ability, Account, BadgeBoard, BadgeRarity, BadgeRow, Benchmark, Better, Board, BoardRow, Build, ChampionBuild,
-    ChampionId, ChampionRoleStats, DayStats, LENGTHS, LengthStats, Matchup, Matchups, Pairing, Patch, RankFilter,
-    RiotId, Role, Spread, StatsSnapshot, length_of,
+    ChampionId, ChampionRoleStats, ChampionStats, DayStats, GameMode, LENGTHS, LengthStats, Matchup, Matchups,
+    ModeStats, Pairing, Patch, RankFilter, RiotId, Role, Spread, StatsSnapshot, length_of,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -40,6 +40,15 @@ CREATE TABLE IF NOT EXISTS picks (
     PRIMARY KEY (match_id, champion)
 );
 CREATE INDEX IF NOT EXISTS picks_by_champion ON picks (champion, role);
+CREATE TABLE IF NOT EXISTS mode_picks (
+    match_id TEXT NOT NULL REFERENCES matches(id),
+    mode TEXT NOT NULL,
+    champion INTEGER NOT NULL,
+    win INTEGER NOT NULL,
+    pick TEXT NOT NULL,
+    PRIMARY KEY (match_id, champion, win)
+);
+CREATE INDEX IF NOT EXISTS mode_picks_by_champion ON mode_picks (mode, champion);
 CREATE TABLE IF NOT EXISTS bans (
     match_id TEXT NOT NULL REFERENCES matches(id),
     champion INTEGER NOT NULL,
@@ -158,7 +167,12 @@ impl Store {
         });
     }
 
+    /// Keeps a game. A ranked game counts toward Summoner's Rift's numbers; a game of another
+    /// mode is remembered as read and its picks kept apart, under the mode.
     pub fn insert_game(&self, game: &Game, rank: RankFilter) {
+        if game.mode != GameMode::Rift {
+            return self.insert_mode_game(game);
+        }
         self.with(|c| {
             let tx = c.transaction()?;
             let added = tx.execute(
@@ -181,6 +195,74 @@ impl Store {
             }
             tx.commit()
         });
+    }
+
+    fn insert_mode_game(&self, game: &Game) {
+        self.with(|c| {
+            let tx = c.transaction()?;
+            let added = tx.execute(
+                "INSERT OR IGNORE INTO matches (id, patch, counted) VALUES (?1, ?2, 0)",
+                params![game.id, game.patch.as_str()],
+            )?;
+            if added == 0 {
+                return Ok(());
+            }
+            for pick in &game.picks {
+                let json =
+                    serde_json::to_string(pick).map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
+                tx.execute(
+                    "INSERT OR IGNORE INTO mode_picks (match_id, mode, champion, win, pick) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![game.id, game.mode.as_str(), pick.champion.0, pick.win, json],
+                )?;
+            }
+            tx.commit()
+        });
+    }
+
+    /// Every champion's games and wins in `mode` on `patch`.
+    pub fn mode_stats(&self, patch: &Patch, mode: GameMode) -> ModeStats {
+        let (total_matches, rows) = self.with(|c| {
+            let total = c.query_row(
+                "SELECT COUNT(DISTINCT p.match_id) FROM mode_picks p JOIN matches m ON m.id = p.match_id
+                 WHERE p.mode = ?1 AND m.patch = ?2",
+                params![mode.as_str(), patch.as_str()],
+                |row| row.get(0),
+            )?;
+            let rows = c
+                .prepare(
+                    "SELECT p.champion, COUNT(*), SUM(p.win) FROM mode_picks p JOIN matches m ON m.id = p.match_id
+                     WHERE p.mode = ?1 AND m.patch = ?2 GROUP BY p.champion ORDER BY p.champion",
+                )?
+                .query_map(params![mode.as_str(), patch.as_str()], |row| {
+                    Ok(ChampionStats { champion: ChampionId(row.get(0)?), games: row.get(1)?, wins: row.get(2)? })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok((total, rows))
+        });
+        ModeStats { patch: patch.clone(), mode, total_matches, rows }
+    }
+
+    /// A champion's builds in a mode without roles, split as `build` splits a role's. `None`
+    /// before any crawled game of the mode finished a legendary on it.
+    pub fn mode_build(&self, champion: ChampionId, mode: GameMode, patch: &Patch) -> Option<ChampionBuild> {
+        let picks: Vec<Pick> = self.with(|c| {
+            let mut stmt = c.prepare(
+                "SELECT p.pick FROM mode_picks p JOIN matches m ON m.id = p.match_id
+                 WHERE p.champion = ?1 AND p.mode = ?2 AND m.patch = ?3",
+            )?;
+            let rows = stmt.query_map(params![champion.0, mode.as_str(), patch.as_str()], |r| r.get::<_, String>(0))?;
+            Ok(rows.filter_map(|r| r.ok().and_then(|json| serde_json::from_str(&json).ok())).collect())
+        });
+        let (main, alternatives) = builds_of(&picks)?;
+        Some(ChampionBuild {
+            champion,
+            role: None,
+            mode,
+            patch: patch.clone(),
+            rank: RankFilter::All,
+            main,
+            alternatives,
+        })
     }
 
     /// Whether `puuid`'s matches were read since `since` (Unix seconds).
@@ -496,21 +578,16 @@ impl Store {
     /// alternatives once they rest on `MIN_ALTERNATIVE_GAMES`. `None` before any crawled game
     /// finished a legendary.
     pub fn build(&self, champion: ChampionId, role: Role, patch: &Patch, rank: RankFilter) -> Option<ChampionBuild> {
-        let picks = self.picks(champion, role, patch, rank);
-        let mut groups: BTreeMap<(u32, u32), Vec<&Pick>> = BTreeMap::new();
-        for pick in &picks {
-            if let Some(legendary) = pick.first_legendary {
-                groups.entry((pick.runes.perks[0], legendary)).or_default().push(pick);
-            }
-        }
-        let mut groups: Vec<Vec<&Pick>> = groups.into_values().collect();
-        // Stable, so equally played builds keep the order of their keystone and item ids.
-        groups.sort_by_key(|picks| std::cmp::Reverse(picks.len()));
-        let mut builds = groups.iter().filter_map(|picks| most_played(picks));
-        let main = builds.next()?;
-        let alternatives =
-            builds.take_while(|build| build.games >= MIN_ALTERNATIVE_GAMES).take(MAX_ALTERNATIVES).collect();
-        Some(ChampionBuild { champion, role, patch: patch.clone(), rank, main, alternatives })
+        let (main, alternatives) = builds_of(&self.picks(champion, role, patch, rank))?;
+        Some(ChampionBuild {
+            champion,
+            role: Some(role),
+            mode: GameMode::Rift,
+            patch: patch.clone(),
+            rank,
+            main,
+            alternatives,
+        })
     }
 
     /// Results against each lane opponent, and with and against every other champion in the game,
@@ -553,6 +630,25 @@ impl Store {
         });
         Matchups { champion, role, patch: patch.clone(), rank, opponents, allies, enemies }
     }
+}
+
+/// The main build of `picks` and its alternatives. Games split by keystone and first legendary;
+/// the most played is the main build, and the next ones are alternatives once they rest on
+/// `MIN_ALTERNATIVE_GAMES`. `None` before any game finished a legendary.
+fn builds_of(picks: &[Pick]) -> Option<(Build, Vec<Build>)> {
+    let mut groups: BTreeMap<(u32, u32), Vec<&Pick>> = BTreeMap::new();
+    for pick in picks {
+        if let Some(legendary) = pick.first_legendary {
+            groups.entry((pick.runes.perks[0], legendary)).or_default().push(pick);
+        }
+    }
+    let mut groups: Vec<Vec<&Pick>> = groups.into_values().collect();
+    // Stable, so equally played builds keep the order of their keystone and item ids.
+    groups.sort_by_key(|picks| std::cmp::Reverse(picks.len()));
+    let mut builds = groups.iter().filter_map(|picks| most_played(picks));
+    let main = builds.next()?;
+    let alternatives = builds.take_while(|build| build.games >= MIN_ALTERNATIVE_GAMES).take(MAX_ALTERNATIVES).collect();
+    Some((main, alternatives))
 }
 
 /// One build from the games that took it, each part on its own: the most taken rune page, spells,
@@ -863,6 +959,7 @@ pub mod tests {
                 }
                 played += 1;
                 let game = Game {
+                    mode: GameMode::Rift,
                     id: format!("EUW1_{played}"),
                     patch: patch(),
                     seconds: 1_800,
@@ -940,11 +1037,48 @@ pub mod tests {
     }
 
     #[tokio::test]
+    async fn aram_games_keep_their_own_numbers_and_builds_apart_from_the_rifts() {
+        let store = Store::in_memory();
+        let ahri = game_fixture(1).await.unwrap().picks[0].clone();
+        let play = |id: u32, mode: GameMode, win: bool| {
+            let game = Game {
+                mode,
+                id: format!("EUW1_{id}"),
+                patch: patch(),
+                seconds: 1_100,
+                day: 20_801,
+                picks: vec![Pick { win, ..ahri.clone() }],
+                bans: vec![],
+            };
+            store.insert_game(&game, RankFilter::Gold);
+        };
+        play(1, GameMode::Aram, true);
+        play(2, GameMode::Aram, true);
+        play(3, GameMode::Aram, false);
+        play(4, GameMode::Rift, false);
+        // The same game read again changes nothing.
+        play(3, GameMode::Aram, false);
+
+        let aram = store.mode_stats(&patch(), GameMode::Aram);
+        assert_eq!(aram.total_matches, 3);
+        assert_eq!(aram.rows, [ChampionStats { champion: ahri.champion, games: 3, wins: 2 }]);
+        let rift = store.snapshot(&patch(), RankFilter::All);
+        assert_eq!((rift.total_matches, rift.rows[0].games), (1, 1), "ARAM games stay out of the Rift's");
+        assert!(store.has_match("EUW1_2"), "an ARAM game is remembered as read");
+
+        let build = store.mode_build(ahri.champion, GameMode::Aram, &patch()).unwrap();
+        assert_eq!((build.role, build.mode, build.main.games, build.main.wins), (None, GameMode::Aram, 3, 2));
+        assert_eq!(store.build(ahri.champion, ahri.role, &patch(), RankFilter::All).unwrap().main.games, 1);
+        assert!(store.mode_build(ahri.champion, GameMode::Arena, &patch()).is_none());
+    }
+
+    #[tokio::test]
     async fn days_count_each_champions_games_by_the_day_they_were_played() {
         let store = Store::in_memory();
         let ahri = game_fixture(1).await.unwrap().picks[0].clone();
         let play = |id: u32, day: u32, win: bool| {
             let game = Game {
+                mode: GameMode::Rift,
                 id: format!("EUW1_{id}"),
                 patch: patch(),
                 seconds: 1_800,

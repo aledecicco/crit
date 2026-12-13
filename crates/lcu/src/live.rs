@@ -2,7 +2,7 @@
 //! game runs. Reads what the overlay needs about the local player.
 
 use crit_types::badges::{ASSISTS_IN_A_ROW, Feats};
-use crit_types::{Ability, RiotId, Role};
+use crit_types::{Ability, GameMode, RiotId, Role};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -14,6 +14,8 @@ pub const ALL_GAME_DATA_URL: &str = "https://127.0.0.1:2999/liveclientdata/allga
 /// What the overlay knows about the local player at one moment.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LiveGame {
+    /// The kind of game it is, from the game's own name for its mode and its map.
+    pub mode: GameMode,
     /// Seconds since the game started.
     pub game_time: f64,
     /// Data Dragon's champion id, e.g. `MonkeyKing`.
@@ -311,6 +313,11 @@ struct RawMonster {
 #[serde(rename_all = "camelCase")]
 struct RawGameData {
     game_time: f64,
+    /// The game's own name for its mode, such as `CLASSIC` or `ARAM`.
+    #[serde(default, deserialize_with = "lenient")]
+    game_mode: String,
+    #[serde(default, deserialize_with = "lenient")]
+    map_number: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -574,6 +581,7 @@ pub fn read(data: &Value) -> Result<Snapshot, ParseError> {
     });
     let game = LiveGame {
         runes,
+        mode: GameMode::of_game(&raw.game_data.game_mode, raw.game_data.map_number),
         game_time: raw.game_data.game_time,
         champion: my_champion,
         position: role(&me.position),
