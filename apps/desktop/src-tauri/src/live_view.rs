@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
-use crit_types::{Badge, Benchmark, RankFilter, Spread, badges};
+use crit_types::{Badge, Benchmark, GameMode, RankFilter, Spread, badges};
 use lcu::live::{LiveGame, Moment};
 use serde::Serialize;
 use tauri::{Emitter, Manager};
@@ -21,6 +21,8 @@ use crate::overlay::{self, NextItem, Standing};
 /// The running game as the live screen shows it at one second.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct LiveView {
+    /// The kind of game it is: only Summoner's Rift has lanes and a usual pace.
+    pub mode: GameMode,
     /// Whole seconds since the game started.
     pub at: u32,
     /// Whole seconds until the player is back, while they are dead.
@@ -193,6 +195,7 @@ impl Screen {
                 .collect()
         };
         LiveView {
+            mode: game.mode,
             at,
             respawn: game.respawn.map(|s| whole(s.ceil())),
             score: Score {
@@ -599,6 +602,7 @@ mod tests {
         let latest = Latest::default();
         let track = || Track { you: vec![], usual: vec![], standing: None };
         let view = |at: u32| LiveView {
+            mode: GameMode::Rift,
             at,
             respawn: None,
             score: Score { level: 1, kills: 0, deaths: 0, assists: 0, cs: 0, vision: 0, gold: 0 },

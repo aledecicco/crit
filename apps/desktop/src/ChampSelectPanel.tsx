@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 import { championById } from "./catalog";
 import { ChampionIcon } from "./GameIcons";
 import { LaneMark } from "./icons";
+import { hasLanes, MODE_LABEL } from "./modes";
 import { tip } from "./Tooltip";
 import type { Catalog, ChampionId, ChampSelect, ChampSelectPhase, ChampSelectPlayer, PickState } from "./types";
 
@@ -10,6 +11,8 @@ interface Props {
   catalog: Catalog;
   /** Opens a champion's page. */
   onOpen: (slug: string) => void;
+  /** The game has no bans, whatever its mode: a duel's. */
+  noBans?: boolean;
 }
 
 const PHASE_LABEL: Record<ChampSelectPhase, string> = {
@@ -31,6 +34,8 @@ export function ChampSelectPanel(props: Props) {
   const champion = (id: ChampionId | null) => championById(props.catalog, id);
   const me = () => props.select.allies.find((p) => p.is_me);
   const mine = () => champion(me()?.champion ?? null);
+  // A mode that hides the enemy's champions until the game, as ARAM does, has no enemy team to list.
+  const enemySeen = () => hasLanes(props.select.mode) || props.select.enemies.some((p) => p.champion !== null);
 
   // Locked bans, then the teammates' hovered ones, faded until they lock.
   const Bans = (bansProps: { ids: ChampionId[]; hovered: ChampionId[]; label: string }) => (
@@ -61,6 +66,10 @@ export function ChampSelectPanel(props: Props) {
       </For>
     </ul>
   );
+  /** Only Summoner's Rift drafts ban; a mode without bans shows no empty ban row. */
+  const bans = () =>
+    (hasLanes(props.select.mode) && !props.noBans) ||
+    props.select.ally_bans.length + props.select.enemy_bans.length > 0;
   const hoveredBans = (players: ChampSelectPlayer[]) => players.flatMap((p) => (p.banning ? [p.banning] : []));
   const stateText = (player: ChampSelectPlayer) => {
     if (player.acting === "ban") return player.banning ? `Banning ${champion(player.banning)?.name ?? ""}` : "Banning…";
@@ -96,7 +105,15 @@ export function ChampSelectPanel(props: Props) {
     <section class="champ-select" aria-label="Champion select">
       <header>
         <h2>Champion select</h2>
-        <span class="phase-tag">{PHASE_LABEL[props.select.phase]}</span>
+        <Show when={(hasLanes(props.select.mode) && !props.noBans) || props.select.phase !== "BAN_PICK"}>
+          <span class="phase-tag">{PHASE_LABEL[props.select.phase]}</span>
+        </Show>
+        <Show when={!hasLanes(props.select.mode)}>
+          <span class="phase-tag mode-tag">{MODE_LABEL[props.select.mode]}</span>
+        </Show>
+        <Show when={props.noBans}>
+          <span class="phase-tag mode-tag">Duel</span>
+        </Show>
         <Show when={mine()}>
           {(c) => (
             <button type="button" class="open-mine" onClick={() => props.onOpen(c().slug)}>
@@ -108,14 +125,20 @@ export function ChampSelectPanel(props: Props) {
       <div class="teams">
         <div>
           <h3>Your team</h3>
-          <Bans ids={props.select.ally_bans} hovered={hoveredBans(props.select.allies)} label="Your bans" />
+          <Show when={bans()}>
+            <Bans ids={props.select.ally_bans} hovered={hoveredBans(props.select.allies)} label="Your bans" />
+          </Show>
           <Team players={props.select.allies} label="Your team" />
         </div>
-        <div>
-          <h3>Enemy team</h3>
-          <Bans ids={props.select.enemy_bans} hovered={hoveredBans(props.select.enemies)} label="Enemy bans" />
-          <Team players={props.select.enemies} label="Enemy team" />
-        </div>
+        <Show when={enemySeen()}>
+          <div>
+            <h3>Enemy team</h3>
+            <Show when={bans()}>
+              <Bans ids={props.select.enemy_bans} hovered={hoveredBans(props.select.enemies)} label="Enemy bans" />
+            </Show>
+            <Team players={props.select.enemies} label="Enemy team" />
+          </div>
+        </Show>
       </div>
     </section>
   );

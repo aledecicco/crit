@@ -17,6 +17,7 @@ import type {
   DuelTarget,
   DuelTerms,
   DuelView,
+  GameMode,
   GameRecord,
   Goal,
   GoalSummary,
@@ -28,6 +29,7 @@ import type {
   Matchups,
   MatchView,
   Me,
+  ModeStats,
   Overlay,
   PatchCalls,
   PatchNotes,
@@ -43,6 +45,7 @@ import type {
   Submitted,
   Teams,
   Timelines,
+  WornRunes,
 } from "./types";
 
 const DDRAGON = "https://ddragon.leagueoflegends.com/cdn";
@@ -50,19 +53,37 @@ const DDRAGON = "https://ddragon.leagueoflegends.com/cdn";
 export const fetchCatalog = () => invoke<Catalog>("catalog");
 export const fetchChampion = (slug: string) => invoke<ChampionDetail>("champion", { slug });
 export const fetchStats = (rank: RankFilter) => invoke<StatsResponse>("stats", { rank });
-export const fetchBuild = (slug: string, role: Role, rank: RankFilter) =>
-  invoke<BuildView>("build", { slug, role, rank });
+/** A champion's builds in a role on Summoner's Rift, or in `mode` when it has no roles. */
+export const fetchBuild = (slug: string, role: Role | null, rank: RankFilter, mode: GameMode = "rift") =>
+  invoke<BuildView>("build", { slug, role, rank, mode });
+/** Every champion's games and wins in a mode without roles, such as ARAM. */
+export const fetchModeStats = (mode: GameMode) => invoke<ModeStats>("mode_stats", { mode });
 
 export const fetchBenchmark = (slug: string, role: Role, rank: RankFilter) =>
   invoke<Benchmark | null>("benchmark", { slug, role, rank });
 
 /** Imports from the build at `choice`: 0 for the main build, then each alternative in order. */
-export const importRunes = (slug: string, role: Role, rank: RankFilter, choice: number) =>
-  invoke<string | null>("import_runes", { slug, role, rank, choice });
-export const importSpells = (slug: string, role: Role, rank: RankFilter, choice: number) =>
-  invoke<void>("import_spells", { slug, role, rank, choice });
-export const importItems = (slug: string, role: Role, rank: RankFilter, choice: number) =>
-  invoke<void>("import_items", { slug, role, rank, choice });
+export const importRunes = (
+  slug: string,
+  role: Role | null,
+  rank: RankFilter,
+  choice: number,
+  mode: GameMode = "rift",
+) => invoke<string | null>("import_runes", { slug, role, rank, choice, mode });
+export const importSpells = (
+  slug: string,
+  role: Role | null,
+  rank: RankFilter,
+  choice: number,
+  mode: GameMode = "rift",
+) => invoke<void>("import_spells", { slug, role, rank, choice, mode });
+export const importItems = (
+  slug: string,
+  role: Role | null,
+  rank: RankFilter,
+  choice: number,
+  mode: GameMode = "rift",
+) => invoke<void>("import_items", { slug, role, rank, choice, mode });
 
 export const fetchProfile = (region: Region, riotId: string) => invoke<ProfileView>("profile", { region, riotId });
 /** Both teams of one of a player's games; null when Riot has no record of it. */
@@ -85,6 +106,10 @@ export const duelAnswer = (id: string, answer: "accept" | "decline" | "cancel") 
   invoke<Duel>("duel_answer", { id, answer });
 /** Waits in the duel queue, or leaves it. */
 export const duelQueue = (wait: boolean) => invoke<void>("duel_queue", { wait });
+/** The runes a duel is set to, looked up; null when this patch cannot place them. */
+export const fetchDuelRunePage = (runes: number[]) => invoke<WornRunes | null>("duel_rune_page", { runes });
+/** Writes the runes a duel is set to into the client; the name of the page it wrote over, if any. */
+export const importDuelRunes = (runes: number[]) => invoke<string | null>("import_duel_runes", { runes });
 export const fetchDuelSeason = () => invoke<DuelStandings>("duel_season");
 export const duelJoin = () => invoke<DuelSeason>("duel_join");
 /** Who the player can challenge after a game: the enemy in their role, when they are on Crit. */

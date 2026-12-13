@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   composeTerms,
+  draftWarnings,
+  duelOn,
+  goals,
+  lockedPicks,
   recordText,
   resultText,
   rival,
@@ -9,9 +13,10 @@ import {
   secondsLeft,
   stageText,
   termsLines,
+  verdictText,
   wonShare,
 } from "./duels";
-import type { Duel, DuelView } from "./types";
+import type { Duel, DuelLive, DuelView } from "./types";
 
 const duel = (over: Partial<Duel> = {}): Duel => ({
   id: "d",
@@ -70,6 +75,8 @@ describe("duels", () => {
     const view = (stage: DuelView["stage"]): DuelView => ({
       me: "me",
       stage,
+      live: null,
+      runes_worn: null,
       home: {
         incoming: [],
         outgoing: [],
@@ -137,5 +144,87 @@ describe("duels", () => {
     expect(recordText({ wins: 3, losses: 1 })).toBe("3–1");
     expect(wonShare({ wins: 3, losses: 1 })).toBe(75);
     expect(wonShare({ wins: 0, losses: 0 })).toBeNull();
+  });
+});
+
+describe("a duel in its game", () => {
+  const live = (over: Partial<DuelLive> = {}): DuelLive => ({
+    champions: ["Ahri", "Zed"],
+    cs: [0, 0],
+    first_blood: null,
+    first_tower: null,
+    verdict: null,
+    void_reason: null,
+    ...over,
+  });
+  const view = (stage: DuelView["stage"], active: Duel | null = duel()): DuelView =>
+    ({ me: "me", stage, live: null, runes_worn: null, home: { active } }) as DuelView;
+
+  it("belongs to champion select and the game only once both players are in its lobby", () => {
+    expect(duelOn(null)).toBeNull();
+    expect(duelOn(view("inviting"))).toBeNull();
+    expect(duelOn(view("invited"))).toBeNull();
+    expect(duelOn(view("picking"))?.id).toBe("d");
+    expect(duelOn(view("playing"))?.id).toBe("d");
+    expect(duelOn(view("picking", null))).toBeNull();
+  });
+
+  it("reads the champions it is set to for the player asking", () => {
+    expect(lockedPicks(duel(), "me")).toBeNull();
+    const each = duel({
+      terms: { rule: "CLASSIC", champions: { kind: "each", challenger: 103, opponent: 238 }, runes: null },
+    });
+    expect(lockedPicks(each, "me")).toEqual([103, 238]);
+    expect(lockedPicks(each, "them")).toEqual([238, 103]);
+    const mirror = duel({ terms: { rule: "CLASSIC", champions: { kind: "mirror", champion: 103 }, runes: null } });
+    expect(lockedPicks(mirror, "them")).toEqual([103, 103]);
+  });
+
+  it("plays Classic to all three goals and any other rule to its own, each open before the game", () => {
+    expect(goals("CLASSIC", null, "Mako").map((g) => [g.rule, g.taken, g.told])).toEqual([
+      ["FIRST_BLOOD", null, "First kill wins"],
+      ["HUNDRED_CS", null, "First to 100 CS wins"],
+      ["FIRST_TOWER", null, "First tower down wins"],
+    ]);
+    expect(goals("FIRST_TOWER", null, "Mako").map((g) => g.rule)).toEqual(["FIRST_TOWER"]);
+  });
+
+  it("fills the goals in as the game goes: the CS race by its scores, a goal by who took it", () => {
+    const [blood, cs, tower] = goals("CLASSIC", live({ cs: [72, 64], first_tower: false }), "Mako");
+    expect(blood?.taken).toBeNull();
+    expect(cs).toMatchObject({ taken: null, told: "72 / 100", race: [72, 64] });
+    expect(tower).toMatchObject({ taken: "theirs", told: "Mako took it" });
+    const [won] = goals("FIRST_BLOOD", live({ first_blood: true }), "Mako");
+    expect(won).toMatchObject({ taken: "mine", told: "You drew it" });
+    expect(goals("HUNDRED_CS", live({ cs: [101, 96] }), "Mako")[0]).toMatchObject({ taken: "mine", told: "100 / 100" });
+    expect(goals("HUNDRED_CS", live({ cs: [88, 100] }), "Mako")[0]?.taken).toBe("theirs");
+  });
+
+  it("tells the verdict the moment the game decides it, and a void game over any verdict", () => {
+    expect(verdictText(null, "Mako")).toBeNull();
+    expect(verdictText(live(), "Mako")).toBeNull();
+    expect(verdictText(live({ verdict: { won: true, by: "HUNDRED_CS" } }), "Mako")).toEqual({
+      title: "Duel won",
+      line: "100 CS. You beat Mako.",
+    });
+    expect(verdictText(live({ verdict: { won: false, by: "FIRST_BLOOD" } }), "Mako")?.title).toBe("Duel lost");
+    const off = live({ verdict: { won: true, by: "FIRST_BLOOD" }, void_reason: "you played Zed, not Ahri" });
+    expect(verdictText(off, "Mako")).toEqual({
+      title: "Duel void",
+      line: "It does not count: you played Zed, not Ahri.",
+    });
+  });
+
+  it("warns in champion select while the champion shown or the rune page is not the duel's", () => {
+    const set = duel({
+      terms: { rule: "CLASSIC", champions: { kind: "each", challenger: 103, opponent: 238 }, runes: [8112] },
+    });
+    expect(draftWarnings(set, "me", 103, true, name)).toEqual([]);
+    expect(draftWarnings(set, "me", null, null, name), "nothing shown and the client not asked yet").toEqual([]);
+    expect(draftWarnings(set, "me", 238, false, name)).toEqual([
+      "This duel is set to Ahri. On Zed it will not count.",
+      "Your rune page is not the one this duel is set to. Import the duel's runes below, or it will not count.",
+    ]);
+    expect(draftWarnings(duel(), "me", 238, false, name), "a free duel sets nothing").toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { championArt, fetchGoals, fetchStats } from "./api";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
+import { championArt, fetchDuelRunePage, fetchGoals, fetchStats, hoverChampion, importDuelRunes } from "./api";
 import { BadgeRuns } from "./BadgePlates";
 import { BuildPanel } from "./BuildPanel";
 import type { Rarity } from "./badges";
@@ -9,7 +10,9 @@ import { teamSplit } from "./comp";
 import { underConstruction } from "./construction";
 import { BanHelp, DraftHelp } from "./DraftHelp";
 import { DuelButton } from "./DuelButton";
+import { DuelStage } from "./DuelStage";
 import { followSelection, type Selection } from "./draft";
+import { draftWarnings, duelOn, lockedPicks, resultText, stageText } from "./duels";
 import { GameClock } from "./Forecast";
 import { clock, perMinute } from "./format";
 import { GameBuild } from "./GameBuild";
@@ -21,13 +24,19 @@ import { LanePlan } from "./LanePlan";
 import { LiveGamePanel } from "./LiveGamePanel";
 import { LiveBoard, LiveThirds } from "./LiveScreen";
 import { big, Teams } from "./MatchDetails";
+import { ModeDraft } from "./ModeDraft";
+import { hasLanes, MODE_LABEL } from "./modes";
 import { type Favourites, ownSkin } from "./skins";
+import { toast, toastFailure } from "./Toast";
 import type { TierRow } from "./tier";
 import type {
   Badge,
   Catalog,
   ChampSelect,
   ChampSelectPlayer,
+  Duel,
+  DuelView,
+  GameMode,
   GameRecord,
   LivePlayer,
   LiveView,
@@ -41,7 +50,13 @@ import type {
  * The game is loading: the stage the game will take, on the player's champion, with both teams as
  * champion select left them. Without a champion select seen, the stage alone.
  */
-export function LoadingNow(props: { select: ChampSelect | null; catalog: Catalog; favourites: Favourites }) {
+export function LoadingNow(props: {
+  select: ChampSelect | null;
+  catalog: Catalog;
+  favourites: Favourites;
+  /** The game loading is a duel's: the focus goal is for ranked games. */
+  duel?: boolean;
+}) {
   const champion = (id: number | null) => championById(props.catalog, id);
   const me = () => props.select?.allies.find((p) => p.is_me);
   const mine = () => champion(me()?.champion ?? null);
@@ -89,7 +104,9 @@ export function LoadingNow(props: { select: ChampSelect | null; catalog: Catalog
               </>
             )}
           </Show>
-          <FocusGoal />
+          <Show when={hasLanes(props.select?.mode) && !props.duel}>
+            <FocusGoal />
+          </Show>
         </div>
         <div class="loading-bar" role="status" aria-label="Loading" />
       </section>
@@ -116,9 +133,13 @@ export function DraftNow(props: {
   rank: RankFilter;
   /** The player's favourite skin on each champion. */
   favourites: Favourites;
+  /** The player's duels: a champion select of the duel that is on is shown as the duel's. */
+  duels?: DuelView | null;
   onOpen: (slug: string) => void;
 }) {
   const me = () => props.select.allies.find((p) => p.is_me);
+  const duel = () => duelOn(props.duels ?? null);
+  const laned = () => hasLanes(props.select.mode);
   /** The champion a ban just took from the player, until they select another. */
   const lost = createMemo<Selection>((before) => followSelection(before, props.select));
   const banned = () => championById(props.catalog, lost().banned);
@@ -133,57 +154,72 @@ export function DraftNow(props: {
     const all = [...new Set([...(own ? [own] : []), ...props.mainRoles.filter((r) => played.includes(r)), ...played])];
     return all.length > 0 ? all : [props.mainRoles[0] ?? "MIDDLE"];
   };
+  const pick = (slug: string, skin: number | null | undefined) => (
+    <section class="my-pick" aria-label="Your pick">
+      <img class="stage-art" src={championArt("splash", slug, ownSkin(props.favourites, slug, skin))} alt="" />
+      <h2>{championName(props.catalog, slug)}</h2>
+    </section>
+  );
   return (
     <article class="now draft-now">
-      <ChampSelectPanel select={props.select} catalog={props.catalog} onOpen={props.onOpen} />
-      <div class="draft-center">
-        <BanHelp
-          select={props.select}
-          catalog={props.catalog}
-          snapshot={props.snapshot}
-          rank={props.rank}
-          onOpen={props.onOpen}
-        />
-        <Show when={banned()}>
-          {(c) => (
-            <section class="my-pick struck" aria-label="Your pick was banned">
-              <img class="stage-art" src={championArt("splash", c().slug)} alt="" />
-              <h2>{c().name}</h2>
-              <span class="struck-tag" role="status">
-                Banned
-              </span>
-            </section>
-          )}
-        </Show>
-        <Show
-          when={mine()}
-          fallback={
-            <DraftHelp
-              select={props.select}
-              catalog={props.catalog}
-              snapshot={props.snapshot}
-              rank={props.rank}
-              onOpen={props.onOpen}
-            />
-          }
-        >
-          {(c) => (
-            <>
-              <section class="my-pick" aria-label="Your pick">
-                <img
-                  class="stage-art"
-                  src={championArt("splash", c().slug, ownSkin(props.favourites, c().slug, me()?.skin))}
-                  alt=""
+      <ChampSelectPanel select={props.select} catalog={props.catalog} noBans={duel() !== null} onOpen={props.onOpen} />
+      <Show when={duel()}>
+        {(d) => (
+          <DuelDraft
+            duel={d()}
+            view={props.duels as DuelView}
+            select={props.select}
+            catalog={props.catalog}
+            rank={props.rank}
+            roles={roles}
+            pick={pick}
+          />
+        )}
+      </Show>
+      <Show when={!duel() && !laned()}>
+        <div class="draft-center">
+          <Show when={mine()}>
+            {(c) => (
+              <>
+                {pick(c().slug, me()?.skin)}
+                <ModeDraft select={props.select} catalog={props.catalog} part="bench" onOpen={props.onOpen} />
+                <BuildPanel
+                  slug={c().slug}
+                  version={props.catalog.version}
+                  rank={props.rank}
+                  roles={[]}
+                  mode={props.select.mode}
+                  canImport
                 />
+              </>
+            )}
+          </Show>
+          <ModeDraft select={props.select} catalog={props.catalog} part="teams" onOpen={props.onOpen} />
+        </div>
+      </Show>
+      <Show when={!duel() && laned()}>
+        <div class="draft-center">
+          <BanHelp
+            select={props.select}
+            catalog={props.catalog}
+            snapshot={props.snapshot}
+            rank={props.rank}
+            onOpen={props.onOpen}
+          />
+          <Show when={banned()}>
+            {(c) => (
+              <section class="my-pick struck" aria-label="Your pick was banned">
+                <img class="stage-art" src={championArt("splash", c().slug)} alt="" />
                 <h2>{c().name}</h2>
+                <span class="struck-tag" role="status">
+                  Banned
+                </span>
               </section>
-              <BuildPanel
-                slug={c().slug}
-                version={props.catalog.version}
-                rank={props.rank}
-                roles={roles(c().slug)}
-                canImport
-              />
+            )}
+          </Show>
+          <Show
+            when={mine()}
+            fallback={
               <DraftHelp
                 select={props.select}
                 catalog={props.catalog}
@@ -191,11 +227,119 @@ export function DraftNow(props: {
                 rank={props.rank}
                 onOpen={props.onOpen}
               />
-            </>
-          )}
-        </Show>
-      </div>
+            }
+          >
+            {(c) => (
+              <>
+                {pick(c().slug, me()?.skin)}
+                <BuildPanel
+                  slug={c().slug}
+                  version={props.catalog.version}
+                  rank={props.rank}
+                  roles={roles(c().slug)}
+                  canImport
+                />
+                <DraftHelp
+                  select={props.select}
+                  catalog={props.catalog}
+                  snapshot={props.snapshot}
+                  rank={props.rank}
+                  onOpen={props.onOpen}
+                />
+              </>
+            )}
+          </Show>
+        </div>
+      </Show>
     </article>
+  );
+}
+
+/**
+ * Champion select of a duel: the duel itself, what would keep it from counting, the champion it is
+ * set to in place of pick suggestions, and the build with its set runes. A duel has no bans to
+ * suggest and no pool to pick from.
+ */
+function DuelDraft(props: {
+  duel: Duel;
+  view: DuelView;
+  select: ChampSelect;
+  catalog: Catalog;
+  rank: RankFilter;
+  roles: (slug: string) => Role[];
+  pick: (slug: string, skin: number | null | undefined) => JSX.Element;
+}) {
+  const me = () => props.select.allies.find((p) => p.is_me);
+  const shown = () => me()?.champion ?? null;
+  const theirs = () => props.select.enemies[0]?.champion ?? null;
+  const set = () => lockedPicks(props.duel, props.view.me)?.[0] ?? null;
+  /** The champion the build is for: the one shown in the client, else the one the duel sets. */
+  const champion = () => championById(props.catalog, shown() ?? set());
+  const name = (id: number) => championById(props.catalog, id)?.name ?? "the set champion";
+  const warnings = () => draftWarnings(props.duel, props.view.me, shown(), props.view.runes_worn, name);
+  const runes = createMemo(() => {
+    const ids = props.duel.terms.runes;
+    return ids ? fetchDuelRunePage(ids) : null;
+  });
+  const show = (id: number) =>
+    hoverChampion("pick", id).then(
+      (done) => toast(done ? `${name(id)} is shown in the client. Lock it in there.` : "Pick it in the client."),
+      (err) => toastFailure("Could not show it in the client.", err),
+    );
+  const locked = () => {
+    const page = runes();
+    const ids = props.duel.terms.runes;
+    if (!page || !ids) return undefined;
+    return {
+      runes: page,
+      by: "duel",
+      onImport: () => importDuelRunes(ids).then((name) => (name ? `Runes imported as ${name}.` : "Runes imported.")),
+    };
+  };
+  return (
+    <div class="draft-center">
+      <DuelStage
+        duel={props.duel}
+        view={props.view}
+        catalog={props.catalog}
+        shown={[shown(), theirs()]}
+        warnings={warnings()}
+        status={stageText(props.view)}
+      />
+      <Show when={set() !== null && shown() !== set() ? set() : null}>
+        {(id) => (
+          <section class="duel-set" aria-label="Set champion">
+            <ChampionIcon catalog={props.catalog} slug={championById(props.catalog, id())?.slug ?? ""} size={48} />
+            <p>
+              <b>This duel is played on {name(id())}</b>
+              <span class="dim">Pick it in the client, or show it there from here.</span>
+            </p>
+            <button type="button" onClick={() => void show(id())}>
+              Show in client
+            </button>
+          </section>
+        )}
+      </Show>
+      <Show when={champion()}>
+        {(c) => (
+          <>
+            {props.pick(c().slug, me()?.skin)}
+            <Errored fallback={null}>
+              <Loading fallback={null}>
+                <BuildPanel
+                  slug={c().slug}
+                  version={props.catalog.version}
+                  rank={props.rank}
+                  roles={props.roles(c().slug)}
+                  locked={locked()}
+                  canImport
+                />
+              </Loading>
+            </Errored>
+          </>
+        )}
+      </Show>
+    </div>
   );
 }
 
@@ -215,10 +359,27 @@ export function GameNow(props: {
   favourites: Favourites;
   /** How rare each badge is, by id. */
   rarity: Map<string, Rarity>;
+  /** The kind of game, as champion select told it, until the game itself says. */
+  mode?: GameMode;
+  /** The player's duels: the game of the duel that is on shows what it is played to. */
+  duels?: DuelView | null;
+  /** This patch's champions by role, for the role a duel's build is read in. */
+  rows?: TierRow[];
   onOpen: (slug: string) => void;
   onOpenPlayer: (riotId: string) => void;
 }) {
   const me = () => props.players.find((p) => p.is_me);
+  const mode = (): GameMode => props.live?.mode ?? props.mode ?? "rift";
+  const laned = () => hasLanes(mode());
+  const duel = () => duelOn(props.duels ?? null);
+  /** The role the build is read in: the game's, else the one the champion is played in most. */
+  const position = (m: LivePlayer): Role | null => {
+    if (!laned()) return null;
+    const played = (props.rows ?? [])
+      .filter((r) => championBySlug(props.catalog, m.champion)?.id === r.champion.id)
+      .toSorted((a, b) => b.games - a.games)[0];
+    return m.position ?? played?.role ?? "MIDDLE";
+  };
   const name = (slug: string) => championName(props.catalog, slug);
   /** The skin a champion of this game wears, as the game shows it. */
   const skin = (slug: string) => props.players.find((p) => p.champion === slug)?.skin ?? null;
@@ -254,11 +415,27 @@ export function GameNow(props: {
               />
               <div class="stage-body">
                 <h2 class="stage-title">{name(m().champion)}</h2>
+                <Show when={!laned()}>
+                  <span class="mode-tag">{MODE_LABEL[mode()]}</span>
+                </Show>
                 <Show when={props.live}>{(view) => <LiveThirds view={view()} />}</Show>
-                <FocusGoal />
+                <Show when={laned() && !duel()}>
+                  <FocusGoal />
+                </Show>
                 <BadgeRuns />
               </div>
             </section>
+            <Show when={duel()}>
+              {(d) => (
+                <DuelStage
+                  duel={d()}
+                  view={props.duels as DuelView}
+                  catalog={props.catalog}
+                  live={props.duels?.live}
+                  status={props.duels?.live?.verdict || props.duels?.live?.void_reason ? null : "Playing"}
+                />
+              )}
+            </Show>
             <Show when={props.live}>
               {(view) => (
                 <LiveBoard
@@ -267,24 +444,27 @@ export function GameNow(props: {
                   rarity={props.rarity}
                   name={name}
                   skin={skin}
-                  theirs={theirs()}
+                  theirs={laned() ? theirs() : null}
                 />
               )}
             </Show>
             <div class="game-body">
               <GameBuild
                 slug={m().champion}
-                position={m().position ?? "MIDDLE"}
+                position={position(m())}
                 rank={props.rank}
                 worn={props.live?.runes ?? null}
+                mode={mode()}
               />
-              <LanePlan players={props.players} catalog={props.catalog} rank={props.rank} onOpen={props.onOpen} />
-              <GameClock
-                players={props.players}
-                catalog={props.catalog}
-                rank={props.rank}
-                at={props.live?.at ?? null}
-              />
+              <Show when={laned() && !duel()}>
+                <LanePlan players={props.players} catalog={props.catalog} rank={props.rank} onOpen={props.onOpen} />
+                <GameClock
+                  players={props.players}
+                  catalog={props.catalog}
+                  rank={props.rank}
+                  at={props.live?.at ?? null}
+                />
+              </Show>
             </div>
           </>
         )}
@@ -322,6 +502,8 @@ export function AfterNow(props: {
   badges: Badge[];
   /** How rare each badge is, by id. */
   rarity: Map<string, Rarity>;
+  /** The player's duels: a game that was a duel's leads with how the duel went. */
+  duels?: DuelView | null;
   onChange: () => void;
   onDone: () => void;
   onOpenPlayer?: (riotId: string) => void;
@@ -332,6 +514,8 @@ export function AfterNow(props: {
   const result = () => (props.game.won === null ? "Game over" : props.game.won ? "Victory" : "Defeat");
   /** The player's own line on the scoreboard the game showed at its end. */
   const mine = () => props.game.teams?.flatMap((t) => t.players).find((p) => p.me) ?? null;
+  const laned = () => hasLanes(props.game.mode);
+  const fought = () => duelOf(props.game, props.duels ?? null);
   // The game just recorded is the goal book's latest, so the book's run of goals met ends with it.
   const [streak, setStreak] = createSignal<number>();
   fetchGoals().then(
@@ -355,6 +539,9 @@ export function AfterNow(props: {
         />
         <div class="stage-body">
           <h1 class="stage-title">{result()}</h1>
+          <Show when={!laned()}>
+            <span class="mode-tag">{MODE_LABEL[props.game.mode ?? "rift"]}</span>
+          </Show>
           <div class="thirds">
             <span class="third">
               <b>{name(props.game.champion)}</b>
@@ -418,7 +605,19 @@ export function AfterNow(props: {
           </button>
         </div>
       </section>
-      <Show when={!underConstruction("duels") && props.game.game_id}>
+      <Show when={fought()}>
+        {(d) => (
+          <DuelStage
+            duel={d().duel}
+            view={props.duels as DuelView}
+            catalog={props.catalog}
+            live={props.duels?.live}
+            result={d().result}
+            status={d().result || props.duels?.live?.verdict ? null : stageText(props.duels as DuelView)}
+          />
+        )}
+      </Show>
+      <Show when={!underConstruction("duels") && !fought() && laned() && props.game.game_id}>
         {(id) => <DuelButton gameId={id()} catalog={props.catalog} />}
       </Show>
       <GameHighlights game={props.game} badges={props.badges} rarity={props.rarity} streak={streak()} />
@@ -433,4 +632,29 @@ export function AfterNow(props: {
       <GameReview game={props.game} name={name} online={props.online} onChange={props.onChange} />
     </article>
   );
+}
+
+/** How long after a duel is made its game can still end, in seconds: the lobby, the picks and a long game. */
+const DUEL_SPAN = 60 * 60;
+
+/**
+ * The duel a recorded game was, if it was one: a game of one against one, with the duel that is on
+ * still waiting on its result, or the last one settled made within the game's reach. Its result is
+ * the server's once it has one.
+ */
+export function duelOf(
+  game: GameRecord,
+  view: DuelView | null,
+): { duel: Duel; result: { title: string; line: string; won: boolean | null } | null } | null {
+  if (!view || !game.teams?.every((t) => t.players.length === 1)) return null;
+  const on = duelOn(view);
+  if (on) return { duel: on, result: null };
+  const last = view.home.last;
+  const ended = game.ended_at / 1000;
+  if (!last || last.created_at > ended || ended - last.created_at > DUEL_SPAN) return null;
+  if (last.state !== "finished" && last.state !== "void") return null;
+  return {
+    duel: last,
+    result: { ...resultText(last, view.me), won: last.state === "void" ? null : last.winner === view.me },
+  };
 }

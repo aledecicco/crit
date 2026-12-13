@@ -30,11 +30,13 @@ import type {
   ChampSelect,
   Death,
   Duel,
+  DuelLive,
   DuelPlayer,
   DuelSeason,
   DuelStandings,
   DuelTerms,
   DuelView,
+  GameMode,
   GameRecord,
   GoalSummary,
   Groups,
@@ -71,14 +73,18 @@ type Phase = "home" | "draft" | "game" | "after";
 /** Names the preview's player gave their groups. */
 const groupNames = new Map<string, string>([["mako+juniper+pidge+sol", "The Thursday five"]]);
 
+const DUEL_RUNES = [8112, 8139, 8138, 8135, 8226, 8210, 5008, 5008, 5011];
 const DUEL_ME: DuelPlayer = { puuid: "preview-me", name: "Fennec" };
 const RIVAL: DuelPlayer = { puuid: "preview-mako", name: "Mako" };
 
 /**
  * The player's duels in the preview, moved by what they click: `?duel=challenge` has one waiting
- * for an answer, `?duel=active` one being played, `?duel=won` one just finished.
+ * for an answer, `?duel=active` one being played, `?duel=won` one just finished. In a phase of
+ * the game: `?duel=picking` is its champion select, set to champions and runes, with the player
+ * off both until `&stage=locked`; `?duel=playing` is its game, decided by first blood at 6:40;
+ * `?duel=void` is its game played on the wrong champion.
  */
-function mockDuels(start: string | null, now: () => number) {
+function mockDuels(start: string | null, now: () => number, at: () => number, worn: boolean) {
   const duel = (over: Partial<Duel>): Duel => ({
     id: "preview-duel",
     challenger: RIVAL,
@@ -94,14 +100,50 @@ function mockDuels(start: string | null, now: () => number) {
   });
   let incoming: Duel[] = start === "challenge" ? [duel({})] : [];
   let outgoing: Duel[] = [];
-  let active: Duel | null = start === "active" ? duel({ state: "accepted" }) : null;
+  const staged = start === "picking" || start === "playing" || start === "void";
+  let active: Duel | null =
+    start === "active"
+      ? duel({ state: "accepted" })
+      : staged
+        ? duel({
+            state: "accepted",
+            terms: {
+              rule: "CLASSIC",
+              champions: { kind: "each", challenger: 238, opponent: 103 },
+              runes: start === "picking" ? DUEL_RUNES : null,
+            },
+          })
+        : null;
   const last: Duel | null =
-    start === "won" ? duel({ state: "finished", ranked: true, winner: DUEL_ME.puuid, points_change: [-1, 3] }) : null;
+    start === "won"
+      ? duel({
+          state: "finished",
+          ranked: true,
+          winner: DUEL_ME.puuid,
+          points_change: [-1, 3],
+          created_at: Math.floor(now() / 1000) - 20 * 60,
+        })
+      : null;
+  /** The duel's game at `t` seconds: a race for CS until the player draws first blood at 6:40. */
+  const live = (t: number): DuelLive => {
+    const decided = t >= 400;
+    const cs = (perMinute: number) => Math.floor((Math.min(t, 400) / 60) * perMinute);
+    return {
+      champions: start === "void" ? ["LeeSin", "Zed"] : ["Ahri", "Zed"],
+      cs: [cs(7.4), cs(6.1)],
+      first_blood: decided ? true : null,
+      first_tower: null,
+      verdict: decided && start !== "void" ? { won: true, by: "FIRST_BLOOD" } : null,
+      void_reason: start === "void" ? "you played Lee Sin, and the duel is set to Ahri" : null,
+    };
+  };
   let queued = false;
   let joined = start !== "join";
   const view = (): DuelView => ({
     me: DUEL_ME.puuid,
-    stage: active ? "picking" : null,
+    stage: active ? (start === "playing" || start === "void" ? "playing" : "picking") : null,
+    live: active && (start === "playing" || start === "void") ? live(at()) : null,
+    runes_worn: active?.terms.runes ? worn : null,
     home: {
       incoming,
       outgoing,
@@ -706,6 +748,7 @@ function build(role: Role): BuildView {
   };
   return {
     role,
+    mode: "rift",
     rank: "ALL",
     ...main,
     alternatives: [
@@ -831,6 +874,8 @@ function draft(catalog: Catalog, stage: string | null = null): ChampSelect {
   return {
     phase: "BAN_PICK",
     queue_id: 420,
+    mode: "rift",
+    bench: [],
     allies: [
       p(0, { position: "TOP", champion: c("Darius"), pick: "locked", skin: 15 }),
       p(1, {
@@ -856,6 +901,53 @@ function draft(catalog: Catalog, stage: string | null = null): ChampSelect {
     ],
     ally_bans: [c("Yone"), c("Briar"), c("Smolder")],
     enemy_bans: [c("Viego"), c("Kaisa"), c("Yasuo")],
+  };
+}
+
+/** ARAM's champion select: everyone holds a champion, the bench holds the ones rolled away, the enemy is unseen. */
+function aramDraft(catalog: Catalog): ChampSelect {
+  const base = draft(catalog, "locked");
+  const c = (slug: string) => id(slug, catalog);
+  const held = ["Darius", "LeeSin", "Ahri", "Jinx", "Thresh"];
+  return {
+    ...base,
+    queue_id: 450,
+    mode: "aram",
+    bench: ["Ziggs", "Sona", "Garen", "Kindred", "Lux"].map(c),
+    allies: base.allies.map((p, i) => ({
+      ...p,
+      position: null,
+      champion: c(held[i] ?? "Ahri"),
+      pick: "locked" as const,
+      acting: null,
+    })),
+    enemies: base.enemies.map((p) => ({ ...p, champion: null, pick: "none" as const })),
+    ally_bans: [],
+    enemy_bans: [],
+  };
+}
+
+/** A duel's champion select: one against one, the player on Lee Sin until `stage` locks the Ahri it is set to. */
+function duelDraft(catalog: Catalog, stage: string | null): ChampSelect {
+  const base = draft(catalog, stage);
+  const c = (slug: string) => id(slug, catalog);
+  const me = base.allies.find((p) => p.is_me) ?? base.allies[0];
+  const them = base.enemies[1];
+  if (!me || !them) return base;
+  return {
+    ...base,
+    queue_id: 0,
+    allies: [
+      {
+        ...me,
+        position: null,
+        champion: stage === "pick" ? null : c(stage === "locked" ? "Ahri" : "LeeSin"),
+        skin: stage === "locked" ? 0 : me.skin,
+      },
+    ],
+    enemies: [{ ...them, champion: c("Zed"), pick: "locked" as const }],
+    ally_bans: [],
+    enemy_bans: [],
   };
 }
 
@@ -993,6 +1085,7 @@ function liveView(at: number): LiveView {
   }));
   const next = path.find((s) => !s.owned);
   return {
+    mode: "rift",
     at: t,
     respawn: dead ? dead.at + 10 + dead.level * 2 - t : null,
     score: {
@@ -1408,7 +1501,33 @@ export async function installPreview() {
   let closed = params.get("client") === "closed";
   const loading = params.get("phase") === "loading";
   let prefs: Prefs = DEFAULT_PREFS;
-  const duels = mockDuels(params.get("duel"), () => Date.now());
+  const duels = mockDuels(
+    params.get("duel"),
+    () => Date.now(),
+    () => gameAt,
+    params.get("stage") === "locked",
+  );
+  const duelling = ["picking", "playing", "void", "won"].includes(params.get("duel") ?? "");
+  const aram = params.get("mode") === "aram";
+  const stage = params.get("stage");
+  /** Champion select as the preview's scenario has it: a duel's, ARAM's, or ranked's. */
+  const select = (stage: string | null): ChampSelect =>
+    duelling ? duelDraft(catalog, stage) : aram ? aramDraft(catalog) : draft(catalog, stage);
+  const players = (): LivePlayer[] => {
+    if (duelling) {
+      const mine = params.get("duel") === "void" ? "LeeSin" : "Ahri";
+      return [
+        { ...(live()[0] as LivePlayer), champion: mine, position: null, skin: 0 },
+        { ...(live()[6] as LivePlayer), position: null },
+      ];
+    }
+    return aram ? live().map((p) => ({ ...p, position: null })) : live();
+  };
+  const viewAt = (at: number): LiveView => {
+    const view = liveView(at);
+    const flat = (track: LiveTrack): LiveTrack => ({ ...track, usual: [], standing: null });
+    return aram ? { ...view, mode: "aram", pace: { cs: flat(view.pace.cs), gold: flat(view.pace.gold) } } : view;
+  };
   const withTeams = (records: GameRecord[]) =>
     records.map((r) => {
       const teams = recordedTeams(r, catalog, now);
@@ -1418,7 +1537,19 @@ export async function installPreview() {
   // games in; cold and warm before and after the first game of a player whose first games go worse.
   const form = params.get("form") ?? "";
   const older = history(now);
-  let records = withTeams([...games(now, phase === "after"), ...older]);
+  /** The game just played, as the scenario has it: an ARAM game, or a duel's one against one. */
+  const latest = (all: GameRecord[]): GameRecord[] => {
+    const [first, ...rest] = all;
+    if (!first) return all;
+    if (aram) return [{ ...first, mode: "aram", role: null, opponent: null, goal: null, first_clear: [] }, ...rest];
+    if (!duelling || !first.teams) return all;
+    const one = (team: ScoreTeam): ScoreTeam => {
+      const mine = team.players.filter((p) => p.me);
+      return { ...team, players: mine.length > 0 ? mine : team.players.slice(0, 1) };
+    };
+    return [{ ...first, won: true, goal: null, teams: [one(first.teams[0]), one(first.teams[1])] }, ...rest];
+  };
+  let records = latest(withTeams([...games(now, phase === "after"), ...older]));
   if (form === "cold" || form === "warm") records = coldStarts(records);
   const played: Record<string, boolean[]> = {
     steady: [true],
@@ -1484,7 +1615,9 @@ export async function installPreview() {
           return detail;
         }
         case "build":
-          return described(build(a.role as Role), catalog.version);
+          return a.mode && a.mode !== "rift"
+            ? described({ ...build("MIDDLE"), role: null, mode: a.mode as GameMode, alternatives: [] }, catalog.version)
+            : described(build(a.role as Role), catalog.version);
         case "benchmark":
           return benchmark(a.role as Role, String(a.rank), catalog.patch);
         case "matchups":
@@ -1572,17 +1705,14 @@ export async function installPreview() {
         }
         case "champ_select":
           // `?phase=loading`: champion select as it ended, then the game loading.
-          if (loading) return draft(catalog, "locked");
+          if (loading) return select("locked");
           if (phase !== "draft") return null;
-          {
-            const stage = params.get("stage");
-            if (stage === "bans" || stage === "declared") return bans(catalog, stage === "declared");
-            return draft(catalog, stage);
-          }
+          if (stage === "bans" || stage === "declared") return bans(catalog, stage === "declared");
+          return select(stage);
         case "live_view":
-          return phase === "game" ? liveView(gameAt) : null;
+          return phase === "game" ? viewAt(gameAt) : null;
         case "live_game":
-          return phase === "game" ? live() : null;
+          return phase === "game" ? players() : null;
         case "games":
           return records;
         // The client answers with or without the Crit server.
@@ -1622,7 +1752,23 @@ export async function installPreview() {
             presence: { on_crit: true, online: true, record: { wins: 2, losses: 1 } },
           };
         case "duel_runes":
-          return [8112, 8139, 8138, 8135, 8226, 8210, 5008, 5008, 5011];
+          return DUEL_RUNES;
+        case "duel_rune_page": {
+          const { primary, secondary, shards } = await described(build("MIDDLE"), catalog.version);
+          return { primary, secondary, shards };
+        }
+        case "import_duel_runes":
+          return "Crit: duel";
+        case "mode_stats":
+          return {
+            patch: catalog.patch,
+            mode: a.mode,
+            total_matches: 48200,
+            rows: catalog.champions.map((c, i) => {
+              const games = 300 + Math.round(noise(i + 5) * 4000);
+              return { champion: c.id, games, wins: Math.round(games * (0.44 + noise(i + 77) * 0.12)) };
+            }),
+          };
         case "groups":
           return groups(catalog, now, groupNames);
         case "name_group":
@@ -1694,15 +1840,16 @@ export async function installPreview() {
   setInterval(() => {
     if (phase !== "game") return;
     gameAt += speed;
-    void emit("live-view", liveView(gameAt));
+    void emit("live-view", viewAt(gameAt));
+    if (duelling) void emit("duels", duels.view());
   }, 1000);
 
   const setPhase = async (next: Phase) => {
     phase = next;
-    if (next === "after") records = withTeams([...games(Date.now(), true), ...older]);
-    await emit("champ-select", next === "draft" ? draft(catalog) : null);
-    await emit("live-game", next === "game" ? live() : null);
-    await emit("live-view", next === "game" ? liveView(gameAt) : null);
+    if (next === "after") records = latest(withTeams([...games(Date.now(), true), ...older]));
+    await emit("champ-select", next === "draft" ? select(null) : null);
+    await emit("live-game", next === "game" ? players() : null);
+    await emit("live-view", next === "game" ? viewAt(gameAt) : null);
     if (next === "after") await emit("games", null);
   };
   (window as unknown as { crit: unknown }).crit = { phase: setPhase };

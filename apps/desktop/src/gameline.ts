@@ -131,7 +131,8 @@ export function recordLine(
     role: r.role,
     won: r.won,
     remake: false,
-    queue: null,
+    // Until the client's own history names the queue, an ARAM game is at least known as one.
+    queue: r.mode === "aram" ? 450 : null,
     kills: scored?.kills ?? count("kill"),
     deaths: scored?.deaths ?? r.deaths.length,
     assists: scored?.assists ?? count("assist"),

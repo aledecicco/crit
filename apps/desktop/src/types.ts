@@ -67,6 +67,20 @@ export interface LengthStats {
   wins: number[];
 }
 
+/**
+ * The kind of game being played, which decides what Crit can say about it: lanes, bans and CS
+ * marks are Summoner's Rift's alone.
+ */
+export type GameMode = "rift" | "aram" | "arena" | "other";
+
+/** Every champion's games and wins in one mode without roles, such as ARAM. */
+export interface ModeStats {
+  patch: string;
+  mode: GameMode;
+  total_matches: number;
+  rows: { champion: ChampionId; games: number; wins: number }[];
+}
+
 export interface StatsResponse {
   mocked: boolean;
   snapshot: StatsSnapshot;
@@ -157,7 +171,9 @@ export interface SummonerSpell {
 
 /** A champion's builds in a role: the main build, whose fields sit at the top, and its alternatives, most played first. */
 export interface BuildView extends BuildChoice {
-  role: Role;
+  /** The role it is built for; null in a mode without roles. */
+  role: Role | null;
+  mode: GameMode;
   rank: RankFilter;
   /** Each differs from the main build in its keystone or its first legendary item. */
   alternatives: BuildChoice[];
@@ -199,6 +215,10 @@ export interface ChampSelectPlayer {
 export interface ChampSelect {
   phase: ChampSelectPhase;
   queue_id: number;
+  /** The kind of game being drafted. */
+  mode: GameMode;
+  /** The champions on the bench, free for anyone on the team to take, as in ARAM. */
+  bench: ChampionId[];
   allies: ChampSelectPlayer[];
   enemies: ChampSelectPlayer[];
   ally_bans: ChampionId[];
@@ -211,7 +231,8 @@ export interface ChampSelect {
 export interface Overlay {
   version: string;
   champion: string;
-  role: Role;
+  /** The player's role; null in a mode without roles, such as ARAM. */
+  role: Role | null;
   /** Whole seconds since the game started. */
   time: number;
   /** The player's minions and monsters. */
@@ -532,6 +553,8 @@ export interface LiveTrack {
 
 /** The running game as the live screen shows it, sent once a game second. */
 export interface LiveView {
+  /** The kind of game it is: only Summoner's Rift has lanes and a usual pace. */
+  mode: GameMode;
   /** Whole seconds since the game started. */
   at: number;
   /** Seconds until the player is back, while they are dead. */
@@ -734,11 +757,34 @@ export interface DuelHome {
 /** Where the player stands in the duel that is on. */
 export type DuelStage = "inviting" | "invited" | "picking" | "playing" | "reported";
 
+/** The duel that is on, as its game shows it. */
+export interface DuelLive {
+  /** The two champions by Data Dragon id, the player's first. */
+  champions: [string, string];
+  /** Creep score, the player's first. */
+  cs: [number, number];
+  /** Whether the player drew first blood; null while nobody has. */
+  first_blood: boolean | null;
+  /** Whether the player took the first tower; null while both stand. */
+  first_tower: boolean | null;
+  /** How it ended, once it has: whether the player won, and what decided it. */
+  verdict: { won: boolean; by: DuelRule } | null;
+  /** Why it does not count, when it is played off its set champions or runes. */
+  void_reason: string | null;
+}
+
 export interface DuelView {
   /** The signed-in player's PUUID. */
   me: string;
   home: DuelHome;
   stage: DuelStage | null;
+  /** The duel in its game, from its first second; it stays as the game left it once decided. */
+  live: DuelLive | null;
+  /**
+   * In champion select of a duel set to runes: whether the rune page the player has selected is
+   * the one it is set to. Null when the duel sets no runes or the client was not asked.
+   */
+  runes_worn: boolean | null;
 }
 
 export interface DuelStandings {
@@ -864,6 +910,8 @@ export interface GameRecord {
   /** The skin the player wore, by Data Dragon skin number; null for games recorded before Crit kept it. */
   skin: number | null;
   role: Role | null;
+  /** The kind of game it was; absent for games recorded before Crit kept it, which are Summoner's Rift's. */
+  mode?: GameMode;
   opponent: string | null;
   won: boolean | null;
   seconds: number;

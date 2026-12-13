@@ -61,6 +61,8 @@ const PATHS = {
   tower: () => <path d="M6 21h12M8 21V10h8v11M6 10h12V4h-3v2h-2V4h-2v2H9V4H6z" />,
   inhibitor: () => <path d="m12 3 6 9-6 9-6-9zM9 12h6" />,
   monster: () => <path d="m4 4 4 5h8l4-5M8 9v5l4 6 4-6V9M10 13h.01M14 13h.01" />,
+  sword: () => <path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4" />,
+  minion: () => <path d="M7 10h10v7H7zM9 10V6h6v4M10 13h.01M14 13h.01M9 17v3M15 17v3" />,
 } as const;
 
 export type IconName = keyof typeof PATHS;

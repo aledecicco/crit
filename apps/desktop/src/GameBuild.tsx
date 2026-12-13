@@ -3,10 +3,11 @@ import { fetchBuild } from "./api";
 import { maxOrder } from "./BuildPanel";
 import { whole } from "./format";
 import { RuneIcon } from "./GameIcons";
+import { hasLanes, MODE_LABEL } from "./modes";
 import { Skeleton } from "./States";
 import { runeTip } from "./Tooltip";
 import { ROLE_LABEL } from "./tier";
-import type { RankFilter, Role, Rune, WornRunes } from "./types";
+import type { GameMode, RankFilter, Role, Rune, WornRunes } from "./types";
 
 /**
  * The build for the champion and position in the running game: the skill max order, and the runes
@@ -14,17 +15,39 @@ import type { RankFilter, Role, Rune, WornRunes } from "./types";
  * named as the build's. Read-only, since the game has started; the live screen's items follow the
  * build's path as the overlay does.
  */
-export function GameBuild(props: { slug: string; position: Role; rank: RankFilter; worn: WornRunes | null }) {
-  const build = createMemo(() => fetchBuild(props.slug, props.position, props.rank));
+export function GameBuild(props: {
+  slug: string;
+  /** The player's role; null in a mode without roles, whose build is the mode's. */
+  position: Role | null;
+  rank: RankFilter;
+  worn: WornRunes | null;
+  mode?: GameMode;
+}) {
+  const mode = () => props.mode ?? "rift";
+  /** The build's role on Summoner's Rift, the middle lane's while the game names none. */
+  const role = () => (hasLanes(mode()) ? (props.position ?? "MIDDLE") : null);
+  const build = createMemo(() => fetchBuild(props.slug, role(), props.rank, mode()));
+  const where = () => {
+    const r = role();
+    return r ? ROLE_LABEL[r] : MODE_LABEL[mode()];
+  };
   const runes = (): WornRunes => props.worn ?? build();
   return (
     <section class="game-build" aria-label="Build">
-      <Errored fallback={<p class="meta">No build for this champion in this role.</p>}>
+      <Errored
+        fallback={
+          <p class="meta">
+            {role()
+              ? "No build for this champion in this role."
+              : `No ${MODE_LABEL[mode()]} build for this champion yet.`}
+          </p>
+        }
+      >
         <Loading fallback={<Skeleton label="Loading build…" rows={2} height={36} />}>
           <header class="build-head">
             <h3>Build</h3>
             <span class="meta">
-              {ROLE_LABEL[props.position]} · {whole(build().games)} games
+              {where()} · {whole(build().games)} games
             </span>
           </header>
           <dl class="build-rows">

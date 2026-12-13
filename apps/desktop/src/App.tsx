@@ -42,11 +42,13 @@ import { ChampionPage } from "./ChampionPage";
 import { underConstruction } from "./construction";
 import { DuelChallenge } from "./DuelChallenge";
 import { DuelsPage } from "./DuelsPage";
+import { duelOn } from "./duels";
 import { GroupsPage } from "./GroupsPage";
 import { type Own, ownLines } from "./gameline";
 import { type Destination, Home } from "./Home";
 import { InsightsPage } from "./InsightsPage";
 import { Icon } from "./icons";
+import { hasLanes } from "./modes";
 import { AfterNow, DraftNow, GameNow, LoadingNow } from "./NowViews";
 import { setOwner } from "./own";
 import { PatchNotesPage } from "./PatchNotesPage";
@@ -219,7 +221,10 @@ export function App(props: { now?: () => number }) {
   /** The region the player plays on: the client's own word, else what it recorded with their games. */
   const ownRegion = (): Region => me()?.region ?? games().find((g) => g.player)?.player?.region ?? "EUW1";
   /** The player's main and second role, as their games show them. */
-  const roles = createMemo(() => mainRoles(games()));
+  // What the player's own play is read from: games with lanes. ARAM and the other modes are kept
+  // and listed, but a pool, a main role, a habit or a throw is a thing of Summoner's Rift.
+  const laned = createMemo(() => games().filter((g) => hasLanes(g.mode)));
+  const roles = createMemo(() => mainRoles(laned()));
   /** The Champions list's role: the player's main role until they choose one (null is every role). */
   const [chosenRole, setChosenRole] = createSignal<Role | null | undefined>(undefined);
   const listRole = () => {
@@ -477,6 +482,7 @@ export function App(props: { now?: () => number }) {
                     mainRoles={roles()}
                     rank={rank()}
                     favourites={favourites()}
+                    duels={duels()}
                     onOpen={openChampion}
                   />
                 )}
@@ -491,13 +497,21 @@ export function App(props: { now?: () => number }) {
                     region={ownRegion()}
                     favourites={favourites()}
                     rarity={rarity()}
+                    mode={lastSelect()?.mode}
+                    duels={duels()}
+                    rows={rows()}
                     onOpen={openChampion}
                     onOpenPlayer={openPlayer}
                   />
                 )}
               </Match>
               <Match when={view().kind === "now" && phase() === "game"}>
-                <LoadingNow select={lastSelect()} catalog={catalog()} favourites={favourites()} />
+                <LoadingNow
+                  select={lastSelect()}
+                  catalog={catalog()}
+                  favourites={favourites()}
+                  duel={duelOn(duels()) !== null}
+                />
               </Match>
               <Match when={view().kind === "now" && phase() === "after" && games()[0]}>
                 {(g) => (
@@ -508,6 +522,7 @@ export function App(props: { now?: () => number }) {
                     favourites={favourites()}
                     badges={lines().find((l) => l.endedAt === g().ended_at)?.badges ?? []}
                     rarity={rarity()}
+                    duels={duels()}
                     onChange={loadGames}
                     onDone={() => setMovedOnFrom(g().ended_at)}
                     onOpenPlayer={openPlayer}
@@ -519,7 +534,7 @@ export function App(props: { now?: () => number }) {
                 <Home
                   catalog={catalog()}
                   me={me()}
-                  games={games()}
+                  games={laned()}
                   recent={lines()}
                   rows={rows()}
                   online={online()}

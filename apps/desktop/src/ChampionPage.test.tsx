@@ -280,14 +280,14 @@ describe("ChampionPage", () => {
       ["Support47.0%Win1.0%Pick", "false"],
     ]);
     expect(await screen.findByText("Q › E › W")).toBeTruthy();
-    expect(asked).toContainEqual({ cmd: "build", slug: "Ahri", role: "MIDDLE", rank: "ALL" });
+    expect(asked).toContainEqual({ cmd: "build", slug: "Ahri", role: "MIDDLE", rank: "ALL", mode: "rift" });
     expect(await screen.findByRole("heading", { name: "Pace · Mid" })).toBeTruthy();
     expect(asked).toContainEqual({ cmd: "benchmark", slug: "Ahri", role: "MIDDLE", rank: "ALL" });
 
     await user.click(screen.getByRole("button", { name: /^Support/ }));
     expect(screen.getByRole("button", { name: /^Support/ }).getAttribute("aria-pressed")).toBe("true");
     expect(await screen.findByRole("heading", { name: "Pace · Support" })).toBeTruthy();
-    expect(asked).toContainEqual({ cmd: "build", slug: "Ahri", role: "UTILITY", rank: "ALL" });
+    expect(asked).toContainEqual({ cmd: "build", slug: "Ahri", role: "UTILITY", rank: "ALL", mode: "rift" });
     expect(asked).toContainEqual({ cmd: "benchmark", slug: "Ahri", role: "UTILITY", rank: "ALL" });
   });
 

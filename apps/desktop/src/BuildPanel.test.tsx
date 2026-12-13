@@ -42,7 +42,7 @@ describe("BuildPanel", () => {
 
     const main = await screen.findByRole("tab", { selected: true });
     expect(main.textContent).toBe("52.5%Main4,000 games");
-    expect(asked).toEqual([{ slug: "Ahri", role: "MIDDLE", rank: "GOLD" }]);
+    expect(asked).toEqual([{ slug: "Ahri", role: "MIDDLE", rank: "GOLD", mode: "rift" }]);
     expect(names("Sorcery")).toEqual(["Summon Aery", "Manaflow Band", "Transcendence", "Scorch"]);
     expect(names("Inspiration")).toEqual(["Biscuit Delivery", "Cosmic Insight"]);
     expect(names("Shards")).toEqual(["Adaptive Force", "Adaptive Force", "Health"]);
@@ -101,7 +101,7 @@ describe("BuildPanel", () => {
 
     await user.click(screen.getByRole("button", { name: "Top" }));
     expect(await screen.findByText("Teleport")).toBeTruthy();
-    expect(asked).toContainEqual({ slug: "Ahri", role: "TOP", rank: "ALL" });
+    expect(asked).toContainEqual({ slug: "Ahri", role: "TOP", rank: "ALL", mode: "rift" });
   });
 
   test("has no tabs for a single role", async () => {
@@ -140,9 +140,30 @@ describe("importing into the client", () => {
     await user.click(screen.getByRole("button", { name: "Import items" }));
     expect(await screen.findByText("Item set added to the shop.")).toBeTruthy();
 
-    expect(asked).toContainEqual({ cmd: "import_runes", slug: "Ahri", role: "MIDDLE", rank: "GOLD", choice: 1 });
-    expect(asked).toContainEqual({ cmd: "import_spells", slug: "Ahri", role: "TOP", rank: "GOLD", choice: 0 });
-    expect(asked).toContainEqual({ cmd: "import_items", slug: "Ahri", role: "TOP", rank: "GOLD", choice: 0 });
+    expect(asked).toContainEqual({
+      cmd: "import_runes",
+      slug: "Ahri",
+      role: "MIDDLE",
+      rank: "GOLD",
+      mode: "rift",
+      choice: 1,
+    });
+    expect(asked).toContainEqual({
+      cmd: "import_spells",
+      slug: "Ahri",
+      role: "TOP",
+      rank: "GOLD",
+      mode: "rift",
+      choice: 0,
+    });
+    expect(asked).toContainEqual({
+      cmd: "import_items",
+      slug: "Ahri",
+      role: "TOP",
+      rank: "GOLD",
+      mode: "rift",
+      choice: 0,
+    });
   });
 
   test("names the player's page the runes were written over when every slot was taken", async () => {
@@ -159,7 +180,7 @@ describe("importing into the client", () => {
     panel("ALL", ["MIDDLE"], false);
     await screen.findByText("Ignite");
     expect(screen.queryByRole("button", { name: /^Import/ })).toBeNull();
-    expect(asked).toEqual([{ slug: "Ahri", role: "MIDDLE", rank: "ALL" }]);
+    expect(asked).toEqual([{ slug: "Ahri", role: "MIDDLE", rank: "ALL", mode: "rift" }]);
   });
 
   test("shows why an import failed", async () => {

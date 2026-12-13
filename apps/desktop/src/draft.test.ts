@@ -46,6 +46,8 @@ function select(overrides: Partial<ChampSelect> = {}): ChampSelect {
   return {
     phase: "BAN_PICK",
     queue_id: 420,
+    mode: "rift",
+    bench: [],
     allies: [player(0, { position: "TOP" }), player(1, { position: "MIDDLE", is_me: true })],
     enemies: [player(5, { champion: 238, pick: "locked" }), player(6, { champion: 62, pick: "locked" })],
     ally_bans: [],

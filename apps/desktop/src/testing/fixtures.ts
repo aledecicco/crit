@@ -25,6 +25,7 @@ export function ahriBuild(role: Role = "MIDDLE"): BuildView {
   const malignance = { id: 3118, name: "Malignance", gold: 2700 };
   return {
     role,
+    mode: "rift",
     rank: "ALL",
     ...main,
     alternatives: [
@@ -143,6 +144,8 @@ export function midDraft(): ChampSelect {
   return {
     phase: "BAN_PICK",
     queue_id: 420,
+    mode: "rift",
+    bench: [],
     allies: [
       player(5, {
         position: "TOP",
@@ -313,6 +316,7 @@ const track = (you: number[], usual: number[], standing: LiveTrack["standing"]):
  */
 export function liveView(overrides: Partial<LiveView> = {}): LiveView {
   return {
+    mode: "rift",
     at: 610,
     respawn: null,
     score: { level: 9, kills: 3, deaths: 2, assists: 1, cs: 72, vision: 11, gold: 4630 },
