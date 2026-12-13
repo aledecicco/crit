@@ -21,7 +21,7 @@ describe("GameBuild", () => {
 
     expect(await screen.findByText("Mid · 4,000 games")).toBeTruthy();
     expect(screen.getByText("Build runes"), "the game has not said which runes the player wears").toBeTruthy();
-    expect(asked).toEqual([{ slug: "Ahri", role: "MIDDLE", rank: "GOLD" }]);
+    expect(asked).toEqual([{ slug: "Ahri", role: "MIDDLE", rank: "GOLD", mode: "rift" }]);
     expect(screen.queryByText("Luden's Echo")).toBeNull();
     expect(screen.getByText("Q › E › W")).toBeTruthy();
     expect(screen.getByText("Summon Aery")).toBeTruthy();

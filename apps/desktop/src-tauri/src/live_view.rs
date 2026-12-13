@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
-use crit_types::{Badge, Benchmark, RankFilter, Role, Spread, badges};
+use crit_types::{Badge, Benchmark, GameMode, RankFilter, Spread, badges};
 use lcu::live::{LiveGame, Moment};
 use serde::Serialize;
 use tauri::{Emitter, Manager};
@@ -13,7 +13,7 @@ use tokio::sync::watch;
 
 use crate::AppState;
 use crate::against::{self, Against};
-use crate::builds::{self, BuildView};
+use crate::builds::{self, BuildView, Slot};
 use crate::ddragon::Item;
 use crate::history::Death;
 use crate::overlay::{self, NextItem, Standing};
@@ -21,6 +21,8 @@ use crate::overlay::{self, NextItem, Standing};
 /// The running game as the live screen shows it at one second.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct LiveView {
+    /// The kind of game it is: only Summoner's Rift has lanes and a usual pace.
+    pub mode: GameMode,
     /// Whole seconds since the game started.
     pub at: u32,
     /// Whole seconds until the player is back, while they are dead.
@@ -193,6 +195,7 @@ impl Screen {
                 .collect()
         };
         LiveView {
+            mode: game.mode,
             at,
             respawn: game.respawn.map(|s| whole(s.ceil())),
             score: Score {
@@ -272,7 +275,7 @@ fn standing(value: u32, typical: Spread) -> Standing {
 #[derive(Debug)]
 pub struct Plan {
     champion: String,
-    role: Role,
+    slot: Slot,
     /// When it was asked for, in whole game seconds.
     asked_at: u32,
     build: Option<BuildView>,
@@ -280,21 +283,26 @@ pub struct Plan {
 }
 
 impl Plan {
-    async fn ask(state: &AppState, champion: &str, role: Role, at: u32) -> Self {
+    async fn ask(state: &AppState, champion: &str, slot: Slot, at: u32) -> Self {
         let rank = RankFilter::default();
+        // Only a role has a usual pace to stand against.
+        let benchmark = match slot.role() {
+            Some(role) => state.benchmark(champion, role, rank).await.ok().flatten(),
+            None => None,
+        };
         Self {
             champion: champion.to_owned(),
-            role,
+            slot,
             asked_at: at,
-            build: state.build(champion, role, rank).await.ok(),
-            benchmark: state.benchmark(champion, role, rank).await.ok().flatten(),
+            build: state.build(champion, slot, rank).await.ok(),
+            benchmark,
         }
     }
 
     /// Whether it still answers for `champion` in `role` at `at`: a build the server did not give
     /// is asked for again after a while.
-    fn answers(&self, champion: &str, role: Role, at: u32) -> bool {
-        self.champion == champion && self.role == role && (self.build.is_some() || at < self.asked_at + ASK_AGAIN)
+    fn answers(&self, champion: &str, slot: Slot, at: u32) -> bool {
+        self.champion == champion && self.slot == slot && (self.build.is_some() || at < self.asked_at + ASK_AGAIN)
     }
 }
 
@@ -334,10 +342,10 @@ pub async fn follow(
             let Ok(data) = state.game_data().await else { continue };
             screen.update(&game, &data.items);
             let at = whole(game.game_time);
-            if let Some(role) = game.position
-                && !plan.as_ref().is_some_and(|p| p.answers(&game.champion, role, at))
+            if let Some(slot) = Slot::of(game.mode, game.position)
+                && !plan.as_ref().is_some_and(|p| p.answers(&game.champion, slot, at))
             {
-                plan = Some(Plan::ask(state, &game.champion, role, at).await);
+                plan = Some(Plan::ask(state, &game.champion, slot, at).await);
             }
             let runes = game.runes.as_ref().and_then(|worn| builds::worn(worn, data));
             let held: Vec<u32> = screen.held.iter().map(|&(id, _)| id).collect();
@@ -368,6 +376,7 @@ pub async fn run(handle: tauri::AppHandle, snapshots: watch::Receiver<Option<Liv
 
 #[cfg(test)]
 mod tests {
+    use crit_types::Role;
     use crit_types::badges::Feats;
     use lcu::live::{DeathEvent, Objective};
     use wiremock::matchers::path;
@@ -517,7 +526,7 @@ mod tests {
     }
 
     fn plan(build: Option<BuildView>, benchmark: Option<Benchmark>) -> Plan {
-        Plan { champion: "Ahri".into(), role: Role::Middle, asked_at: 0, build, benchmark }
+        Plan { champion: "Ahri".into(), slot: Role::Middle.into(), asked_at: 0, build, benchmark }
     }
 
     fn points(points: &[Point]) -> Vec<(u32, u32)> {
@@ -593,6 +602,7 @@ mod tests {
         let latest = Latest::default();
         let track = || Track { you: vec![], usual: vec![], standing: None };
         let view = |at: u32| LiveView {
+            mode: GameMode::Rift,
             at,
             respawn: None,
             score: Score { level: 1, kills: 0, deaths: 0, assists: 0, cs: 0, vision: 0, gold: 0 },
@@ -645,7 +655,10 @@ mod tests {
         assert!(!first.path.is_empty() && first.pace.cs.usual.len() == 2, "the mock build and benchmark for Ahri");
         assert_eq!(unplaced.unwrap().path, first.path, "the plan stays while the game names no role");
         assert_eq!(ended, None);
-        assert!(!plan(None, None).answers("Ahri", Role::Middle, ASK_AGAIN), "a missing build is asked for again");
-        assert!(plan(None, None).answers("Ahri", Role::Middle, ASK_AGAIN - 1));
+        assert!(
+            !plan(None, None).answers("Ahri", Role::Middle.into(), ASK_AGAIN),
+            "a missing build is asked for again"
+        );
+        assert!(plan(None, None).answers("Ahri", Role::Middle.into(), ASK_AGAIN - 1));
     }
 }

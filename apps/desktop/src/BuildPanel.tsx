@@ -3,12 +3,13 @@ import { fetchBuild, importItems, importRunes, importSpells, runeIcon } from "./
 import { percent, whole } from "./format";
 import { ItemIcon, RuneIcon, SpellIcon, spellTip } from "./GameIcons";
 import { Icon } from "./icons";
+import { hasLanes, MODE_LABEL } from "./modes";
 import { failed, Skeleton } from "./States";
 import { Tabs } from "./Tabs";
 import { toast, toastFailure } from "./Toast";
 import { itemTip, runeTip } from "./Tooltip";
 import { ROLE_LABEL } from "./tier";
-import type { Ability, BuildChoice, RankFilter, Role, RuneStyleView } from "./types";
+import type { Ability, BuildChoice, GameMode, RankFilter, Role, RuneStyleView, WornRunes } from "./types";
 
 interface Props {
   slug: string;
@@ -22,6 +23,13 @@ interface Props {
   role?: Role;
   /** True during champion select, the only time the player imports. */
   canImport: boolean;
+  /** The mode the build is for. A mode without roles, such as ARAM, has one build and no role tabs. */
+  mode?: GameMode;
+  /**
+   * Runes the game is set to, as a duel's are: they stand in the build's place, the builds that
+   * differ by their runes are not offered, and `onImport` writes them to the client.
+   */
+  locked?: { runes: WornRunes; by: string; onImport: () => Promise<string> };
 }
 
 const ABILITIES: Ability[] = ["Q", "W", "E", "R"];
@@ -38,22 +46,25 @@ export function maxOrder(order: Ability[]): Ability[] {
 
 export function BuildPanel(props: Props) {
   const [chosen, setChosen] = createSignal<Role | null>(null);
-  const role = () => props.role ?? chosen() ?? (props.roles[0] as Role);
-  const build = createMemo(() => fetchBuild(props.slug, role(), props.rank));
-  const builds = () => [build(), ...build().alternatives];
+  const mode = () => props.mode ?? "rift";
+  const laned = () => hasLanes(mode());
+  const role = () => (laned() ? (props.role ?? chosen() ?? (props.roles[0] as Role)) : null);
+  const build = createMemo(() => fetchBuild(props.slug, role(), props.rank, mode()));
+  // Set runes leave one build: the alternatives differ by their keystone.
+  const builds = () => (props.locked ? [build()] : [build(), ...build().alternatives]);
   // A pick holds for the builds it was made among; other builds open on their main one. Imports act on the pick.
-  const shownFor = () => `${props.slug}/${role()}/${props.rank}`;
+  const shownFor = () => `${props.slug}/${mode()}/${role()}/${props.rank}`;
   const [picked, setPicked] = createSignal({ for: "", choice: 0 });
   const choice = () => (picked().for === shownFor() ? picked().choice : 0);
   const [status, setStatus] = createSignal<string | null>(null);
 
   // Riot allows writing to the client only on the player's request, so these run from clicks.
   const run = <T,>(
-    action: (slug: string, role: Role, rank: RankFilter, choice: number) => Promise<T>,
+    action: (slug: string, role: Role | null, rank: RankFilter, choice: number, mode: GameMode) => Promise<T>,
     done: (result: T) => string,
   ) => {
     setStatus("Importing…");
-    action(props.slug, role(), props.rank, choice())
+    action(props.slug, role(), props.rank, choice(), mode())
       .then(
         (result) => toast(done(result)),
         (err) => toastFailure("Could not import.", err),
@@ -65,7 +76,10 @@ export function BuildPanel(props: Props) {
     <section class="build">
       <div class="build-head">
         <h3>Build</h3>
-        <Show when={props.roles.length > 1 && props.role === undefined}>
+        <Show when={!laned()}>
+          <span class="label">{MODE_LABEL[mode()]}</span>
+        </Show>
+        <Show when={laned() && props.roles.length > 1 && props.role === undefined}>
           <div class="tabs">
             <For each={props.roles}>
               {(r) => (
@@ -85,29 +99,45 @@ export function BuildPanel(props: Props) {
           </div>
         </Show>
       </div>
-      <Errored fallback={failed("Could not load the build.")}>
+      <Errored
+        fallback={
+          laned() ? (
+            failed("Could not load the build.")
+          ) : (
+            <p class="meta">No {MODE_LABEL[mode()]} build for this champion yet.</p>
+          )
+        }
+      >
         <Loading fallback={<Skeleton label="Loading build…" rows={6} height={64} />}>
-          <Choices
-            builds={builds()}
-            choice={choice()}
-            version={props.version}
-            onChoice={(i) => {
-              setPicked({ for: shownFor(), choice: i });
-              setStatus(null);
-            }}
-          />
+          <Show when={builds().length > 1}>
+            <Choices
+              builds={builds()}
+              choice={choice()}
+              version={props.version}
+              onChoice={(i) => {
+                setPicked({ for: shownFor(), choice: i });
+                setStatus(null);
+              }}
+            />
+          </Show>
           <div class="build-choice" id="build-choice" role="tabpanel" aria-labelledby={`build-${choice()}`}>
             <Show when={props.canImport}>
               <div class="imports">
                 <button
                   type="button"
-                  onClick={() =>
-                    run(importRunes, (replaced) =>
-                      replaced ? `Runes written over your page “${replaced}”.` : "Rune page imported.",
-                    )
-                  }
+                  onClick={() => {
+                    const written = (replaced: string | null) =>
+                      replaced ? `Runes written over your page “${replaced}”.` : "Rune page imported.";
+                    const locked = props.locked;
+                    if (!locked) return run(importRunes, written);
+                    setStatus("Importing…");
+                    locked
+                      .onImport()
+                      .then(toast, (err) => toastFailure("Could not import.", err))
+                      .finally(() => setStatus(null));
+                  }}
                 >
-                  Import runes
+                  {props.locked ? `Import the ${props.locked.by}'s runes` : "Import runes"}
                 </button>
                 <button type="button" onClick={() => run(importSpells, () => "Summoner spells set.")}>
                   Import spells
@@ -124,7 +154,11 @@ export function BuildPanel(props: Props) {
                 </Show>
               </div>
             </Show>
-            <BuildBody build={builds()[choice()] as BuildChoice} version={props.version} />
+            <BuildBody
+              build={builds()[choice()] as BuildChoice}
+              version={props.version}
+              locked={props.locked ? { runes: props.locked.runes, by: props.locked.by } : undefined}
+            />
           </div>
         </Loading>
       </Errored>
@@ -173,20 +207,26 @@ function Choices(props: { builds: BuildChoice[]; choice: number; version: string
  * (the rune tree and the summoner spells), then what is bought and levelled in it (the starting items,
  * the core items in buying order and the skill order). Wide enough, the parts sit side by side.
  */
-function BuildBody(props: { build: BuildChoice; version: string }) {
+function BuildBody(props: { build: BuildChoice; version: string; locked?: { runes: WornRunes; by: string } }) {
+  const runes = (): WornRunes => props.locked?.runes ?? props.build;
   return (
     <div class="build-body">
       <div class="build-parts">
         <dl>
           <div>
-            <dt>Runes</dt>
+            <dt>
+              Runes
+              <Show when={props.locked}>
+                {(locked) => <span class="rune-lock">Set by the {locked().by}: both wear this page</span>}
+              </Show>
+            </dt>
             <dd class="rune-tree">
-              <RuneTree style={props.build.primary} primary />
-              <RuneTree style={props.build.secondary} />
+              <RuneTree style={runes().primary} primary />
+              <RuneTree style={runes().secondary} />
               <div class="tree shards">
                 <p class="tree-head">Shards</p>
                 <ul aria-label="Shards">
-                  <For each={props.build.shards}>
+                  <For each={runes().shards}>
                     {(shard) => (
                       <li ref={runeTip(shard)}>
                         <RuneIcon rune={shard} size={20} decorative tip={false} />
@@ -215,7 +255,7 @@ function BuildBody(props: { build: BuildChoice; version: string }) {
           </div>
         </dl>
         <dl>
-          <div>
+          <div hidden={props.build.starting_items.length === 0}>
             <dt>Start</dt>
             <dd>
               <ul class="tiles" aria-label="Starting items">

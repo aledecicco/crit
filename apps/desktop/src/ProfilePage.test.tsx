@@ -83,6 +83,8 @@ const history = () => screen.findByRole("list", { name: "Match history" });
 const duelView = (): DuelView => ({
   me: "me",
   stage: null,
+  live: null,
+  runes_worn: null,
   home: {
     incoming: [],
     outgoing: [],

@@ -1,7 +1,7 @@
 //! Champion builds: a mock generator over real Data Dragon IDs, and the step that resolves a
 //! build's IDs into what the champion page shows.
 
-use crit_types::{Ability, Build, ChampionBuild, ChampionId, Patch, RankFilter, Role, RunePage};
+use crit_types::{Ability, Build, ChampionBuild, ChampionId, GameMode, Patch, RankFilter, Role, RunePage};
 use serde::Serialize;
 
 use crate::Error;
@@ -12,7 +12,9 @@ use crate::stats::splitmix64;
 /// top level, and its alternatives, most played first.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct BuildView {
-    pub role: Role,
+    /// The role it is built for; `None` in a mode without roles.
+    pub role: Option<Role>,
+    pub mode: GameMode,
     pub rank: RankFilter,
     #[serde(flatten)]
     pub main: BuildChoice,
@@ -80,10 +82,29 @@ pub fn worn(runes: &lcu::live::Runes, data: &GameData) -> Option<RunesView> {
     Some(RunesView { primary: of(primary), secondary: of(secondary), shards })
 }
 
+/// A rune page from its nine ids in the client's own order (the keystone and its three runes, the
+/// two secondary runes, the three shards), as a duel set to runes carries them, with the page
+/// looked up. `None` for ids this patch's data cannot place.
+pub fn page(ids: &[u32], data: &GameData) -> Option<(RunePage, RunesView)> {
+    let perks: [u32; 9] = ids.try_into().ok()?;
+    let style_of = |id| data.rune_styles.iter().find(|s| find_row(s, id).is_some());
+    let (primary, secondary) = (style_of(perks[0])?, style_of(perks[4])?);
+    let runes = lcu::live::Runes {
+        primary_style: primary.id,
+        sub_style: secondary.id,
+        runes: perks[..6].to_vec(),
+        shards: perks[6..].to_vec(),
+    };
+    let view = worn(&runes, data)?;
+    (view.primary.runes.len() == 4 && view.secondary.runes.len() == 2 && view.shards.len() == 3)
+        .then_some((RunePage { primary_style: primary.id, sub_style: secondary.id, perks }, view))
+}
+
 /// Checks every page is one the client accepts and looks up every ID.
 pub fn resolve(build: &ChampionBuild, data: &GameData) -> Result<BuildView, Error> {
     Ok(BuildView {
         role: build.role,
+        mode: build.mode,
         rank: build.rank,
         main: resolve_one(&build.main, data)?,
         alternatives: build.alternatives.iter().map(|b| resolve_one(b, data)).collect::<Result<_, _>>()?,
@@ -150,6 +171,8 @@ fn find_row(style: &RuneStyle, id: u32) -> Option<(usize, Rune)> {
 }
 
 const FLASH: u32 = 4;
+/// Mark, the snowball ARAM gives in place of Smite or Teleport.
+const MARK: u32 = 32;
 
 /// Flash plus the spell the role usually takes with it.
 const fn role_spell(role: Role) -> u32 {
@@ -191,6 +214,72 @@ fn starting_item(class: &str, role: Role, seed: u64) -> u32 {
 
 const HEALTH_POTION: u32 = 2003;
 const LEGENDARY_GOLD: u32 = 2_500;
+
+/// What a build is asked for: a role on Summoner's Rift, or a mode without roles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Slot {
+    Role(Role),
+    Mode(GameMode),
+}
+
+impl Slot {
+    /// The slot of a game of `mode` in which the player has `role`. `None` on Summoner's Rift
+    /// while the game names no role.
+    pub fn of(mode: GameMode, role: Option<Role>) -> Option<Self> {
+        if mode.has_lanes() { role.map(Self::Role) } else { Some(Self::Mode(mode)) }
+    }
+
+    /// The role, on Summoner's Rift.
+    pub const fn role(self) -> Option<Role> {
+        match self {
+            Self::Role(role) => Some(role),
+            Self::Mode(_) => None,
+        }
+    }
+
+    /// What an imported page or item set is called after the champion.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Role(Role::Top) => "Top",
+            Self::Role(Role::Jungle) => "Jungle",
+            Self::Role(Role::Middle) => "Mid",
+            Self::Role(Role::Bottom) => "Bot",
+            Self::Role(Role::Utility) => "Support",
+            Self::Mode(GameMode::Aram) => "ARAM",
+            Self::Mode(GameMode::Arena) => "Arena",
+            Self::Mode(GameMode::Rift | GameMode::Other) => "",
+        }
+    }
+}
+
+impl From<Role> for Slot {
+    fn from(role: Role) -> Self {
+        Self::Role(role)
+    }
+}
+
+/// The mock's build for a mode without roles: the champion's own class decides it, as a mid
+/// laner's would, with the mode's spells.
+pub fn mock_mode(
+    champion: ChampionId,
+    class: &str,
+    mode: GameMode,
+    patch: &Patch,
+    data: &GameData,
+) -> Result<ChampionBuild, Error> {
+    let mut build = mock(champion, class, Role::Middle, patch, RankFilter::All, data)?;
+    build.role = None;
+    build.mode = mode;
+    if mode == GameMode::Aram {
+        for b in std::iter::once(&mut build.main).chain(&mut build.alternatives) {
+            if data.summoner_spells.contains_key(&MARK) {
+                b.summoner_spells = [FLASH, MARK];
+            }
+            b.starting_items.clear();
+        }
+    }
+    Ok(build)
+}
 
 /// Plausible builds for a champion in a role that stay the same across runs, built only from IDs
 /// the patch's Data Dragon lists, so they resolve and import like real ones: a main build, one
@@ -293,7 +382,8 @@ pub fn mock(
 
     Ok(ChampionBuild {
         champion,
-        role,
+        role: Some(role),
+        mode: GameMode::Rift,
         patch: patch.clone(),
         rank,
         main,
@@ -313,6 +403,24 @@ mod tests {
     }
 
     const CLASSES: [&str; 6] = ["Mage", "Marksman", "Assassin", "Tank", "Support", "Fighter"];
+
+    #[tokio::test]
+    async fn a_duels_nine_rune_ids_make_the_page_the_client_takes() {
+        let data = game_data().await;
+        // A build's own page, as a challenge carries it: nine ids in the client's order.
+        let build = mock(ChampionId(103), "Mage", Role::Middle, &patch(), RankFilter::All, &data).unwrap();
+        let set = build.main.runes;
+        let (written, shown) = page(&set.perks, &data).expect("a page");
+        assert_eq!(written, set);
+        assert_eq!(shown.primary.runes.iter().map(|r| r.id).collect::<Vec<_>>(), set.perks[..4]);
+        assert_eq!(shown.secondary.runes.iter().map(|r| r.id).collect::<Vec<_>>(), set.perks[4..6]);
+        assert_eq!(shown.shards.len(), 3);
+
+        assert!(page(&set.perks[..8], &data).is_none(), "eight ids are no page");
+        let mut unknown = set.perks;
+        unknown[0] = 1;
+        assert!(page(&unknown, &data).is_none(), "a keystone this patch does not have");
+    }
 
     #[tokio::test]
     async fn every_mock_build_resolves_against_real_data() {

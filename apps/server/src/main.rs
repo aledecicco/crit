@@ -24,7 +24,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use crit_types::{ChampionId, GameClaim, Patch, PatchPair, RankFilter, Region, RiotId, Role, routes};
+use crit_types::{ChampionId, GameClaim, GameMode, Patch, PatchPair, RankFilter, Region, RiotId, Role, routes};
 use serde::Deserialize;
 
 #[derive(Debug)]
@@ -57,6 +57,8 @@ fn router(app: Arc<App>) -> Router {
         .route(routes::ABILITY_CHANGES, get(get_ability_changes))
         .route(&format!("{}/{{champion}}/{{role}}", routes::BUILDS), get(get_build))
         .route(&format!("{}/{{champion}}/{{role}}", routes::MATCHUPS), get(get_matchups))
+        .route(&format!("{}/{{mode}}/stats", routes::MODES), get(get_mode_stats))
+        .route(&format!("{}/{{mode}}/builds/{{champion}}", routes::MODES), get(get_mode_build))
         .route(&format!("{}/{{champion}}/{{role}}", routes::BENCHMARKS), get(get_benchmark))
         .route(&format!("{}/{{region}}/{{game_id}}/{{puuid}}", routes::TIMELINES), get(get_timeline))
         .route(routes::BOARDS, post(post_board_game))
@@ -103,6 +105,25 @@ async fn get_build(
     match app.store.build(ChampionId(champion), role, &q.patch, q.rank) {
         Some(build) => Json(build).into_response(),
         None => (StatusCode::NOT_FOUND, "no games crawled for this champion and role yet").into_response(),
+    }
+}
+
+async fn get_mode_stats(
+    State(app): State<Arc<App>>,
+    Path(mode): Path<GameMode>,
+    Query(q): Query<StatsQuery>,
+) -> Response {
+    Json(app.store.mode_stats(&q.patch, mode)).into_response()
+}
+
+async fn get_mode_build(
+    State(app): State<Arc<App>>,
+    Path((mode, champion)): Path<(GameMode, u32)>,
+    Query(q): Query<StatsQuery>,
+) -> Response {
+    match app.store.mode_build(ChampionId(champion), mode, &q.patch) {
+        Some(build) => Json(build).into_response(),
+        None => (StatusCode::NOT_FOUND, "no games crawled for this champion in this mode yet").into_response(),
     }
 }
 

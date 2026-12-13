@@ -25,6 +25,8 @@ const duel = (over: Partial<Duel> = {}): Duel => ({
 const view = (home: Partial<DuelView["home"]> = {}): DuelView => ({
   me: "me",
   stage: null,
+  live: null,
+  runes_worn: null,
   home: {
     incoming: [],
     outgoing: [],

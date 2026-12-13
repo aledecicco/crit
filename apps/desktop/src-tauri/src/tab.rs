@@ -78,19 +78,21 @@ impl Spot {
     }
 
     /// The spot nearest `self` that covers none of `taken`: under whatever is in the way, `gap`
-    /// apart, and once that passes the screen's `bottom`, a column further left from the same
-    /// height. A screen too full to find one before its `left` edge keeps `self`.
+    /// apart, and once that passes the screen's `bottom`, a column further in from the same
+    /// height: towards the middle of the screen, which spans `left` to `right`. A screen too full
+    /// to find one before the far edge keeps `self`.
     #[must_use]
-    pub fn clear_of(self, taken: &[Self], gap: i32, (left, bottom): (i32, i32)) -> Self {
+    pub fn clear_of(self, taken: &[Self], gap: i32, (left, right, bottom): (i32, i32, i32)) -> Self {
+        let inwards = if self.x + self.width / 2 < left + (right - left) / 2 { 1 } else { -1 };
         let mut spot = self;
-        while spot.x >= left {
+        while spot.x >= left && spot.x + spot.width <= right {
             let Some(under) = taken.iter().filter(|t| t.meets(&spot)).map(|t| t.y + t.height + gap).max() else {
                 return spot;
             };
             if under + spot.height <= bottom {
                 spot.y = under;
             } else {
-                spot = Self { x: spot.x - spot.width - gap, y: self.y, ..spot };
+                spot = Self { x: spot.x + inwards * (spot.width + gap), y: self.y, ..spot };
             }
         }
         self
@@ -184,18 +186,21 @@ mod tests {
     }
 
     #[test]
-    fn a_widget_goes_under_what_is_in_its_way_and_a_column_left_at_the_bottom() {
+    fn a_widget_goes_under_what_is_in_its_way_and_a_column_inwards_at_the_bottom() {
         let spot = |x, y, height| Spot { x, y, width: 220, height };
         let free = spot(1680, 120, 148);
-        assert_eq!(free.clear_of(&[spot(1000, 120, 90)], 8, (0, 1080)), free, "nothing in the way");
+        assert_eq!(free.clear_of(&[spot(1000, 120, 90)], 8, (0, 1920, 1080)), free, "nothing in the way");
         // Under the widget it covers, then under the one it would cover there.
         let taken = [spot(1600, 200, 90), spot(1680, 300, 119)];
-        assert_eq!(free.clear_of(&taken, 8, (0, 1080)), spot(1680, 427, 148));
-        // No room left under it: a column to the left, from the same height, clear of what stands there.
-        assert_eq!(free.clear_of(&taken, 8, (0, 500)), spot(1452, 298, 148));
+        assert_eq!(free.clear_of(&taken, 8, (0, 1920, 1080)), spot(1680, 427, 148));
+        // No room left under it: a column towards the middle, from the same height, clear of what stands there.
+        assert_eq!(free.clear_of(&taken, 8, (0, 1920, 500)), spot(1452, 298, 148));
+        // From the left edge, the middle is to the right.
+        let near = spot(20, 224, 148);
+        assert_eq!(near.clear_of(&[spot(20, 224, 400)], 8, (0, 1920, 700)), spot(248, 224, 148));
         // A screen too full keeps the spot asked for.
         let wall: Vec<Spot> = (0..8).map(|i| Spot { x: 1680 - i * 228, y: 0, width: 228, height: 1080 }).collect();
-        assert_eq!(free.clear_of(&wall, 8, (0, 1080)), free);
+        assert_eq!(free.clear_of(&wall, 8, (0, 1920, 1080)), free);
     }
 
     #[test]

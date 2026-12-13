@@ -8,6 +8,7 @@ import { underConstruction } from "./construction";
 import { clock } from "./format";
 import { GameStory } from "./GameStory";
 import { GoalVerdict } from "./GoalCard";
+import { hasLanes } from "./modes";
 import { OneThing } from "./OneThing";
 import { LEAD, stepText, UNAVAILABLE, watchFrom } from "./replay";
 import { causes, PATTERN_TEXT, pattern } from "./review";
@@ -65,6 +66,8 @@ export function GameReview(props: {
     setWatching(false);
   };
   const repeated = () => pattern(props.game.deaths);
+  // The boards, the story and the one thing measure a game by its lane and the usual pace of its role.
+  const laned = () => hasLanes(props.game.mode);
 
   return (
     <section class="game-review" aria-label="Game review">
@@ -95,11 +98,13 @@ export function GameReview(props: {
           </Show>
         </div>
       </Show>
-      <Show when={!underConstruction("boards") && props.game.game_id !== null && props.game.player}>
+      <Show when={!underConstruction("boards") && laned() && props.game.game_id !== null && props.game.player}>
         <GameBoards endedAt={props.game.ended_at} online={props.online} />
       </Show>
-      <GameStory game={props.game} name={props.name} online={props.online} />
-      <OneThing game={props.game} name={props.name(props.game.champion)} online={props.online} />
+      <Show when={laned()}>
+        <GameStory game={props.game} name={props.name} online={props.online} />
+        <OneThing game={props.game} name={props.name(props.game.champion)} online={props.online} />
+      </Show>
       <Show when={props.game.game_id}>
         {(id) =>
           underConstruction("clips") ? (

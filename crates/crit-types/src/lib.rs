@@ -63,6 +63,81 @@ impl Role {
     }
 }
 
+/// The kind of game being played, which decides what Crit can truthfully say about it: lanes,
+/// bans and CS marks are Summoner's Rift's alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GameMode {
+    /// Five a side on Summoner's Rift with lanes: ranked, normal, quickplay, Swiftplay, Clash, bots.
+    #[default]
+    Rift,
+    /// One lane on the Howling Abyss, ARAM: Mayhem included.
+    Aram,
+    /// Two a side in the Rings of Wrath.
+    Arena,
+    /// A rotating or special mode, such as URF or One for All.
+    Other,
+}
+
+impl GameMode {
+    /// Summoner's Rift, the Howling Abyss and the Rings of Wrath, as the game numbers its maps.
+    const RIFT_MAP: u64 = 11;
+    const ABYSS_MAP: u64 = 12;
+    const ARENA_MAP: u64 = 30;
+
+    /// The mode of a matchmade queue, by Riot's queue id. `None` for a custom game, which has no
+    /// queue, and for a queue Crit does not know: the map and the game's own name say then.
+    #[must_use]
+    pub const fn of_queue(queue: i64) -> Option<Self> {
+        match queue {
+            400 | 420 | 430 | 440 | 480 | 490 | 700 | 830..=890 => Some(Self::Rift),
+            100 | 450 | 720 | 2400 => Some(Self::Aram),
+            1700 | 1710 => Some(Self::Arena),
+            900 | 1010 | 1020 | 1300 | 1400 | 1900 | 2300 => Some(Self::Other),
+            _ => None,
+        }
+    }
+
+    /// The mode from the game's own name for it (`CLASSIC`, `ARAM`, `CHERRY`, …) and its map. A
+    /// name Crit does not know falls to the map; a mode with its own rules on Summoner's Rift,
+    /// such as URF, is `Other`.
+    #[must_use]
+    pub fn of_game(name: &str, map: Option<u64>) -> Self {
+        match name.to_ascii_uppercase().as_str() {
+            "CLASSIC" | "SWIFTPLAY" | "PRACTICETOOL" | "TUTORIAL" => Self::Rift,
+            "ARAM" | "KIWI" => Self::Aram,
+            "CHERRY" => Self::Arena,
+            "" => match map {
+                Some(Self::ABYSS_MAP) => Self::Aram,
+                Some(Self::ARENA_MAP) => Self::Arena,
+                Some(Self::RIFT_MAP) | None => Self::Rift,
+                Some(_) => Self::Other,
+            },
+            _ => match map {
+                Some(Self::ABYSS_MAP) => Self::Aram,
+                Some(Self::ARENA_MAP) => Self::Arena,
+                _ => Self::Other,
+            },
+        }
+    }
+
+    /// Whether the game has lanes, bans and the CS marks ranked games are measured by.
+    #[must_use]
+    pub const fn has_lanes(self) -> bool {
+        matches!(self, Self::Rift)
+    }
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Rift => "rift",
+            Self::Aram => "aram",
+            Self::Arena => "arena",
+            Self::Other => "other",
+        }
+    }
+}
+
 /// Tier bucket of the players a stat was sampled from. `All` until the crawler splits by rank.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -108,6 +183,24 @@ pub struct StatsSnapshot {
     /// keep game lengths.
     #[serde(default)]
     pub lengths: Vec<LengthStats>,
+}
+
+/// A champion's games and wins in a mode without roles.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChampionStats {
+    pub champion: ChampionId,
+    pub games: u32,
+    pub wins: u32,
+}
+
+/// Every champion's games and wins in one mode without roles, such as ARAM, on one patch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModeStats {
+    pub patch: Patch,
+    pub mode: GameMode,
+    /// Matches sampled.
+    pub total_matches: u32,
+    pub rows: Vec<ChampionStats>,
 }
 
 /// Minutes that split games by length: under 20, 20 to 25, 25 to 30, 30 to 35, and 35 or more.
@@ -204,7 +297,11 @@ pub struct RunePage {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChampionBuild {
     pub champion: ChampionId,
-    pub role: Role,
+    /// The role it is built for on Summoner's Rift; `None` in a mode without roles.
+    pub role: Option<Role>,
+    /// The mode the games were played in. Answers from before modes were kept are Summoner's Rift's.
+    #[serde(default)]
+    pub mode: GameMode,
     pub patch: Patch,
     pub rank: RankFilter,
     /// The main build's fields sit beside the champion's, so the build reads as the main build.
@@ -988,6 +1085,10 @@ pub mod routes {
     pub const ABILITY_CHANGES: &str = "/v1/ability-changes";
     /// Build for one champion in one role, e.g. `/v1/builds/103/MIDDLE`. Takes `patch` and `rank` in the query.
     pub const BUILDS: &str = "/v1/builds";
+    /// Modes without roles, by [`GameMode`](super::GameMode)'s name: `/v1/modes/aram/stats` with
+    /// `patch` in the query answers its [`ModeStats`](super::ModeStats), and
+    /// `/v1/modes/aram/builds/<champion>` a [`ChampionBuild`](super::ChampionBuild) without a role.
+    pub const MODES: &str = "/v1/modes";
     /// A champion's results against each lane opponent, e.g. `/v1/matchups/103/MIDDLE`. Takes `patch` and `rank`.
     pub const MATCHUPS: &str = "/v1/matchups";
     /// How a champion in one role usually progresses, e.g. `/v1/benchmarks/103/MIDDLE`. Takes `patch` and `rank`.
@@ -1044,6 +1145,22 @@ mod tests {
         for bad in ["NoTag", "ab#EUW", "Name#E", "Name#EUWEST", "Name#E W", "#EUW", "Seventeen chars!!#EUW"] {
             assert_eq!(RiotId::parse(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_game_is_told_by_its_queue_then_its_name_then_its_map() {
+        assert_eq!(GameMode::of_queue(420), Some(GameMode::Rift));
+        assert_eq!(GameMode::of_queue(450), Some(GameMode::Aram));
+        assert_eq!(GameMode::of_queue(1700), Some(GameMode::Arena));
+        assert_eq!(GameMode::of_queue(900), Some(GameMode::Other));
+        assert_eq!(GameMode::of_queue(0), None, "a custom game has no queue");
+        assert_eq!(GameMode::of_game("CLASSIC", Some(11)), GameMode::Rift);
+        assert_eq!(GameMode::of_game("ARAM", Some(12)), GameMode::Aram);
+        assert_eq!(GameMode::of_game("URF", Some(11)), GameMode::Other);
+        assert_eq!(GameMode::of_game("SOMETHINGNEW", Some(12)), GameMode::Aram);
+        assert_eq!(GameMode::of_game("", Some(30)), GameMode::Arena);
+        assert_eq!(GameMode::of_game("", None), GameMode::Rift);
+        assert_eq!(serde_json::to_string(&GameMode::Aram).unwrap(), "\"aram\"");
     }
 
     #[test]

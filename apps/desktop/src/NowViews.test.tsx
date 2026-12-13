@@ -1,13 +1,14 @@
 import { cleanup, render, screen, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, test } from "vitest";
-import { AfterNow, DraftNow, GameNow, LoadingNow } from "./NowViews";
+import { AfterNow, DraftNow, duelOf, GameNow, LoadingNow } from "./NowViews";
 import { ahriBuild, catalog, liveView, midDraft, snapshot } from "./testing/fixtures";
 import { death, game, scoreboard, scoreboardTeams } from "./testing/games";
 import { own } from "./testing/timelines";
 import { tierRows } from "./tier";
-import type { Badge, GameRecord, LivePlayer, Role } from "./types";
+import type { Badge, Duel, DuelLive, DuelView, GameRecord, LivePlayer, Role } from "./types";
 
 afterEach(async () => {
   cleanup();
@@ -463,5 +464,452 @@ describe("AfterNow", () => {
     expect(screen.queryByRole("list", { name: "Goal and badges" }), "no goal, no badge data").toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
     expect(asked).not.toContain("recorded_teams");
+  });
+});
+
+describe("a game off Summoner's Rift", () => {
+  function serveMode() {
+    const asked: { cmd: string; args: unknown }[] = [];
+    mockIPC(
+      (cmd, args) => {
+        asked.push({ cmd, args });
+        switch (cmd) {
+          case "build":
+            return { ...ahriBuild("MIDDLE"), role: null, mode: "aram", alternatives: [] };
+          case "mode_stats":
+            return {
+              patch: "16.23",
+              mode: "aram",
+              total_matches: 1000,
+              rows: [
+                { champion: 103, games: 400, wins: 200 },
+                { champion: 62, games: 300, wins: 180 },
+              ],
+            };
+          case "stats":
+            return { mocked: false, snapshot };
+          case "recorded_teams":
+            return scoreboardTeams();
+          case "games":
+            return [];
+        }
+        throw new Error(`unexpected command ${cmd}`);
+      },
+      { shouldMockEvents: true },
+    );
+    return asked;
+  }
+  const aram = () => {
+    const select = midDraft();
+    return {
+      ...select,
+      queue_id: 450,
+      mode: "aram" as const,
+      bench: [62],
+      allies: select.allies.map((p) => ({ ...p, position: null })),
+      enemies: select.enemies.map((p) => ({ ...p, champion: null })),
+      ally_bans: [],
+      enemy_bans: [],
+    };
+  };
+
+  test("champion select ranks the bench and gives the mode's build, with no bans, lanes or pool picks", async () => {
+    const asked = serveMode();
+    render(() => (
+      <DraftNow
+        select={aram()}
+        catalog={catalog}
+        snapshot={snapshot}
+        rows={tierRows(catalog, snapshot)}
+        mainRoles={["MIDDLE"]}
+        rank="ALL"
+        favourites={new Map()}
+        onOpen={() => {}}
+      />
+    ));
+
+    const bench = await screen.findByRole("region", { name: "Bench" });
+    expect(within(bench).getByText("Wukong")).toBeTruthy();
+    expect(within(bench).getByText("60.0%")).toBeTruthy();
+    expect(
+      within(bench).getByText("Wins more than Ahri"),
+      "Wukong wins more in ARAM than the champion held",
+    ).toBeTruthy();
+    expect(await screen.findByText("Import runes")).toBeTruthy();
+    expect(asked.find((a) => a.cmd === "build")?.args).toEqual({ slug: "Ahri", role: null, rank: "ALL", mode: "aram" });
+    expect(screen.queryByText("Enemy team"), "ARAM hides the enemy until the game").toBeNull();
+    expect(screen.queryByText("Bans")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mid" }), "a mode without lanes has no role tabs").toBeNull();
+    expect(asked.map((a) => a.cmd)).not.toContain("my_champions");
+  });
+
+  test("the live screen gives the mode's build and leaves out the lane, the focus goal and the ranked forecast", async () => {
+    const asked = serveMode();
+    render(() => (
+      <GameNow
+        players={players.map((p) => ({ ...p, position: null }))}
+        live={liveView({ mode: "aram" })}
+        catalog={catalog}
+        rank="ALL"
+        region="EUW1"
+        favourites={new Map()}
+        rarity={new Map()}
+        onOpen={() => {}}
+        onOpenPlayer={() => {}}
+      />
+    ));
+
+    expect(await screen.findByText(/ARAM · /)).toBeTruthy();
+    expect(asked.find((a) => a.cmd === "build")?.args).toEqual({ slug: "Ahri", role: null, rank: "ALL", mode: "aram" });
+    expect(screen.queryByRole("region", { name: "Lane plan" })).toBeNull();
+    const cmds = asked.map((a) => a.cmd);
+    expect(cmds).not.toContain("goals");
+    expect(cmds).not.toContain("matchups");
+  });
+
+  test("after the game, the result names the mode and the review leaves out what is measured by lane", async () => {
+    const asked = serveMode();
+    render(() => (
+      <AfterNow
+        game={{ ...game({ champion: "Ahri", won: true, teams: scoreboard() }), mode: "aram", role: null }}
+        catalog={catalog}
+        online
+        favourites={new Map()}
+        badges={[]}
+        rarity={new Map()}
+        onChange={() => {}}
+        onDone={() => {}}
+      />
+    ));
+
+    const result = screen.getByRole("region", { name: "Result" });
+    expect(within(result).getByText("ARAM")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Game review" })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(asked.map((a) => a.cmd)).not.toContain("benchmark");
+  });
+});
+
+describe("a duel's game", () => {
+  const duel: Duel = {
+    id: "d",
+    challenger: { puuid: "them", name: "Mako" },
+    opponent: { puuid: "me", name: "Fennec" },
+    terms: { rule: "CLASSIC", champions: { kind: "each", challenger: 62, opponent: 103 }, runes: [8112] },
+    state: "accepted",
+    ranked: false,
+    created_at: 1000,
+    winner: null,
+    void_reason: null,
+    points_change: null,
+  };
+  const duels = (over: Partial<DuelView>): DuelView => ({
+    me: "me",
+    stage: "picking",
+    live: null,
+    runes_worn: false,
+    home: {
+      incoming: [],
+      outgoing: [],
+      active: duel,
+      last: null,
+      queued: false,
+      season: { id: "2026-12", starts_at: 0, ends_at: 0, state: "running", players: 30, needed: 20, joined: true },
+      standing: null,
+      placements: [],
+      record: { wins: 0, losses: 0 },
+      versus: [],
+    },
+    ...over,
+  });
+  function serveDuel() {
+    const asked: { cmd: string; args: unknown }[] = [];
+    mockIPC((cmd, args) => {
+      asked.push({ cmd, args });
+      const build = ahriBuild("MIDDLE");
+      switch (cmd) {
+        case "build":
+          return build;
+        case "duel_rune_page":
+          return { primary: build.primary, secondary: build.secondary, shards: build.shards };
+        case "import_duel_runes":
+          return "Crit: duel";
+        case "hover_champion":
+          return true;
+        case "stats":
+          return { mocked: false, snapshot };
+        case "games":
+          return [];
+      }
+      throw new Error(`unexpected command ${cmd}`);
+    });
+    return asked;
+  }
+  /** One against one: the player shows Wukong, and the duel is set to Ahri. */
+  const select = () => {
+    const base = midDraft();
+    const me = base.allies.find((p) => p.is_me);
+    return {
+      ...base,
+      queue_id: 0,
+      allies: me ? [{ ...me, position: null, champion: 62 }] : [],
+      enemies: base.enemies.slice(0, 1),
+      ally_bans: [],
+      enemy_bans: [],
+    };
+  };
+
+  test("champion select shows the duel and its set champion and runes, warns off them, and suggests no bans or picks", async () => {
+    const asked = serveDuel();
+    render(() => (
+      <DraftNow
+        select={select()}
+        catalog={catalog}
+        snapshot={snapshot}
+        rows={tierRows(catalog, snapshot)}
+        mainRoles={["MIDDLE"]}
+        rank="ALL"
+        favourites={new Map()}
+        duels={duels({})}
+        onOpen={() => {}}
+      />
+    ));
+
+    const stage = screen.getByRole("region", { name: "Duel against Mako" });
+    expect(
+      within(stage)
+        .getAllByRole("listitem")
+        .slice(0, 3)
+        .map((g) => g.querySelector("b")?.textContent),
+    ).toEqual(["First blood", "100 CS", "First tower"]);
+    const warnings = within(stage).getByRole("alert");
+    expect(within(warnings).getByText("This duel is set to Ahri. On Wukong it will not count.")).toBeTruthy();
+    expect(within(warnings).getByText(/Your rune page is not the one this duel is set to/)).toBeTruthy();
+
+    const set = screen.getByRole("region", { name: "Set champion" });
+    await userEvent.setup().click(within(set).getByRole("button", { name: "Show in client" }));
+    expect(asked).toContainEqual({ cmd: "hover_champion", args: { kind: "pick", champion: 103 } });
+
+    expect(await screen.findByText("Set by the duel: both wear this page")).toBeTruthy();
+    expect(screen.queryByRole("tab"), "set runes leave one build").toBeNull();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Import the duel's runes" }));
+    expect(asked).toContainEqual({ cmd: "import_duel_runes", args: { runes: [8112] } });
+    const cmds = asked.map((a) => a.cmd);
+    expect(cmds).not.toContain("my_champions");
+    expect(cmds).not.toContain("import_runes");
+    expect(screen.queryByText("Bans")).toBeNull();
+  });
+
+  test("on the set champion and page, nothing warns and the set champion is not offered again", () => {
+    serveDuel();
+    const on = select();
+    on.allies = on.allies.map((p) => ({ ...p, champion: 103 }));
+    render(() => (
+      <DraftNow
+        select={on}
+        catalog={catalog}
+        snapshot={snapshot}
+        rows={tierRows(catalog, snapshot)}
+        mainRoles={["MIDDLE"]}
+        rank="ALL"
+        favourites={new Map()}
+        duels={duels({ runes_worn: true })}
+        onOpen={() => {}}
+      />
+    ));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Set champion" })).toBeNull();
+  });
+
+  const playing = (live: Partial<DuelLive>) =>
+    render(() => (
+      <GameNow
+        players={players.map((p) => ({ ...p, position: null }))}
+        live={liveView()}
+        catalog={catalog}
+        rank="ALL"
+        region="EUW1"
+        favourites={new Map()}
+        rarity={new Map()}
+        rows={tierRows(catalog, snapshot)}
+        duels={duels({
+          stage: "playing",
+          live: {
+            champions: ["Ahri", "MonkeyKing"],
+            cs: [72, 64],
+            first_blood: null,
+            first_tower: null,
+            verdict: null,
+            void_reason: null,
+            ...live,
+          },
+        })}
+        onOpen={() => {}}
+        onOpenPlayer={() => {}}
+      />
+    ));
+
+  test("the live screen shows what the duel is played to as it stands, without the lane plan or the focus goal", async () => {
+    const asked = serveDuel();
+    playing({});
+    const stage = screen.getByRole("region", { name: "Duel against Mako" });
+    expect(within(stage).getByRole("img", { name: "You 72 CS, Mako 64 CS" })).toBeTruthy();
+    expect(within(stage).queryByRole("status"), "nothing is decided").toBeNull();
+    expect(screen.queryByRole("region", { name: "Lane plan" })).toBeNull();
+    await screen.findByText(/Mid · /);
+    expect(asked.find((a) => a.cmd === "build")?.args, "the build is read in the role Ahri is played in most").toEqual({
+      slug: "Ahri",
+      role: "MIDDLE",
+      rank: "ALL",
+      mode: "rift",
+    });
+    expect(asked.map((a) => a.cmd)).not.toContain("goals");
+  });
+
+  test("tells the player the moment a goal is theirs and the duel is won", () => {
+    serveDuel();
+    playing({ first_blood: true, verdict: { won: true, by: "FIRST_BLOOD" } });
+    const stage = screen.getByRole("region", { name: "Duel against Mako" });
+    expect(stage.className).toContain("won");
+    expect(within(stage).getByRole("status").textContent).toBe("Duel wonFirst blood. You beat Mako.");
+    expect(within(stage).getByText("You drew it")).toBeTruthy();
+  });
+
+  test("warns that the duel does not count once the game is off its terms", () => {
+    serveDuel();
+    playing({ void_reason: "you played Wukong, and the duel is set to Ahri" });
+    const stage = screen.getByRole("region", { name: "Duel against Mako" });
+    expect(stage.className).toContain("void");
+    expect(within(stage).getByRole("status").textContent).toBe(
+      "Duel voidIt does not count: you played Wukong, and the duel is set to Ahri.",
+    );
+  });
+
+  test("after the game, a one against one made as a duel leads with how the duel went", () => {
+    const one = scoreboard();
+    const teams = one.map((t) => ({ ...t, players: t.players.slice(0, 1) })) as typeof one;
+    const record = { ...game({ champion: "Ahri", won: true, teams }), ended_at: 1_900_000 };
+    const settled: Duel = { ...duel, state: "finished", winner: "me", ranked: true, points_change: [-1, 3] };
+    const view = duels({ stage: null, home: { ...duels({}).home, active: null, last: settled } });
+    expect(duelOf(record, view)?.result).toEqual({ title: "Duel won", line: "You beat Mako. +3 points.", won: true });
+    expect(duelOf({ ...record, teams: one }, view), "five against five is no duel").toBeNull();
+    expect(
+      duelOf({ ...record, ended_at: 9_000_000_000 }, view),
+      "a game long after the duel is not its game",
+    ).toBeNull();
+    expect(duelOf(record, null)).toBeNull();
+  });
+});
+
+describe("a duel around its game", () => {
+  const free: Duel = {
+    id: "d",
+    challenger: { puuid: "me", name: "Fennec" },
+    opponent: { puuid: "them", name: "Mako" },
+    terms: { rule: "FIRST_BLOOD", champions: { kind: "free" }, runes: null },
+    state: "accepted",
+    ranked: false,
+    created_at: 1000,
+    winner: null,
+    void_reason: null,
+    points_change: null,
+  };
+  const home = (over: Partial<DuelView["home"]>): DuelView["home"] => ({
+    incoming: [],
+    outgoing: [],
+    active: free,
+    last: null,
+    queued: false,
+    season: { id: "2026-12", starts_at: 0, ends_at: 0, state: "running", players: 30, needed: 20, joined: true },
+    standing: null,
+    placements: [],
+    record: { wins: 2, losses: 1 },
+    versus: [{ opponent: free.opponent, record: { wins: 2, losses: 1 }, last_at: 0 }],
+    ...over,
+  });
+
+  test("a free duel sets nothing: its champion select shows the duel and the build with every import", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "build") return ahriBuild("MIDDLE");
+      if (cmd === "games") return [];
+      throw new Error(`unexpected command ${cmd}`);
+    });
+    const base = midDraft();
+    const select = { ...base, queue_id: 0, enemies: base.enemies.slice(0, 1), ally_bans: [], enemy_bans: [] };
+    render(() => (
+      <DraftNow
+        select={select}
+        catalog={catalog}
+        snapshot={snapshot}
+        rows={tierRows(catalog, snapshot)}
+        mainRoles={["MIDDLE"]}
+        rank="ALL"
+        favourites={new Map()}
+        duels={{ me: "me", stage: "picking", live: null, runes_worn: null, home: home({}) }}
+        onOpen={() => {}}
+      />
+    ));
+
+    const stage = screen.getByRole("region", { name: "Duel against Mako" });
+    expect(within(stage).getByText("You are 2–1 against them")).toBeTruthy();
+    expect(
+      within(stage)
+        .getAllByRole("listitem")
+        .map((g) => g.querySelector("b")?.textContent),
+    ).toEqual(["First blood"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Set champion" })).toBeNull();
+    expect(await screen.findByRole("button", { name: "Import runes" })).toBeTruthy();
+  });
+
+  test("the loading screen of a duel leaves the focus goal out", async () => {
+    const asked: string[] = [];
+    mockIPC((cmd) => {
+      asked.push(cmd);
+      return { goal: { kind: "deaths", max: 4 }, results: [], streak: 0 };
+    });
+    render(() => <LoadingNow select={midDraft()} catalog={catalog} favourites={new Map()} duel />);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByRole("region", { name: "Loading in" })).toBeTruthy();
+    expect(asked).not.toContain("goals");
+  });
+
+  test("the after-game screen leads with the duel's result once the server has it", async () => {
+    mockIPC(
+      (cmd) => {
+        if (cmd === "recorded_teams") return scoreboardTeams();
+        if (cmd === "goals") return { goal: null, results: [], streak: 0 };
+        if (cmd === "benchmark") return null;
+        throw new Error(`unexpected command ${cmd}`);
+      },
+      { shouldMockEvents: true },
+    );
+    const both = scoreboard();
+    const teams = both.map((t) => ({ ...t, players: t.players.slice(0, 1) })) as typeof both;
+    const settled: Duel = { ...free, state: "void", void_reason: "the runes were not the set page" };
+    render(() => (
+      <AfterNow
+        game={{ ...game({ champion: "Ahri", won: true, teams }), ended_at: 1_900_000 }}
+        catalog={catalog}
+        online={false}
+        favourites={new Map()}
+        badges={[]}
+        rarity={new Map()}
+        duels={{ me: "me", stage: null, live: null, runes_worn: null, home: home({ active: null, last: settled }) }}
+        onChange={() => {}}
+        onDone={() => {}}
+      />
+    ));
+
+    const stage = screen.getByRole("region", { name: "Duel against Mako" });
+    expect(stage.className).toContain("void");
+    expect(within(stage).getByRole("status").textContent).toBe(
+      "Duel voidIt does not count: the runes were not the set page.",
+    );
+    expect(
+      within(stage).queryByRole("list", { name: "Played to" }),
+      "the game's goals are gone with the game",
+    ).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 });

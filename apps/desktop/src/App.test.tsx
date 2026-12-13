@@ -600,7 +600,12 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: "Wukong" })).toBeTruthy();
     expect(calls.find((c) => c.cmd === "champion")?.args).toEqual({ slug: "MonkeyKing" });
     expect(await screen.findByText("Teleport")).toBeTruthy();
-    expect(calls.find((c) => c.cmd === "build")?.args).toEqual({ slug: "MonkeyKing", role: "TOP", rank: "ALL" });
+    expect(calls.find((c) => c.cmd === "build")?.args).toEqual({
+      slug: "MonkeyKing",
+      role: "TOP",
+      rank: "ALL",
+      mode: "rift",
+    });
     expect(screen.queryByRole("group", { name: "Role" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Import runes" }), "imports wait for champion select").toBeNull();
 

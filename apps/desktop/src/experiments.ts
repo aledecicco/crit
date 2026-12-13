@@ -118,7 +118,8 @@ export function fromBuild(champion: ChampionId, build: BuildView, now: number): 
   return {
     id: `${champion}-${build.role}-${now}`,
     champion,
-    role: build.role,
+    // Experiments are made from a role's build on Summoner's Rift.
+    role: build.role ?? "MIDDLE",
     started: now,
     items: build.core_items.slice(0, 3).map((i) => ({ id: i.id, name: i.name })),
     maxOrder,

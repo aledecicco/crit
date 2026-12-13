@@ -52,7 +52,7 @@ Four features are built but shut in the app behind an Under construction screen.
 
 ## 5. Features in this application
 
-**Champions.** A tier list by role and rank with win, pick and ban rates, from ranked solo games (queue 420) of the current patch. Champion pages: abilities from Data Dragon; the most played build and its alternatives with runes, spells and skill order, each with its own win rate; the usual CS at 10, 15 and 20 minutes.
+**Champions.** A tier list by role and rank with win, pick and ban rates, from ranked solo games (queue 420) of the current patch. Champion pages: abilities from Data Dragon; the most played build and its alternatives with runes, spells and skill order, each with its own win rate; the usual CS at 10, 15 and 20 minutes. ARAM games (queue 450) are aggregated the same way into a table of their own, with no roles: a champion's win rate and most played build in ARAM, shown in ARAM's champion select and games only.
 
 **Champion select.** The picks and bans the client already shows. Rune, spell and item-set import, each on a click, never without one, from the main build or an alternative the player picks. Up to three picks from the player's own champions and up to three bans for their lane, each with its win rate. Three panels of aggregate and static data about the draft: the win rate of each team's champions in games of each length this patch; the champions whose damage grows most at level 6; and the player's champion beside the likely lane opponent's at levels 1 to 6, 9 and 13, before items. They state what past games and the champions' own numbers show, never a chance of winning this game. Allies' names, which ranked hides, are never read or looked up.
 

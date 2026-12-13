@@ -2,9 +2,10 @@
 //! deterministic mock with the same shape.
 
 use crit_types::{
-    AbilityChange, BadgeBoard, BadgeRarity, Benchmark, Board, ChampionBuild, ChampionId, ChampionRoleStats, DayStats,
-    GameClaim, LENGTHS, LengthStats, MatchDetail, Matchup, Matchups, Pairing, Patch, PatchPair, PlayerTimeline,
-    Profile, RankFilter, Region, RiotId, Role, Session, SignInFinish, SignInStart, Spread, StatsSnapshot, routes,
+    AbilityChange, BadgeBoard, BadgeRarity, Benchmark, Board, ChampionBuild, ChampionId, ChampionRoleStats,
+    ChampionStats, DayStats, GameClaim, GameMode, LENGTHS, LengthStats, MatchDetail, Matchup, Matchups, ModeStats,
+    Pairing, Patch, PatchPair, PlayerTimeline, Profile, RankFilter, Region, RiotId, Role, Session, SignInFinish,
+    SignInStart, Spread, StatsSnapshot, routes,
 };
 use serde::Serialize;
 
@@ -99,6 +100,52 @@ impl StatsSource {
             Self::Remote { base_url } => Ok(http
                 .get(format!("{base_url}{}", routes::DAYS))
                 .query(&StatsQuery { patch, rank: RankFilter::All })
+                .send()
+                .await?
+                .error_for_status()?
+                .json()
+                .await?),
+        }
+    }
+
+    /// Every champion's games and wins in a mode without roles. The mock covers `champions`.
+    pub async fn mode_stats(
+        &self,
+        http: &reqwest::Client,
+        patch: &Patch,
+        mode: GameMode,
+        champions: &[ChampionId],
+    ) -> Result<ModeStats, Error> {
+        match self {
+            Self::Mock => Ok(mock_mode_stats(patch, mode, champions)),
+            Self::Remote { base_url } => Ok(http
+                .get(format!("{base_url}{}/{}/stats", routes::MODES, mode.as_str()))
+                .query(&[("patch", patch.as_str())])
+                .send()
+                .await?
+                .error_for_status()?
+                .json()
+                .await?),
+        }
+    }
+
+    /// The most played build for a champion in a mode without roles.
+    pub async fn mode_build(
+        &self,
+        http: &reqwest::Client,
+        champion: &ChampionDetail,
+        mode: GameMode,
+        patch: &Patch,
+        data: &GameData,
+    ) -> Result<ChampionBuild, Error> {
+        match self {
+            Self::Mock => {
+                let class = champion.tags.first().map_or("Fighter", String::as_str);
+                builds::mock_mode(champion.id, class, mode, patch, data)
+            }
+            Self::Remote { base_url } => Ok(http
+                .get(format!("{base_url}{}/{}/builds/{}", routes::MODES, mode.as_str(), champion.id.0))
+                .query(&[("patch", patch.as_str())])
                 .send()
                 .await?
                 .error_for_status()?
@@ -473,6 +520,21 @@ struct StatsQuery<'a> {
 }
 
 const MOCK_TOTAL_MATCHES: u32 = 250_000;
+
+/// Every champion in a mode without roles, between 45% and 56%, the same on every run.
+fn mock_mode_stats(patch: &Patch, mode: GameMode, champions: &[ChampionId]) -> ModeStats {
+    let rows = champions
+        .iter()
+        .map(|&champion| {
+            let seed = splitmix64(u64::from(champion.0) ^ ((mode as u64) << 32) ^ 0xA7A3);
+            let below = |n: u64, bound: u64| u32::try_from(n % bound).unwrap_or(0);
+            let games = 3_000 + below(seed, 9_000);
+            let rate = 4_500 + below(splitmix64(seed), 1_100);
+            ChampionStats { champion, games, wins: games * rate / 10_000 }
+        })
+        .collect();
+    ModeStats { patch: patch.clone(), mode, total_matches: MOCK_TOTAL_MATCHES / 5, rows }
+}
 
 /// Plausible numbers that stay the same for a champion across runs and change per rank,
 /// so the UI can be built against realistic spreads.
