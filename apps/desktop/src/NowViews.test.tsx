@@ -800,3 +800,116 @@ describe("a duel's game", () => {
     expect(duelOf(record, null)).toBeNull();
   });
 });
+
+describe("a duel around its game", () => {
+  const free: Duel = {
+    id: "d",
+    challenger: { puuid: "me", name: "Fennec" },
+    opponent: { puuid: "them", name: "Mako" },
+    terms: { rule: "FIRST_BLOOD", champions: { kind: "free" }, runes: null },
+    state: "accepted",
+    ranked: false,
+    created_at: 1000,
+    winner: null,
+    void_reason: null,
+    points_change: null,
+  };
+  const home = (over: Partial<DuelView["home"]>): DuelView["home"] => ({
+    incoming: [],
+    outgoing: [],
+    active: free,
+    last: null,
+    queued: false,
+    season: { id: "2026-12", starts_at: 0, ends_at: 0, state: "running", players: 30, needed: 20, joined: true },
+    standing: null,
+    placements: [],
+    record: { wins: 2, losses: 1 },
+    versus: [{ opponent: free.opponent, record: { wins: 2, losses: 1 }, last_at: 0 }],
+    ...over,
+  });
+
+  test("a free duel sets nothing: its champion select shows the duel and the build with every import", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "build") return ahriBuild("MIDDLE");
+      if (cmd === "games") return [];
+      throw new Error(`unexpected command ${cmd}`);
+    });
+    const base = midDraft();
+    const select = { ...base, queue_id: 0, enemies: base.enemies.slice(0, 1), ally_bans: [], enemy_bans: [] };
+    render(() => (
+      <DraftNow
+        select={select}
+        catalog={catalog}
+        snapshot={snapshot}
+        rows={tierRows(catalog, snapshot)}
+        mainRoles={["MIDDLE"]}
+        rank="ALL"
+        favourites={new Map()}
+        duels={{ me: "me", stage: "picking", live: null, runes_worn: null, home: home({}) }}
+        onOpen={() => {}}
+      />
+    ));
+
+    const stage = screen.getByRole("region", { name: "Duel against Mako" });
+    expect(within(stage).getByText("You are 2–1 against them")).toBeTruthy();
+    expect(
+      within(stage)
+        .getAllByRole("listitem")
+        .map((g) => g.querySelector("b")?.textContent),
+    ).toEqual(["First blood"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Set champion" })).toBeNull();
+    expect(await screen.findByRole("button", { name: "Import runes" })).toBeTruthy();
+  });
+
+  test("the loading screen of a duel leaves the focus goal out", async () => {
+    const asked: string[] = [];
+    mockIPC((cmd) => {
+      asked.push(cmd);
+      return { goal: { kind: "deaths", max: 4 }, results: [], streak: 0 };
+    });
+    render(() => <LoadingNow select={midDraft()} catalog={catalog} favourites={new Map()} duel />);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByRole("region", { name: "Loading in" })).toBeTruthy();
+    expect(asked).not.toContain("goals");
+  });
+
+  test("the after-game screen leads with the duel's result once the server has it", async () => {
+    mockIPC(
+      (cmd) => {
+        if (cmd === "recorded_teams") return scoreboardTeams();
+        if (cmd === "goals") return { goal: null, results: [], streak: 0 };
+        if (cmd === "benchmark") return null;
+        throw new Error(`unexpected command ${cmd}`);
+      },
+      { shouldMockEvents: true },
+    );
+    const both = scoreboard();
+    const teams = both.map((t) => ({ ...t, players: t.players.slice(0, 1) })) as typeof both;
+    const settled: Duel = { ...free, state: "void", void_reason: "the runes were not the set page" };
+    render(() => (
+      <AfterNow
+        game={{ ...game({ champion: "Ahri", won: true, teams }), ended_at: 1_900_000 }}
+        catalog={catalog}
+        online={false}
+        favourites={new Map()}
+        badges={[]}
+        rarity={new Map()}
+        duels={{ me: "me", stage: null, live: null, runes_worn: null, home: home({ active: null, last: settled }) }}
+        onChange={() => {}}
+        onDone={() => {}}
+      />
+    ));
+
+    const stage = screen.getByRole("region", { name: "Duel against Mako" });
+    expect(stage.className).toContain("void");
+    expect(within(stage).getByRole("status").textContent).toBe(
+      "Duel voidIt does not count: the runes were not the set page.",
+    );
+    expect(
+      within(stage).queryByRole("list", { name: "Played to" }),
+      "the game's goals are gone with the game",
+    ).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+});
