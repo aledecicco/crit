@@ -1175,6 +1175,8 @@ async fn history_teams(
 /// How often the app asks the server about the player's duels. Asking is also how the server
 /// knows the player is there to be challenged.
 const DUEL_EVERY: Duration = Duration::from_secs(3);
+/// And while a duel is in champion select or in its game.
+const DUEL_CLOSELY: Duration = Duration::from_secs(1);
 
 /// Follows the signed-in player's duels: asks the server, plays the duel that is on, and tells
 /// the window. A challenge that has just arrived asks for the player's attention, wherever Crit is.
@@ -1189,9 +1191,12 @@ fn follow_duels(handle: tauri::AppHandle) {
         let mut known: HashSet<String> = HashSet::new();
         let mut throttle = diag::Throttle::new(diag::EVERY);
         loop {
-            tokio::time::sleep(DUEL_EVERY).await;
-            let state = handle.state::<AppState>();
             let arena = handle.state::<duel::Arena>();
+            // A duel being picked or played is followed by the second: its screen shows a race.
+            let close =
+                arena.latest().is_some_and(|v| matches!(v.stage, Some(duel::Stage::Picking | duel::Stage::Playing)));
+            tokio::time::sleep(if close { DUEL_CLOSELY } else { DUEL_EVERY }).await;
+            let state = handle.state::<AppState>();
             let accounts = handle.state::<account::Accounts>();
             let (Some(base_url), Some(token), Some(account)) =
                 (state.profiles.base_url(), accounts.token(), accounts.account())
@@ -1349,6 +1354,24 @@ async fn duel_target(
         mine: mine.champion,
         presence,
     }))
+}
+
+/// The runes a duel is set to, looked up for the screen. Null for ids this patch cannot place.
+#[tauri::command]
+async fn duel_rune_page(
+    state: tauri::State<'_, AppState>,
+    runes: Vec<u32>,
+) -> Result<Option<builds::RunesView>, Error> {
+    Ok(builds::page(&runes, state.game_data().await?).map(|(_, view)| view))
+}
+
+/// Writes the runes a duel is set to into the client as the player's page, on their click. The
+/// name of the page it wrote over, when every slot was taken.
+#[tauri::command]
+async fn import_duel_runes(state: tauri::State<'_, AppState>, runes: Vec<u32>) -> Result<Option<String>, Error> {
+    let (page, _) =
+        builds::page(&runes, state.game_data().await?).ok_or(Error::Malformed("the duel's runes are not a page"))?;
+    Ok(lcu::import::import_runes(&client_rest().await?, "Duel", &page).await?)
 }
 
 /// The runes of the page the player has selected in the client, to set a duel to; empty without
@@ -2068,6 +2091,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             duel_join,
             duel_target,
             duel_runes,
+            duel_rune_page,
+            import_duel_runes,
             set_goal,
             patch_calls,
             patch_notes,

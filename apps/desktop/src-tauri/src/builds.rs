@@ -82,6 +82,24 @@ pub fn worn(runes: &lcu::live::Runes, data: &GameData) -> Option<RunesView> {
     Some(RunesView { primary: of(primary), secondary: of(secondary), shards })
 }
 
+/// A rune page from its nine ids in the client's own order (the keystone and its three runes, the
+/// two secondary runes, the three shards), as a duel set to runes carries them, with the page
+/// looked up. `None` for ids this patch's data cannot place.
+pub fn page(ids: &[u32], data: &GameData) -> Option<(RunePage, RunesView)> {
+    let perks: [u32; 9] = ids.try_into().ok()?;
+    let style_of = |id| data.rune_styles.iter().find(|s| find_row(s, id).is_some());
+    let (primary, secondary) = (style_of(perks[0])?, style_of(perks[4])?);
+    let runes = lcu::live::Runes {
+        primary_style: primary.id,
+        sub_style: secondary.id,
+        runes: perks[..6].to_vec(),
+        shards: perks[6..].to_vec(),
+    };
+    let view = worn(&runes, data)?;
+    (view.primary.runes.len() == 4 && view.secondary.runes.len() == 2 && view.shards.len() == 3)
+        .then_some((RunePage { primary_style: primary.id, sub_style: secondary.id, perks }, view))
+}
+
 /// Checks every page is one the client accepts and looks up every ID.
 pub fn resolve(build: &ChampionBuild, data: &GameData) -> Result<BuildView, Error> {
     Ok(BuildView {

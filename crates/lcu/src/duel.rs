@@ -6,7 +6,7 @@
 //! against a recording yet. The live data's shape is Riot's documented Live Client Data.
 
 use crit_types::DuelRule;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::import::{Error, Rest};
@@ -173,7 +173,7 @@ pub struct Sides {
 }
 
 /// How a duel ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Verdict {
     /// Whether the local player won.
     pub won: bool,
@@ -285,6 +285,29 @@ pub fn verdict(data: &Value, rule: DuelRule) -> Option<Verdict> {
         }
     }
     None
+}
+
+/// Where a duel stands on each of the three things one can be played to, whatever its own rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Progress {
+    /// Creep score, the local player's first.
+    pub cs: [u64; 2],
+    /// Whether the local player drew first blood; `None` while nobody has.
+    pub first_blood: Option<bool>,
+    /// Whether the local player took the first tower; `None` while both stand.
+    pub first_tower: Option<bool>,
+}
+
+/// The duel's progress from the game's live data. `None` when the game is not a 1v1.
+#[must_use]
+pub fn progress(data: &Value) -> Option<Progress> {
+    let (me, other) = two(data)?;
+    let cs = |p: &Value| p.get("scores").and_then(|s| s.get("creepScore")).and_then(Value::as_u64).unwrap_or(0);
+    Some(Progress {
+        cs: [cs(me), cs(other)],
+        first_blood: verdict(data, DuelRule::FirstBlood).map(|v| v.won),
+        first_tower: verdict(data, DuelRule::FirstTower).map(|v| v.won),
+    })
 }
 
 #[cfg(test)]

@@ -32,6 +32,19 @@ pub enum Stage {
     Reported,
 }
 
+/// The duel that is on, as its game shows it: what the in-game screen follows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Live {
+    /// The two champions by Data Dragon id, the player's first.
+    pub champions: [String; 2],
+    #[serde(flatten)]
+    pub progress: lcu::duel::Progress,
+    /// How it ended, once it has: whether the player won, and what decided it.
+    pub verdict: Option<lcu::duel::Verdict>,
+    /// Why it does not count, when it is played off its set champions or runes.
+    pub void_reason: Option<String>,
+}
+
 /// What the duels screen shows.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct View {
@@ -40,6 +53,11 @@ pub struct View {
     pub home: DuelHome,
     /// Where the duel that is on stands; `None` before the client can be asked.
     pub stage: Option<Stage>,
+    /// The duel in its game, from its first second; it stays as the game left it once decided.
+    pub live: Option<Live>,
+    /// In champion select of a duel set to runes: whether the rune page the player has selected
+    /// is the one it is set to. `None` when the duel sets no runes or the client was not asked.
+    pub runes_worn: Option<bool>,
 }
 
 /// The Crit server, asked as the signed-in player.
@@ -107,6 +125,9 @@ impl Server<'_> {
 #[derive(Debug, Default)]
 pub struct Arena {
     stages: Mutex<HashMap<String, Stage>>,
+    lives: Mutex<HashMap<String, Live>>,
+    /// Whether the selected rune page is the one each duel is set to, as last asked.
+    worn: Mutex<HashMap<String, bool>>,
     latest: Mutex<Option<View>>,
     /// Where the player plays, as the client last said, kept for when it is closed.
     region: Mutex<Option<Region>>,
@@ -198,8 +219,18 @@ impl Arena {
             }
             stage = self.stage(&active.id);
         }
-        Self::lock(&self.stages).retain(|id, _| home.active.as_ref().is_some_and(|d| &d.id == id));
-        let view = View { me: me.to_owned(), home, stage };
+        let on = |id: &String| home.active.as_ref().is_some_and(|d| &d.id == id);
+        Self::lock(&self.stages).retain(|id, _| on(id));
+        Self::lock(&self.lives).retain(|id, _| on(id));
+        Self::lock(&self.worn).retain(|id, _| on(id));
+        let active = home.active.as_ref().map(|d| d.id.clone());
+        let live = active.as_ref().and_then(|id| Self::lock(&self.lives).get(id).cloned());
+        // Only champion select can still change the page.
+        let runes_worn = active
+            .as_ref()
+            .filter(|_| stage == Some(Stage::Picking))
+            .and_then(|id| Self::lock(&self.worn).get(id).copied());
+        let view = View { me: me.to_owned(), home, stage, live, runes_worn };
         *Self::lock(&self.latest) = Some(view.clone());
         Ok(view)
     }
@@ -224,6 +255,11 @@ impl Arena {
             self.set(&duel.id, Stage::Playing);
             let void_reason = broken(&duel.terms, host, [&mine.name, &other.name], &sides, champion);
             let verdict = game.and_then(|data| lcu::duel::verdict(data, duel.terms.rule));
+            if let Some(progress) = game.and_then(lcu::duel::progress) {
+                let live =
+                    Live { champions: sides.champions.clone(), progress, verdict, void_reason: void_reason.clone() };
+                Self::lock(&self.lives).insert(duel.id.clone(), live);
+            }
             if void_reason.is_none() && verdict.is_none() {
                 return Ok(());
             }
@@ -259,6 +295,12 @@ impl Arena {
                 }
             }
             _ => {}
+        }
+        // While they pick, the page the player has selected is checked against the duel's runes,
+        // so the app can say so before the game locks it in.
+        if let (Some(Stage::Picking), Some(locked)) = (self.stage(&duel.id), &duel.terms.runes) {
+            let page = lcu::duel::current_runes(rest).await?;
+            Self::lock(&self.worn).insert(duel.id.clone(), lcu::duel::wears(&page, locked));
         }
         Ok(())
     }
@@ -440,19 +482,20 @@ mod tests {
         let server = Server { http: &http, base_url: &base, token: "tok", region: Region::Euw1 };
         let arena = Arena::default();
         let open = live("Ahri", "Zed", json!([]));
-        assert_eq!(
-            arena.step(&server, "me", Some(&rest), Some(&open), champion).await.unwrap().stage,
-            Some(Stage::Playing)
-        );
+        let playing = arena.step(&server, "me", Some(&rest), Some(&open), champion).await.unwrap();
+        assert_eq!(playing.stage, Some(Stage::Playing));
+        // The screen follows the duel from its first second: both champions, nothing decided.
+        let shown = playing.live.unwrap();
+        assert_eq!(shown.champions, ["Ahri".to_owned(), "Zed".to_owned()]);
+        assert_eq!((shown.progress.first_blood, shown.progress.first_tower, shown.verdict), (None, None, None));
         let won = live("Ahri", "Zed", kill.clone());
-        assert_eq!(
-            arena.step(&server, "me", Some(&rest), Some(&won), champion).await.unwrap().stage,
-            Some(Stage::Reported)
-        );
-        assert_eq!(
-            arena.step(&server, "me", Some(&rest), Some(&won), champion).await.unwrap().stage,
-            Some(Stage::Reported)
-        );
+        let decided = arena.step(&server, "me", Some(&rest), Some(&won), champion).await.unwrap();
+        assert_eq!(decided.stage, Some(Stage::Reported));
+        let verdict = decided.live.as_ref().unwrap().verdict.unwrap();
+        assert_eq!((verdict.won, verdict.by), (true, crit_types::DuelRule::FirstBlood));
+        // Reported once; the screen keeps the duel as the game decided it.
+        let later = arena.step(&server, "me", Some(&rest), Some(&won), champion).await.unwrap();
+        assert_eq!((later.stage, &later.live), (Some(Stage::Reported), &decided.live));
 
         // Set to a mirror on Ahri, and the other player is on Zed.
         let mirror = json!({ "rule": "CLASSIC", "champions": { "kind": "mirror", "champion": 103 }, "runes": [8112] });
@@ -463,9 +506,12 @@ mod tests {
         let base = crit_server.uri();
         let server = Server { http: &http, base_url: &base, token: "tok", region: Region::Euw1 };
         let arena = Arena::default();
+        let void = arena.step(&server, "me", Some(&rest), Some(&won), champion).await.unwrap();
+        assert_eq!(void.stage, Some(Stage::Reported));
         assert_eq!(
-            arena.step(&server, "me", Some(&rest), Some(&won), champion).await.unwrap().stage,
-            Some(Stage::Reported)
+            void.live.unwrap().void_reason.as_deref(),
+            Some("Them did not play the champion the duel was set to"),
+            "the screen says why it does not count"
         );
 
         // Another 1v1, against someone else, is not the duel.
