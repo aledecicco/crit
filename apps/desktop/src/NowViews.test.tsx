@@ -5,10 +5,10 @@ import { createSignal } from "solid-js";
 import { afterEach, describe, expect, test } from "vitest";
 import { AfterNow, DraftNow, duelOf, GameNow, LoadingNow } from "./NowViews";
 import { ahriBuild, catalog, liveView, midDraft, snapshot } from "./testing/fixtures";
-import { death, game, scoreboard, scoreboardTeams } from "./testing/games";
+import { death, game, scoreboard, scoreboardTeams, scoreLine } from "./testing/games";
 import { own } from "./testing/timelines";
 import { tierRows } from "./tier";
-import type { Badge, Duel, DuelLive, DuelView, GameRecord, LivePlayer, Role } from "./types";
+import type { Badge, Duel, DuelLive, DuelView, GameRecord, LivePlayer, Role, ScoreTeam } from "./types";
 
 afterEach(async () => {
   cleanup();
@@ -567,11 +567,21 @@ describe("a game off Summoner's Rift", () => {
     expect(cmds).not.toContain("matchups");
   });
 
+  /** The fixture's scoreboard with each side filled to five. */
+  const fives = (): [ScoreTeam, ScoreTeam] => {
+    const fill = (team: ScoreTeam): ScoreTeam => ({
+      ...team,
+      players: [...team.players, ...Array.from({ length: 5 - team.players.length }, () => scoreLine({}))],
+    });
+    const [blue, red] = scoreboard();
+    return [fill(blue), fill(red)];
+  };
+
   test("after the game, the result names the mode and the review leaves out what is measured by lane", async () => {
     const asked = serveMode();
     render(() => (
       <AfterNow
-        game={{ ...game({ champion: "Ahri", won: true, teams: scoreboard() }), mode: "aram", role: null }}
+        game={{ ...game({ champion: "Ahri", won: true, teams: fives() }), mode: "aram", role: null }}
         catalog={catalog}
         online
         favourites={new Map()}
@@ -584,9 +594,70 @@ describe("a game off Summoner's Rift", () => {
 
     const result = screen.getByRole("region", { name: "Result" });
     expect(within(result).getByText("ARAM")).toBeTruthy();
+    expect(within(result).queryByText("Vision"), "wards say nothing off the Rift").toBeNull();
     expect(screen.getByRole("region", { name: "Game review" })).toBeTruthy();
+    const part = screen.getByRole("region", { name: "Your part in the game" });
+    expect(within(part).getAllByRole("listitem")[0]?.textContent).toBe("Kills and assists14100%1st of 5");
+    expect(within(part).getByText("Deaths").parentElement?.textContent).toBe("Deaths214%1st of 5");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(asked.map((a) => a.cmd)).not.toContain("benchmark");
+  });
+
+  test("Arena shows no build and no rates, in champion select and in the game", async () => {
+    const asked = serveMode();
+    render(() => (
+      <DraftNow
+        select={{ ...aram(), queue_id: 1700, mode: "arena" }}
+        catalog={catalog}
+        snapshot={snapshot}
+        rows={tierRows(catalog, snapshot)}
+        mainRoles={["MIDDLE"]}
+        rank="ALL"
+        favourites={new Map()}
+        onOpen={() => {}}
+      />
+    ));
+    expect(await screen.findByText(/Riot does not allow win rates for Arena/)).toBeTruthy();
+    expect(screen.queryByText("Import runes"), "Arena has no runes").toBeNull();
+    cleanup();
+
+    render(() => (
+      <GameNow
+        players={players.map((p) => ({ ...p, position: null }))}
+        live={liveView({ mode: "arena" })}
+        catalog={catalog}
+        rank="ALL"
+        region="EUW1"
+        favourites={new Map()}
+        rarity={new Map()}
+        onOpen={() => {}}
+        onOpenPlayer={() => {}}
+      />
+    ));
+    expect(await screen.findByText("Arena")).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const cmds = asked.map((a) => a.cmd);
+    expect(cmds).not.toContain("build");
+    expect(cmds).not.toContain("mode_stats");
+  });
+
+  test("a special mode shows no build, since no numbers stand behind one", async () => {
+    const asked = serveMode();
+    render(() => (
+      <DraftNow
+        select={{ ...aram(), queue_id: 900, mode: "other" }}
+        catalog={catalog}
+        snapshot={snapshot}
+        rows={tierRows(catalog, snapshot)}
+        mainRoles={["MIDDLE"]}
+        rank="ALL"
+        favourites={new Map()}
+        onOpen={() => {}}
+      />
+    ));
+    expect(await screen.findByRole("region", { name: "Bench" })).toBeTruthy();
+    expect(asked.map((a) => a.cmd)).not.toContain("build");
+    expect(asked.map((a) => a.cmd)).not.toContain("mode_stats");
   });
 });
 

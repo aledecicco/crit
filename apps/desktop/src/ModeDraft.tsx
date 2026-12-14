@@ -4,7 +4,7 @@ import { championById } from "./catalog";
 import { champions, readComp } from "./comp";
 import { percent, whole } from "./format";
 import { ChampionIcon } from "./GameIcons";
-import { MODE_LABEL } from "./modes";
+import { hasNumbers, MODE_LABEL } from "./modes";
 import { Skeleton } from "./States";
 import type { Catalog, ChampionId, ChampionSummary, ChampSelect, ModeStats } from "./types";
 
@@ -41,7 +41,8 @@ export function teamRate(team: Rated[]): number | null {
 /**
  * Champion select in a mode without lanes or bans, such as ARAM: how the player's champion does in
  * the mode, the bench ranked by it with the ones that do better called out, how both teams stand,
- * and the shape of the team. A click opens a champion's page; taking one from the bench stays the
+ * and the shape of the team. A mode without numbers (Arena, whose win rates Riot does not allow,
+ * and the special modes) says so once and keeps the bench and the team's shape. A click opens a champion's page; taking one from the bench stays the
  * player's, in the client.
  */
 export function ModeDraft(props: {
@@ -51,7 +52,12 @@ export function ModeDraft(props: {
   part: "bench" | "teams";
   onOpen: (slug: string) => void;
 }) {
-  const stats = createMemo(() => fetchModeStats(props.select.mode));
+  // A mode Crit has no numbers for is never asked about: its bench and teams still show.
+  const stats = createMemo((): ModeStats | Promise<ModeStats> =>
+    hasNumbers(props.select.mode)
+      ? fetchModeStats(props.select.mode)
+      : { patch: props.catalog.patch, mode: props.select.mode, total_matches: 0, rows: [] },
+  );
   const found = (ids: (ChampionId | null)[]) => ids.flatMap((id) => championById(props.catalog, id) ?? []);
   const mine = () => found([props.select.allies.find((p) => p.is_me)?.champion ?? null])[0];
   const rate = (c: ChampionSummary) => rated(c, stats());
@@ -76,15 +82,34 @@ export function ModeDraft(props: {
       ),
     );
   const mode = () => MODE_LABEL[props.select.mode];
+  /** Whether any numbers came for the mode: none do for Arena, the special modes, or a patch just out. */
+  const known = () => stats().rows.length > 0;
+  /** Why the screen carries no numbers, said once. */
+  const unknown = () =>
+    props.select.mode === "arena"
+      ? "Riot does not allow win rates for Arena, so none are shown here."
+      : `No ${mode()} numbers this patch yet.`;
 
   return (
     <Errored fallback={null}>
       <Loading
         fallback={props.part === "bench" ? <Skeleton label="Loading the mode's numbers…" rows={3} height={48} /> : null}
       >
+        <Show when={props.part === "bench" && !known()}>
+          <p class="meta mode-thin">{unknown()}</p>
+        </Show>
         <Show when={props.part === "bench" && mine()}>
           {(c) => (
-            <Show when={rate(c()).rate}>
+            <Show
+              when={rate(c()).rate}
+              fallback={
+                <Show when={known()}>
+                  <p class="meta mode-thin">
+                    Too few {mode()} games on {c().name} this patch to rate it.
+                  </p>
+                </Show>
+              }
+            >
               {(won) => (
                 <section class="draft-help mode-own" aria-label={`Your champion in ${mode()}`}>
                   <span class="third">
@@ -103,7 +128,9 @@ export function ModeDraft(props: {
           <section class="draft-help picks mode-bench" aria-label="Bench">
             <header class="help-head">
               <h3>Bench</h3>
-              <span class="label">Best in {mode()} first</span>
+              <Show when={known()}>
+                <span class="label">Best in {mode()} first</span>
+              </Show>
             </header>
             <ol class="suggestions">
               <For each={bench()}>
@@ -114,7 +141,7 @@ export function ModeDraft(props: {
                       {r.champion.name}
                     </button>
                     <span class="why">
-                      {r.rate === null ? "Too few games this patch" : `Win rate in ${mode()}`}
+                      {r.rate !== null ? `Win rate in ${mode()}` : known() ? "Too few games this patch" : ""}
                       <Show when={better(r)}>
                         <span class="tag">Wins more than {mine()?.name}</span>
                       </Show>
