@@ -25,7 +25,7 @@ import { LiveGamePanel } from "./LiveGamePanel";
 import { LiveBoard, LiveThirds } from "./LiveScreen";
 import { big, Teams } from "./MatchDetails";
 import { ModeDraft } from "./ModeDraft";
-import { hasLanes, MODE_LABEL } from "./modes";
+import { hasLanes, hasNumbers, MODE_LABEL } from "./modes";
 import { type Favourites, ownSkin } from "./skins";
 import { toast, toastFailure } from "./Toast";
 import type { TierRow } from "./tier";
@@ -183,14 +183,16 @@ export function DraftNow(props: {
               <>
                 {pick(c().slug, me()?.skin)}
                 <ModeDraft select={props.select} catalog={props.catalog} part="bench" onOpen={props.onOpen} />
-                <BuildPanel
-                  slug={c().slug}
-                  version={props.catalog.version}
-                  rank={props.rank}
-                  roles={[]}
-                  mode={props.select.mode}
-                  canImport
-                />
+                <Show when={hasNumbers(props.select.mode)}>
+                  <BuildPanel
+                    slug={c().slug}
+                    version={props.catalog.version}
+                    rank={props.rank}
+                    roles={[]}
+                    mode={props.select.mode}
+                    canImport
+                  />
+                </Show>
               </>
             )}
           </Show>
@@ -450,13 +452,15 @@ export function GameNow(props: {
               )}
             </Show>
             <div class="game-body">
-              <GameBuild
-                slug={m().champion}
-                position={position(m())}
-                rank={props.rank}
-                worn={props.live?.runes ?? null}
-                mode={mode()}
-              />
+              <Show when={hasNumbers(mode())}>
+                <GameBuild
+                  slug={m().champion}
+                  position={position(m())}
+                  rank={props.rank}
+                  worn={props.live?.runes ?? null}
+                  mode={mode()}
+                />
+              </Show>
               <Show when={laned() && !duel()}>
                 <LanePlan players={props.players} catalog={props.catalog} rank={props.rank} onOpen={props.onOpen} />
                 <GameClock
@@ -577,7 +581,7 @@ export function AfterNow(props: {
                       {line().cs} · {csPerMinute(line().cs)}/min
                     </span>
                   </span>
-                  <Show when={line().vision}>
+                  <Show when={laned() && line().vision}>
                     {(vision) => (
                       <span class="third">
                         <b>Vision</b>

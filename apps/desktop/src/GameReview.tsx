@@ -6,6 +6,7 @@ import { SUBMITTED_TEXT } from "./boards";
 import { fullClear, preciseClock } from "./clear";
 import { underConstruction } from "./construction";
 import { clock } from "./format";
+import { GamePart } from "./GamePart";
 import { GameStory } from "./GameStory";
 import { GoalVerdict } from "./GoalCard";
 import { hasLanes } from "./modes";
@@ -48,7 +49,10 @@ export function GameHighlights(props: {
   );
 }
 
-/** One of the player's games looked back on: the clear, the boards, the one thing, clips, a note and each death. */
+/**
+ * One of the player's games looked back on: the clear, the boards, the one thing, clips, a note and
+ * each death. A game without lanes shows the player's part in it against their own team instead.
+ */
 export function GameReview(props: {
   game: GameRecord;
   name: (slug: string) => string;
@@ -65,6 +69,7 @@ export function GameReview(props: {
     await watchFrom(gameId, death.at, (text) => setOpened({ at: death.at, text }));
     setWatching(false);
   };
+  // What the deaths have in common is advice for a lane: in a game of one long fight it says nothing.
   const repeated = () => pattern(props.game.deaths);
   // The boards, the story and the one thing measure a game by its lane and the usual pace of its role.
   const laned = () => hasLanes(props.game.mode);
@@ -105,6 +110,9 @@ export function GameReview(props: {
         <GameStory game={props.game} name={props.name} online={props.online} />
         <OneThing game={props.game} name={props.name(props.game.champion)} online={props.online} />
       </Show>
+      <Show when={!laned()}>
+        <GamePart game={props.game} name={props.name} />
+      </Show>
       <Show when={props.game.game_id}>
         {(id) =>
           underConstruction("clips") ? (
@@ -118,7 +126,7 @@ export function GameReview(props: {
         {(opponent) => <NoteBox game={props.game} opponent={props.name(opponent())} onSaved={props.onChange} />}
       </Show>
       <Show when={props.game.deaths.length > 0} fallback={<p>No deaths.</p>}>
-        <Show when={repeated()}>{(p) => <p class="pattern">{PATTERN_TEXT[p().cause](p().count)}</p>}</Show>
+        <Show when={laned() && repeated()}>{(p) => <p class="pattern">{PATTERN_TEXT[p().cause](p().count)}</p>}</Show>
         <ol class="deaths" aria-label="Deaths">
           <For each={props.game.deaths}>
             {(death) => (

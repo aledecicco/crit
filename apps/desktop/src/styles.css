@@ -5613,3 +5613,84 @@ tbody tr:hover {
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
+
+/* A game without lanes looked back on: the player's numbers against their own team's. */
+.game-part {
+  margin: 12px 0;
+  padding: 14px 16px;
+  background: var(--bar);
+}
+.game-part h4 {
+  margin: 0;
+}
+.part-rows {
+  display: grid;
+  grid-template-columns: max-content max-content minmax(80px, 1fr) max-content max-content;
+  gap: 8px 14px;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.part-rows li {
+  display: contents;
+}
+.part-rows .what {
+  font: 700 13px var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-micro);
+  color: var(--dim);
+}
+.part-rows .value {
+  justify-self: end;
+  font: 700 20px / 1 var(--display);
+}
+.part-rows .bar {
+  position: relative;
+  height: 12px;
+  background: var(--raise);
+}
+.part-rows .bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--share) * 100%);
+  background: var(--dim);
+}
+/* The share every player would have were the team's total split evenly. */
+.part-rows .bar::after {
+  content: "";
+  position: absolute;
+  inset: -3px auto -3px calc(var(--even) * 100%);
+  width: 2px;
+  background: var(--text);
+}
+.part-rows .lead .bar i {
+  background: var(--blue);
+}
+.part-rows .lead .standing {
+  color: var(--blue-ink);
+}
+.part-rows .deaths .bar i {
+  background: var(--rose);
+}
+.part-rows .share {
+  justify-self: end;
+  font: 700 16px / 1 var(--display);
+}
+.part-rows .standing {
+  font: 700 13px var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-micro);
+  color: var(--dim);
+}
+.part-reads {
+  display: grid;
+  gap: 4px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 16px;
+}
+.mode-thin {
+  margin: 0;
+}

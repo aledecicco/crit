@@ -100,6 +100,43 @@ describe("ModeDraft", () => {
     expect(screen.queryByRole("region", { name: "Bench" })).toBeNull();
   });
 
+  test("says when the champion held has too few games to rate", async () => {
+    serve();
+    const thin = { ...select(), allies: select().allies.map((p) => ({ ...p, champion: p.is_me ? 5 : p.champion })) };
+    render(() => <ModeDraft select={thin} catalog={catalog} part="bench" onOpen={() => {}} />);
+    expect(await screen.findByText("Too few ARAM games on Sona this patch to rate it.")).toBeTruthy();
+  });
+
+  test("Arena and the special modes are never asked for numbers: the bench stands as it is", async () => {
+    const asked: string[] = [];
+    mockIPC((cmd) => {
+      asked.push(cmd);
+      return stats;
+    });
+    const arena = { ...select(), mode: "arena" as const };
+    render(() => <ModeDraft select={arena} catalog={catalog} part="bench" onOpen={() => {}} />);
+
+    expect(await screen.findByText("Riot does not allow win rates for Arena, so none are shown here.")).toBeTruthy();
+    const bench = within(screen.getByRole("region", { name: "Bench" })).getAllByRole("listitem");
+    expect(bench.map((li) => li.textContent)).toEqual(["Ziggs", "Sona"]);
+    expect(screen.queryByText(/Best in/)).toBeNull();
+    expect(screen.queryByText(/Too few/)).toBeNull();
+    expect(screen.queryByRole("region", { name: "Your champion in Arena" })).toBeNull();
+    cleanup();
+
+    render(() => (
+      <ModeDraft select={{ ...select(), mode: "other" }} catalog={catalog} part="bench" onOpen={() => {}} />
+    ));
+    expect(await screen.findByText("No Special mode numbers this patch yet.")).toBeTruthy();
+    cleanup();
+
+    render(() => <ModeDraft select={arena} catalog={catalog} part="teams" onOpen={() => {}} />);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByRole("region", { name: "How the teams stand" }), "no rate, no standing").toBeNull();
+    expect(screen.getByRole("list", { name: "Team shapes" })).toBeTruthy();
+    expect(asked, "nothing is asked for a mode without numbers").toEqual([]);
+  });
+
   test("shows nothing when the mode's numbers cannot be had", async () => {
     mockIPC(() => Promise.reject(new Error("offline")));
     const { container } = render(() => (

@@ -11,7 +11,7 @@ export const death = (overrides: Partial<Death> = {}): Death => ({
   ...overrides,
 });
 
-const scoreLine = (overrides: Partial<ScoreLine>): ScoreLine => ({
+export const scoreLine = (overrides: Partial<ScoreLine>): ScoreLine => ({
   riot_id: null,
   champion: "Unknown",
   role: null,

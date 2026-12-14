@@ -1510,11 +1510,17 @@ export async function installPreview() {
     params.get("stage") === "locked",
   );
   const duelling = ["picking", "playing", "void", "won"].includes(params.get("duel") ?? "");
-  const aram = params.get("mode") === "aram";
+  /** The mode without lanes the scenario plays in: `?mode=aram`, `arena` or `other`. */
+  const unlaned = (["aram", "arena", "other"] as const).find((m) => m === params.get("mode"));
+  const aram = unlaned !== undefined;
   const stage = params.get("stage");
   /** Champion select as the preview's scenario has it: a duel's, ARAM's, or ranked's. */
   const select = (stage: string | null): ChampSelect =>
-    duelling ? duelDraft(catalog, stage) : aram ? aramDraft(catalog) : draft(catalog, stage);
+    duelling
+      ? duelDraft(catalog, stage)
+      : unlaned
+        ? { ...aramDraft(catalog), mode: unlaned, ...(unlaned === "aram" ? {} : { bench: [] }) }
+        : draft(catalog, stage);
   const players = (): LivePlayer[] => {
     if (duelling) {
       const mine = params.get("duel") === "void" ? "LeeSin" : "Ahri";
@@ -1529,7 +1535,7 @@ export async function installPreview() {
     const view = liveView(at);
     const flat = (track: LiveTrack): LiveTrack => ({ ...track, usual: [], standing: null });
     return aram || duelling
-      ? { ...view, mode: "aram", pace: { cs: flat(view.pace.cs), gold: flat(view.pace.gold) } }
+      ? { ...view, mode: unlaned ?? "aram", pace: { cs: flat(view.pace.cs), gold: flat(view.pace.gold) } }
       : view;
   };
   const withTeams = (records: GameRecord[]) =>
@@ -1545,12 +1551,19 @@ export async function installPreview() {
   const latest = (all: GameRecord[]): GameRecord[] => {
     const [first, ...rest] = all;
     if (!first) return all;
-    if (aram) return [{ ...first, mode: "aram", role: null, opponent: null, goal: null, first_clear: [] }, ...rest];
-    if (!duelling || !first.teams) return all;
-    const one = (team: ScoreTeam): ScoreTeam => {
+    /** A team cut to `size`, the player kept on theirs. */
+    const cut = (team: ScoreTeam, size: number): ScoreTeam => {
       const mine = team.players.filter((p) => p.me);
-      return { ...team, players: mine.length > 0 ? mine : team.players.slice(0, 1) };
+      return { ...team, players: [...mine, ...team.players.filter((p) => !p.me)].slice(0, size) };
     };
+    const one = (team: ScoreTeam): ScoreTeam => cut(team, 1);
+    if (unlaned) {
+      // Arena is played in pairs.
+      const teams = first.teams && unlaned === "arena" ? first.teams.map((t) => cut(t, 2)) : first.teams;
+      const record = { ...first, mode: unlaned, role: null, opponent: null, goal: null, first_clear: [] };
+      return [{ ...record, teams: teams as GameRecord["teams"] }, ...rest];
+    }
+    if (!duelling || !first.teams) return all;
     return [{ ...first, won: true, goal: null, teams: [one(first.teams[0]), one(first.teams[1])] }, ...rest];
   };
   let records = latest(withTeams([...games(now, phase === "after"), ...older]));
