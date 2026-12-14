@@ -188,7 +188,12 @@ export function Home(props: Props) {
     <article class="home">
       <div class="home-top">
         <section class="stage" aria-label="Next game">
-          <img class="stage-art" src={championArt("splash", art(), ownSkin(favourites(), art()))} alt="" />
+          <img
+            class="stage-art"
+            decoding="async"
+            src={championArt("splash", art(), ownSkin(favourites(), art()))}
+            alt=""
+          />
           <div class="stage-body">
             <h1 class="stage-title">Queue up</h1>
             <Show when={props.me !== undefined}>

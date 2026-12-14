@@ -2,7 +2,8 @@ import { cleanup, render, screen, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test } from "vitest";
-import { BuildPanel, maxOrder } from "./BuildPanel";
+import { BuildPanel } from "./BuildPanel";
+import { maxOrder } from "./experiments";
 import { ahriBuild } from "./testing/fixtures";
 import type { RankFilter, Role } from "./types";
 

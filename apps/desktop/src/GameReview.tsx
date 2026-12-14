@@ -157,16 +157,21 @@ export function GameReview(props: {
 
 /** Puts the game on the boards of its role, with numbers the server reads from Riot's record. */
 function GameBoards(props: { endedAt: number; online?: boolean }) {
+  // One send at a time: a second press while the first is on its way would send the game twice.
+  const [sending, setSending] = createSignal(false);
   const submit = async () => {
+    setSending(true);
     try {
       toast(SUBMITTED_TEXT(await submitGame(props.endedAt)));
     } catch (e) {
       toastFailure("Could not send the game.", e);
+    } finally {
+      setSending(false);
     }
   };
   return (
     <p class="game-boards">
-      <button type="button" disabled={!props.online} onClick={() => void submit()}>
+      <button type="button" disabled={!props.online || sending()} onClick={() => void submit()}>
         Put this game on the boards
       </button>
     </p>

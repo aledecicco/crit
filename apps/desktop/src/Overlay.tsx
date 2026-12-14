@@ -2,8 +2,8 @@ import type { JSX } from "@solidjs/web";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { fetchSettings, onOverlay, onOverlayHeld, onSettings } from "./api";
-import { maxOrder } from "./BuildPanel";
 import { FULL_CLEAR, preciseClock } from "./clear";
+import { maxOrder } from "./experiments";
 import { clock, whole } from "./format";
 import { ItemIcon } from "./GameIcons";
 import { progressParts, STATE_LABEL } from "./goals";
@@ -11,21 +11,9 @@ import { Icon } from "./icons";
 import { causes } from "./review";
 import { DEFAULT_PREFS, REST_OPACITY } from "./settings";
 import type { GoalProgress, Overlay as OverlayData } from "./types";
+import { WIDGETS, type Widget } from "./widgets";
 
-/**
- * The overlay's widgets, each a window of its own over the game (`overlay-pace`, `overlay-lane`,
- * `overlay-jungle`, `overlay-build`, `overlay-death`, `overlay-spikes`), so the player puts each
- * where they look for it. Each always shows the same kind of thing, in the same rows.
- */
-export const WIDGETS = {
-  pace: "Your numbers",
-  lane: "Lane",
-  jungle: "Jungle",
-  build: "Build",
-  death: "Death recap",
-  spikes: "Power spikes",
-} as const;
-export type Widget = keyof typeof WIDGETS;
+export { WIDGETS, type Widget };
 
 /**
  * One widget of the in-game overlay. Together they only repeat the build picked before the game,

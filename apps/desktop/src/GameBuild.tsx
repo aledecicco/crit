@@ -1,6 +1,6 @@
 import { createMemo, Errored, For, Loading } from "solid-js";
 import { fetchBuild } from "./api";
-import { maxOrder } from "./BuildPanel";
+import { maxOrder } from "./experiments";
 import { whole } from "./format";
 import { RuneIcon } from "./GameIcons";
 import { hasLanes, MODE_LABEL } from "./modes";
