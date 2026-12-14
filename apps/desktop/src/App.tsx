@@ -64,6 +64,7 @@ import { Empty, failed } from "./States";
 import { DEFAULT_PREFS } from "./settings";
 import { favouriteSkins } from "./skins";
 import { TierList } from "./TierList";
+import { toastFailure } from "./Toast";
 import { tip } from "./Tooltip";
 import { tierRows } from "./tier";
 import type {
@@ -372,12 +373,27 @@ export function App(props: { now?: () => number }) {
   const closed = (s: (typeof SECTIONS)[number]) => s.needsOnline && !online() && !building(s.kind);
   const calling = () => live() && view().kind !== "now";
 
+  // In a window too narrow for every section, the one the player is on is kept in sight.
+  let sections: HTMLElement | undefined;
+  const reveal = () => {
+    sections?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  };
+  createEffect(() => view().kind, reveal);
+
   return (
     <div class="app">
       <UpdateBanner />
       <header class="bug">
         <img class="brand" src="/logo.svg" alt="Crit" />
-        <nav class="sections" aria-label="Sections">
+        <nav
+          class="sections"
+          aria-label="Sections"
+          ref={sections}
+          onWheel={(e) => {
+            // A mouse wheel turns one way: over the sections it moves along them.
+            if (e.deltaX === 0) e.currentTarget.scrollLeft += e.deltaY;
+          }}
+        >
           <button
             type="button"
             class={["tab", "now-tab", { live: live(), calling: calling() }]}
@@ -407,6 +423,8 @@ export function App(props: { now?: () => number }) {
               <button
                 type="button"
                 class="tab"
+                // The patch's tab comes once the patch is known: opened on it, the row turns to it then.
+                ref={() => requestAnimationFrame(reveal)}
                 aria-current={view().kind === "patch-notes" ? "page" : undefined}
                 onClick={() => go({ kind: "patch-notes" })}
               >
@@ -663,7 +681,11 @@ export function App(props: { now?: () => number }) {
           involved in producing or managing Riot Games properties. Riot Games, and all associated properties are
           trademarks or registered trademarks of Riot Games, Inc.
         </p>
-        <button type="button" class="link" onClick={() => void openLogFolder()}>
+        <button
+          type="button"
+          class="link"
+          onClick={() => void openLogFolder().catch((e) => toastFailure("Could not open the log folder.", e))}
+        >
           Open log folder
         </button>
       </footer>

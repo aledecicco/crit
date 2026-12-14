@@ -1,5 +1,6 @@
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 import { fetchBuild, importItems, importRunes, importSpells, runeIcon } from "./api";
+import { maxOrder } from "./experiments";
 import { percent, whole } from "./format";
 import { ItemIcon, RuneIcon, SpellIcon, spellTip } from "./GameIcons";
 import { Icon } from "./icons";
@@ -33,16 +34,6 @@ interface Props {
 }
 
 const ABILITIES: Ability[] = ["Q", "W", "E", "R"];
-
-/** Basic abilities in the order the skill order takes them to rank 5. */
-export function maxOrder(order: Ability[]): Ability[] {
-  const maxedAt = (ability: Ability) => {
-    let rank = 0;
-    const level = order.findIndex((a) => a === ability && ++rank === 5);
-    return level === -1 ? order.length : level;
-  };
-  return (["Q", "W", "E"] as const).toSorted((a, b) => maxedAt(a) - maxedAt(b));
-}
 
 export function BuildPanel(props: Props) {
   const [chosen, setChosen] = createSignal<Role | null>(null);

@@ -42,6 +42,16 @@ export const DEVIATION_TEXT = (d: Deviation, keystone: string): string => {
   }
 };
 
+/** Basic abilities in the order a build's skill order takes them to rank 5. */
+export function maxOrder(order: Ability[]): Ability[] {
+  const maxedAt = (ability: Ability) => {
+    let rank = 0;
+    const level = order.findIndex((a) => a === ability && ++rank === 5);
+    return level === -1 ? order.length : level;
+  };
+  return (["Q", "W", "E"] as const).toSorted((a, b) => maxedAt(a) - maxedAt(b));
+}
+
 /** The basic abilities in the order the game's skill points maxed them. */
 export function maxOrderOf(t: PlayerTimeline): Ability[] {
   const points = new Map<number, number>();

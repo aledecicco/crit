@@ -73,6 +73,10 @@
 * {
   box-sizing: border-box;
 }
+html {
+  /* The scrollbar's lane is kept on short pages too, so no page sits wider than the next. */
+  scrollbar-gutter: stable;
+}
 body {
   margin: 0;
 }
@@ -337,6 +341,41 @@ fieldset {
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+  /* In a window too narrow for every section the row scrolls, and fades at the end that holds more. */
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent
+  );
+  animation: sections-fade linear both;
+  animation-timeline: scroll(self inline);
+}
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes sections-fade {
+  from {
+    --fade-start: 0px;
+    --fade-end: 32px;
+  }
+  10%,
+  90% {
+    --fade-start: 32px;
+    --fade-end: 32px;
+  }
+  to {
+    --fade-start: 32px;
+    --fade-end: 0px;
+  }
 }
 .tab,
 .lineup-views > button {
@@ -397,6 +436,7 @@ fieldset {
   }
 }
 .bug-right {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1172,6 +1212,7 @@ tbody tr:hover {
 }
 .toolbar .rank-filter {
   flex-basis: 100%;
+  flex-wrap: wrap;
 }
 .rank-filter > button {
   flex: 1 1 auto;
@@ -1872,7 +1913,18 @@ tbody tr:hover {
   gap: 16px;
 }
 .live-game .teams {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+/* The longest name a player can have gives way before the row does. */
+.live-game .team li > .link:not(.pick) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.live-game .team .pick,
+.live-game .team .standing {
+  flex: none;
 }
 .team,
 .bans {
@@ -3621,6 +3673,9 @@ tbody tr:hover {
 
 /* Crit's predictions: one Bar row per changed champion, 2px apart. Before in Dim, the predicted
    and the real win rate in Paper, tabular figures throughout. The result is words, never colour alone. */
+.patch-calls {
+  overflow-x: auto;
+}
 .patch-calls > .meta {
   margin: 0 0 12px;
 }
@@ -3953,7 +4008,7 @@ tbody tr:hover {
 }
 .year-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
   gap: 8px;
   padding: 0;
   list-style: none;
@@ -3993,8 +4048,10 @@ tbody tr:hover {
 }
 .badge-chips {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 4px;
   align-items: center;
+  min-width: 0;
 }
 .badge-chip {
   font: 700 12px var(--display);
@@ -4569,11 +4626,69 @@ tbody tr:hover {
   .draft-now {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   }
+}
+
+/* The top bar gives room back in steps, so every section stays in sight down to the smallest window. */
+@media (max-width: 1240px) {
   .player-search input {
     width: 124px;
   }
   .tab {
     padding: 0 10px;
+  }
+}
+
+@media (max-width: 1120px) {
+  /* The mark alone: the wordmark's room goes to the sections. */
+  .brand {
+    width: 55px;
+    margin-right: 6px;
+    object-fit: cover;
+    object-position: left center;
+  }
+}
+
+@media (max-width: 1020px) {
+  /* The search folds to its button, and opens over the sections while the player types in it. */
+  .player-search {
+    justify-content: flex-end;
+    width: 38px;
+  }
+  .player-search > * {
+    flex: none;
+  }
+  .player-search button[type="submit"] {
+    width: 38px;
+    border-left: 1px solid var(--line);
+    border-radius: 2px;
+  }
+  .player-search:not(:focus-within) .region-tag {
+    display: none;
+  }
+  .player-search:not(:focus-within) input {
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+  }
+  .player-search:focus-within {
+    z-index: 2;
+    box-shadow: -12px 0 0 var(--bar);
+  }
+  .player-search:focus-within button[type="submit"] {
+    border-left: 0;
+    border-radius: 0 2px 2px 0;
+  }
+  .player-search input {
+    width: 170px;
+  }
+  .region-grid {
+    left: auto;
+    right: 0;
+  }
+  .sign-in .meta {
+    display: none;
   }
 }
 
@@ -4603,6 +4718,21 @@ tbody tr:hover {
 }
 
 @media (max-width: 900px) {
+  .tab {
+    padding: 0 7px;
+  }
+  .rank-filter > button {
+    padding-inline: 6px;
+  }
+  /* The predictions keep every column: the games and how far off stack under their numbers. */
+  .patch-calls th,
+  .patch-calls td {
+    padding: 0 8px;
+  }
+  .patch-calls td small {
+    display: block;
+    margin: 2px 0 0;
+  }
   .draft-now,
   .game-body {
     grid-template-columns: 1fr;
@@ -5693,4 +5823,53 @@ tbody tr:hover {
 }
 .mode-thin {
   margin: 0;
+}
+
+/* Stopped. What the window says when Crit itself broke: a failed toast that stays, with the way back. */
+.stopped {
+  pointer-events: auto;
+}
+.stopped .link {
+  margin-left: 8px;
+}
+
+/* Windows contrast themes repaint every fill with the theme's own colours, which would take the
+   Paper flip of what is chosen, the live tally and the bars with it. The chosen takes the theme's
+   highlight, and marks that are only a fill keep their colour. */
+@media (forced-colors: active) {
+  .segmented > button[aria-pressed="true"],
+  .segmented > button[aria-selected="true"],
+  .tabs > button.active {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+  .tab[aria-current="page"]::after,
+  .lineup-views > [aria-selected="true"]::after {
+    background: Highlight;
+  }
+  button,
+  input,
+  textarea {
+    border: 1px solid ButtonText;
+  }
+  button:disabled {
+    color: GrayText;
+    border-color: GrayText;
+    opacity: 1;
+  }
+  .tally,
+  .result-dot,
+  .skeleton-bar,
+  .loading-bar,
+  .lp-track,
+  .part-rows .bar,
+  .line-chart,
+  .call-track,
+  .tier,
+  .call-chip,
+  .third b,
+  .toast b {
+    forced-color-adjust: none;
+  }
 }

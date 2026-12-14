@@ -156,7 +156,12 @@ export function DraftNow(props: {
   };
   const pick = (slug: string, skin: number | null | undefined) => (
     <section class="my-pick" aria-label="Your pick">
-      <img class="stage-art" src={championArt("splash", slug, ownSkin(props.favourites, slug, skin))} alt="" />
+      <img
+        class="stage-art"
+        decoding="async"
+        src={championArt("splash", slug, ownSkin(props.favourites, slug, skin))}
+        alt=""
+      />
       <h2>{championName(props.catalog, slug)}</h2>
     </section>
   );
@@ -211,7 +216,7 @@ export function DraftNow(props: {
           <Show when={banned()}>
             {(c) => (
               <section class="my-pick struck" aria-label="Your pick was banned">
-                <img class="stage-art" src={championArt("splash", c().slug)} alt="" />
+                <img class="stage-art" decoding="async" src={championArt("splash", c().slug)} alt="" />
                 <h2>{c().name}</h2>
                 <span class="struck-tag" role="status">
                   Banned

@@ -1,5 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import { Icon } from "./icons";
+import { tip } from "./Tooltip";
 import { REGIONS, type Region } from "./types";
 
 /** The names players use for each platform. */
@@ -59,6 +60,8 @@ export function PlayerSearch(props: { region: Region; onFind: (region: Region, r
     e.preventDefault();
     const id = riotId().trim();
     if (id) props.onFind(region(), withTag(id, region()));
+    // Pressed with nothing typed, the button opens the field: in a narrow window it is all that shows.
+    else input?.focus();
   };
   const pick = (r: Region) => {
     setChosen(r);
@@ -92,7 +95,7 @@ export function PlayerSearch(props: { region: Region; onFind: (region: Region, r
         value={riotId()}
         onInput={(e) => setRiotId(e.currentTarget.value)}
       />
-      <button type="submit" aria-label="Find player">
+      <button type="submit" aria-label="Find player" ref={tip(() => "Find a player")}>
         <Icon name="search" />
       </button>
       <Show when={picking()}>

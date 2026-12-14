@@ -18,6 +18,8 @@ describe("PlayerSearch", () => {
     expect(tag().textContent).toBe("NA");
     await user.click(screen.getByRole("button", { name: "Find player" }));
     expect(onFind).not.toHaveBeenCalled();
+    // Pressed with nothing typed, the button opens the field: in a narrow window it is all that shows.
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Riot ID" }));
 
     await user.type(screen.getByRole("searchbox", { name: "Riot ID" }), " Caps#EUW {Enter}");
     expect(onFind).toHaveBeenCalledWith("NA1", "Caps#EUW");

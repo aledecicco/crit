@@ -43,7 +43,7 @@ export function ChampionPage(props: Props) {
       >
         <Loading fallback={<Skeleton label="Loading…" rows={3} height={340} />}>
           <header class="stage champion-stage">
-            <img class="stage-art" src={championArt("splash", props.slug)} alt="" />
+            <img class="stage-art" decoding="async" src={championArt("splash", props.slug)} alt="" />
             <div class="stage-body">
               <button type="button" class="back" onClick={() => props.onBack()}>
                 <Icon name="back" /> Back

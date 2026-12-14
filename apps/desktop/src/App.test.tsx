@@ -1,8 +1,8 @@
-import { cleanup, render, screen, within } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "./App";
 import { championBySlug } from "./catalog";
 import { openConstruction } from "./construction";
@@ -87,6 +87,7 @@ function serve(
     profile?: (riotId: string) => unknown;
     /** The client's match history, asked each time; none without a client. */
     history?: () => MatchView[] | null;
+    failLogFolder?: boolean;
   } = {},
 ) {
   mockIPC(
@@ -102,10 +103,12 @@ function serve(
           return handlers.queue ?? null;
         case "accept_match":
           return null;
+        case "open_log_folder":
+          if (handlers.failLogFolder) throw "no such folder";
+          return null;
         case "check_update":
         case "account":
         case "benchmark":
-        case "open_log_folder":
           return null;
         case "champ_select":
           return handlers.champSelect ?? null;
@@ -588,6 +591,27 @@ describe("App", () => {
     render(() => <App />);
     await user.click(screen.getByRole("button", { name: "Open log folder" }));
     expect(calls.map((c) => c.cmd)).toContain("open_log_folder");
+  });
+
+  test("says so in a plain sentence when the log folder cannot be opened", async () => {
+    serve({ failLogFolder: true });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const user = userEvent.setup();
+    render(() => <App />);
+    await user.click(screen.getByRole("button", { name: "Open log folder" }));
+    expect(await screen.findByText("Could not open the log folder.")).toBeTruthy();
+    expect(screen.queryByText(/no such folder/)).toBeNull();
+    expect(errors).toHaveBeenCalledWith("Could not open the log folder.", "no such folder");
+  });
+
+  test("a mouse wheel over the sections moves along them, and a sideways one is left alone", () => {
+    serve();
+    render(() => <App />);
+    const sections = screen.getByRole("navigation", { name: "Sections" });
+    fireEvent.wheel(sections, { deltaY: 40 });
+    expect(sections.scrollLeft).toBe(40);
+    fireEvent.wheel(sections, { deltaX: 12, deltaY: 40 });
+    expect(sections.scrollLeft).toBe(40);
   });
 
   test("opens a champion page from the list and comes back", async () => {
