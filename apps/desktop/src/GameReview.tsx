@@ -9,6 +9,7 @@ import { clock } from "./format";
 import { GamePart } from "./GamePart";
 import { GameStory } from "./GameStory";
 import { GoalVerdict } from "./GoalCard";
+import { useLean } from "./lean";
 import { hasLanes } from "./modes";
 import { OneThing } from "./OneThing";
 import { PLACE_TEXT, type Place, places } from "./place";
@@ -70,6 +71,7 @@ export function GameReview(props: {
     await watchFrom(gameId, death.at, (text) => setOpened({ at: death.at, text }));
     setWatching(false);
   };
+  const lean = useLean(() => props.online === true);
   // Where each death was, once Riot's record of the game is in: it places every kill.
   const where = createDeferred(
     (): Map<number, Place> | Promise<Map<number, Place>> => {
@@ -150,7 +152,7 @@ export function GameReview(props: {
                   <Show when={where().get(death.at)}>{(place) => <li class="place">{PLACE_TEXT[place()]}</li>}</Show>
                   <For each={causes(death, props.name)}>{(c) => <li class={c.cause}>{c.text}</li>}</For>
                 </ul>
-                <Show when={verdict(death, props.name, where().get(death.at))}>
+                <Show when={verdict(death, props.name, { place: where().get(death.at), lean: lean(death) })}>
                   {(v) => <p class="advice">{v().advice}</p>}
                 </Show>
                 <Show when={props.game.game_id !== null}>

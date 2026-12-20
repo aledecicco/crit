@@ -9,6 +9,7 @@ import { clock, whole } from "./format";
 import { ItemIcon } from "./GameIcons";
 import { Icon, type IconName } from "./icons";
 import { LineChart } from "./LineChart";
+import { useLean } from "./lean";
 import { type Against, against, type Entry, OBJECTIVE_ICON, timeline } from "./liveMoments";
 import { causes, verdict } from "./review";
 import { itemTip } from "./Tooltip";
@@ -223,6 +224,7 @@ export function LiveItems(props: { view: LiveView; version: string }) {
 /** Each of the player's deaths so far, newest first, with what the scoreboard showed around it. */
 export function LiveDeaths(props: { view: LiveView; name: (slug: string) => string }) {
   const newestFirst = () => props.view.deaths.toReversed();
+  const lean = useLean();
   return (
     <Show when={props.view.deaths.length > 0}>
       <section class="live-deaths" aria-label="Deaths">
@@ -240,7 +242,9 @@ export function LiveDeaths(props: { view: LiveView; name: (slug: string) => stri
                     {(c) => <li class={c().cause}>{c().text}</li>}
                   </For>
                 </ul>
-                <Show when={verdict(death(), props.name)}>{(v) => <p class="advice">{v().advice}</p>}</Show>
+                <Show when={verdict(death(), props.name, { lean: lean(death()) })}>
+                  {(v) => <p class="advice">{v().advice}</p>}
+                </Show>
               </li>
             )}
           </For>

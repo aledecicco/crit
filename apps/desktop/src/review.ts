@@ -1,3 +1,4 @@
+import type { Damage } from "./comp";
 import { whole } from "./format";
 import type { Place } from "./place";
 import type { Death } from "./types";
@@ -7,7 +8,33 @@ export const UNSPENT_GOLD = 1300;
 /** Levels behind the killer that make a fight hard to win. */
 export const LEVEL_GAP = 2;
 
-export type Cause = "teamdown" | "outnumbered" | "levels" | "fed" | "unspent" | "duel" | "structure";
+export type Cause = "teamdown" | "outnumbered" | "levels" | "fed" | "unspent" | "resist" | "duel" | "structure";
+/** Seconds into the game from which a champion can be expected to have bought a resist it needs. */
+export const RESIST_FROM = 10 * 60;
+/** Points of resist over what a champion has by its level alone that an item of it gives, at the least. */
+const BOUGHT = 12;
+
+/** What surrounds a death beyond the scoreboard's own numbers, where the reader has it. */
+export interface Around {
+  /** Where on the map it was, from Riot's record of the game. */
+  place?: Place | null;
+  /** The type most of the damage of those credited is, when it leans one way. */
+  lean?: Damage | null;
+}
+
+/**
+ * The resist the player lacked against the damage that killed them: the points they had of it,
+ * when those credited deal mostly that type and the player had no more than a champion of their
+ * level has without an item of it. Null early on, and when the resist was not recorded.
+ */
+function unprotected(death: Death, lean: Damage | null | undefined): { kind: Damage; points: number } | null {
+  if (!lean || death.at < RESIST_FROM) return null;
+  const points = lean === "magic" ? death.magic_resist : death.armor;
+  // The most a champion has by level alone: 32 magic resist growing 2.05 a level, 38 armor growing 5.2.
+  const base = lean === "magic" ? 32 + 2.05 * (death.level - 1) : 38 + 5.2 * (death.level - 1);
+  return points !== null && points !== undefined && points <= base + BOUGHT ? { kind: lean, points } : null;
+}
+const RESIST: Record<Damage, string> = { magic: "magic resist", physical: "armor" };
 /** Teammates dead at once that leave a fight not worth taking. */
 export const TEAM_DOWN = 2;
 /** Kills, and kills over deaths, from which a killer is ahead enough to say so. */
@@ -60,8 +87,9 @@ export interface Verdict {
  * could have done: said from what the scoreboard showed at the time, the numbers in it the
  * death's own. Null for a death nothing on the scoreboard explains.
  */
-export function verdict(death: Death, name: (slug: string) => string, place: Place | null = null): Verdict | null {
-  const found = reasoned(death, name);
+export function verdict(death: Death, name: (slug: string) => string, around: Around = {}): Verdict | null {
+  const place = around.place ?? null;
+  const found = reasoned(death, name, around.lean);
   // On their ground, outnumbered or alone, where it happened is what to change.
   if (found && place && place !== "river" && (found.cause === "outnumbered" || found.cause === "duel")) {
     const where = place === "jungle" ? "in their jungle" : "under their turrets";
@@ -77,7 +105,7 @@ export function verdict(death: Death, name: (slug: string) => string, place: Pla
   return found;
 }
 
-function reasoned(death: Death, name: (slug: string) => string): Verdict | null {
+function reasoned(death: Death, name: (slug: string) => string, lean: Damage | null | undefined): Verdict | null {
   const killer = death.killer ? name(death.killer) : null;
   const gap = death.killer_level === null ? 0 : death.killer_level - death.level;
   const levels = (n: number) => (n === 1 ? "a level" : `${n} levels`);
@@ -121,6 +149,14 @@ function reasoned(death: Death, name: (slug: string) => string): Verdict | null 
       advice: `You fought with ${whole(death.unspent_gold)} gold unspent. Back and buy first.`,
     };
   }
+  const bare = unprotected(death, lean);
+  if (bare) {
+    return {
+      cause: "resist",
+      reason: `${bare.points} ${RESIST[bare.kind]}`,
+      advice: `Their damage is mostly ${bare.kind} and you had ${bare.points} ${RESIST[bare.kind]}. Buy some.`,
+    };
+  }
   if (death.enemies === 1 && killer) {
     const advice =
       gap >= 1
@@ -160,5 +196,6 @@ export const PATTERN_TEXT: Record<Cause, (count: number) => string> = {
   teamdown: (n) =>
     `${n} deaths came with ${TEAM_DOWN} or more of your team already dead. Give the ground up until they are back.`,
   fed: (n) => `${n} deaths came to an enemy well ahead. Do not meet them alone.`,
+  resist: (n) => `${n} deaths came to damage you had no resist against.`,
   structure: (n) => `${n} deaths came from turrets or monsters.`,
 };

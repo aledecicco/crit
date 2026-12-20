@@ -50,18 +50,18 @@ describe("places", () => {
 
 describe("verdict with a place", () => {
   test("on their ground, outnumbered or alone, where it happened is what to change", () => {
-    expect(verdict(death({ enemies: 3 }), name, "jungle")).toMatchObject({
+    expect(verdict(death({ enemies: 3 }), name, { place: "jungle" })).toMatchObject({
       cause: "outnumbered",
       reason: "Caught in their jungle",
       advice: "3 of them, in their jungle. Go that deep with your team, or with wards down.",
     });
-    expect(verdict(death(), name, "turrets")).toMatchObject({
+    expect(verdict(death(), name, { place: "turrets" })).toMatchObject({
       cause: "duel",
       reason: "Caught under their turrets",
       advice: "Alone under their turrets. Go that deep with your team, or with wards down.",
     });
     // The river is nobody's ground, and other reasons stand as they are.
-    expect(verdict(death({ enemies: 2 }), name, "river")?.reason).toBe("Caught by 2");
-    expect(verdict(death({ killer_level: 11, level: 8 }), name, "jungle")?.cause).toBe("levels");
+    expect(verdict(death({ enemies: 2 }), name, { place: "river" })?.reason).toBe("Caught by 2");
+    expect(verdict(death({ killer_level: 11, level: 8 }), name, { place: "jungle" })?.cause).toBe("levels");
   });
 });

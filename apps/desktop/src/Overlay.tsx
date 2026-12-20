@@ -8,6 +8,7 @@ import { clock, whole } from "./format";
 import { ItemIcon } from "./GameIcons";
 import { progressParts, STATE_LABEL } from "./goals";
 import { Icon } from "./icons";
+import { useLean } from "./lean";
 import { verdict } from "./review";
 import { DEFAULT_PREFS, REST_OPACITY } from "./settings";
 import type { GoalProgress, Overlay as OverlayData, Spike } from "./types";
@@ -123,6 +124,7 @@ function Pace(props: { o: OverlayData }) {
  * who killed them and what the scoreboard showed around it.
  */
 function Death(props: { o: OverlayData }) {
+  const lean = useLean();
   return (
     <Show when={props.o.dead}>
       {(dead) => (
@@ -134,7 +136,7 @@ function Death(props: { o: OverlayData }) {
             {(death) => {
               // The review's own reading of the death, so the overlay and the review never disagree:
               // who, the one reason it is put down to, and what to do about it.
-              const why = () => verdict(death(), () => dead().killer ?? "");
+              const why = () => verdict(death(), () => dead().killer ?? "", { lean: lean(death()) });
               return (
                 <>
                   <Line class="killer" label="Killed by">
