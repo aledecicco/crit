@@ -300,11 +300,11 @@ export function LiveAgainst(props: { view: LiveView; version: string; theirs?: S
                     {(mark) => <span class="mark">{mark}</span>}
                   </For>
                   <dl>
-                    <For each={effectLines(option().effect)}>
+                    <For each={effectLines(option().effect)} keyed={(line) => line.label}>
                       {(line) => (
-                        <div class={line.kind}>
-                          <dt>{line.label}</dt>
-                          <dd>{line.text}</dd>
+                        <div class={line().kind}>
+                          <dt>{line().label}</dt>
+                          <dd>{line().text}</dd>
                         </div>
                       )}
                     </For>
