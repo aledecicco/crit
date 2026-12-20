@@ -34,8 +34,22 @@ export function TierList(props: Props) {
   return (
     <article class="tier-list">
       <nav class="toolbar" aria-label="Filters">
-        <Picker label="Role" value={props.role} options={ROLE_OPTIONS} onPick={props.onRole} columns={5} />
-        <Picker label="Rank" value={props.rank} options={RANK_OPTIONS} onPick={props.onRank} columns={5} />
+        <Picker
+          label="Role"
+          caption="Role"
+          value={props.role}
+          options={ROLE_OPTIONS}
+          onPick={props.onRole}
+          columns={5}
+        />
+        <Picker
+          label="Rank"
+          caption="Rank"
+          value={props.rank}
+          options={RANK_OPTIONS}
+          onPick={props.onRank}
+          columns={5}
+        />
         <input
           type="search"
           aria-label="Find a champion"

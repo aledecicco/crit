@@ -121,6 +121,19 @@ describe("TierList", () => {
     expect(onRank).toHaveBeenCalledWith("GRANDMASTER");
     expect(screen.queryByRole("group", { name: "Rank" }), "picking closes it").toBeNull();
 
+    // The arrow keys move between the tiles, the option for everything a row of its own.
+    await user.click(screen.getByRole("button", { name: "Rank: All ranks" }));
+    const focused = () => document.activeElement?.textContent;
+    await expect.poll(focused, { message: "opens on the chosen tile" }).toBe("All ranks");
+    await user.keyboard("{ArrowDown}{ArrowRight}");
+    expect(focused()).toBe("Bronze");
+    await user.keyboard("{End}{ArrowUp}");
+    expect(focused()).toBe("Platinum");
+    await user.keyboard("{ArrowLeft}{ArrowUp}{Home}{ArrowDown}{ArrowDown}");
+    expect(focused(), "up from the first row is the option for everything").toBe("Emerald");
+    await user.keyboard("{Enter}");
+    expect(onRank).toHaveBeenLastCalledWith("EMERALD");
+
     // The roles open the same way, and Escape puts them away without a choice.
     await user.click(screen.getByRole("button", { name: /^Role: / }));
     expect(

@@ -5,18 +5,24 @@ import { Icon } from "./icons";
 export interface PickerOption<T> {
   value: T;
   label: string;
-  icon?: () => JSX.Element;
+  /** What the button says for it beside the caption, where the label would repeat it: "All". */
+  short?: string;
+  /** Its mark at a size in pixels: small on the button, large on its tile. */
+  icon?: (size: number) => JSX.Element;
 }
 
 /**
- * One choice among several, kept out of the way: a button that names what is chosen and opens a
- * grid of buttons to choose from, as the region does in the player search. The first option is
- * the one for everything ("All roles") and takes the grid's whole first row; the rest fill
- * `columns`. Choosing closes it, as do Escape and leaving it.
+ * One choice among several, kept out of the way: a button that says what is chosen and opens a
+ * panel of tiles to choose from. The first option is the one for everything ("All roles") and lies
+ * across the panel's top; the rest are tiles in `columns`. The panel opens on the chosen tile, the
+ * arrow keys move between tiles, choosing closes it, as do Escape and leaving it. It opens toward
+ * the left when it would run off the window's right edge.
  */
 export function Picker<T>(props: {
-  /** What is being chosen, for the grid's name and the button's: "Role". */
+  /** What is being chosen, for the panel's name and the button's: "Role". */
   label: string;
+  /** The same on the button's face, when nothing beside the picker says it. */
+  caption?: string;
   value: T;
   options: PickerOption<T>[];
   onPick: (value: T) => void;
@@ -30,37 +36,70 @@ export function Picker<T>(props: {
     setOpen(false);
     tag?.focus();
   };
-  const onEscape = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && open()) close();
-  };
-  /** Focus going anywhere outside the picker puts the grid away. */
+  /** Focus going anywhere outside the picker puts the panel away. */
   const leave = (e: FocusEvent) => root?.contains(e.relatedTarget as Node | null) || setOpen(false);
   const pick = (value: T) => {
     close();
     props.onPick(value);
   };
+  /** The tile the arrow key leads to from tile `from`: the option for everything is a row of its own. */
+  const toward = (key: string, from: number) => {
+    const last = props.options.length - 1;
+    if (key === "ArrowRight") return Math.min(from + 1, last);
+    if (key === "ArrowLeft") return Math.max(from - 1, 0);
+    if (key === "ArrowDown") return from === 0 ? Math.min(1, last) : Math.min(from + props.columns, last);
+    if (key === "ArrowUp") return from <= props.columns ? 0 : from - props.columns;
+    if (key === "Home") return 0;
+    if (key === "End") return last;
+    return null;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (!open()) return;
+    if (e.key === "Escape") return close();
+    const tiles = [...(root?.querySelectorAll<HTMLButtonElement>(".pick-panel > button") ?? [])];
+    const from = tiles.indexOf(document.activeElement as HTMLButtonElement);
+    // From the button itself, any of these keys goes into the panel, on the chosen tile.
+    const next = from < 0 ? tiles.findIndex((t) => t.getAttribute("aria-pressed") === "true") : toward(e.key, from);
+    if (next === null || toward(e.key, 0) === null) return;
+    e.preventDefault();
+    tiles[next]?.focus();
+  };
+  /** Opened: the chosen tile takes the focus, and the panel turns left if the window ends first. */
+  const settle = (panel: HTMLElement) =>
+    requestAnimationFrame(() => {
+      if (!panel.isConnected) return;
+      panel.classList.toggle("end", panel.getBoundingClientRect().right > window.innerWidth - 8);
+      panel.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+    });
+
   return (
-    <div class="picker" ref={root}>
+    <div class="pick" ref={root}>
       <button
         ref={tag}
-        onKeyDown={onEscape}
-        onFocusOut={leave}
         type="button"
-        class="picker-tag"
+        class="pick-tag"
         aria-label={`${props.label}: ${current()?.label ?? ""}`}
         aria-expanded={open() ? "true" : "false"}
         onClick={() => setOpen(!open())}
+        onKeyDown={onKey}
+        onFocusOut={leave}
       >
-        {current()?.icon?.()}
-        {current()?.label}
-        <Icon name="down" size={14} />
+        <Show when={props.caption}>
+          <span class="pick-caption">{props.caption}</span>
+        </Show>
+        <span class="pick-value">
+          {current()?.icon?.(16)}
+          {(props.caption && current()?.short) || current()?.label}
+          <Icon name="down" size={14} />
+        </span>
       </button>
       <Show when={open()}>
         <fieldset
-          class="segmented picker-grid"
+          ref={settle}
+          class="pick-panel"
           aria-label={props.label}
           style={{ "--columns": String(props.columns) }}
-          onKeyDown={onEscape}
+          onKeyDown={onKey}
           onFocusOut={leave}
         >
           <For each={props.options} keyed={(o) => o.label}>
@@ -70,7 +109,7 @@ export function Picker<T>(props: {
                 aria-pressed={o().value === props.value ? "true" : "false"}
                 onClick={() => pick(o().value)}
               >
-                {o().icon?.()}
+                {o().icon?.(26)}
                 {o().label}
               </button>
             )}
