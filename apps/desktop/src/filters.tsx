@@ -1,5 +1,6 @@
 import { LaneIcon } from "./icons";
 import type { PickerOption } from "./Picker";
+import { CRESTS } from "./rankCrests";
 import { ROLE_LABEL, titleCase } from "./tier";
 import { RANKS, type RankFilter, ROLES, type Role } from "./types";
 
@@ -13,26 +14,14 @@ export const ROLE_OPTIONS: PickerOption<Role | null>[] = [
   })),
 ];
 
-/** The ranks from Iron up, in the ladder's order. */
-const LADDER = RANKS.filter((rank) => rank !== "ALL");
-
-/**
- * A rank's place on the ladder, as a mark: a stair of one step a rank, lit up to this one. Ranks
- * are an order, and no colour of Crit's says so: Iron lights one step, Challenger all of them.
- */
-function RankSteps(props: { rank: number; size: number }) {
-  const steps = LADDER.length;
+/** A rank's crest, Riot's own, at `size` pixels tall. */
+function RankCrest(props: { rank: Exclude<RankFilter, "ALL">; size: number }) {
+  const crest = CRESTS[props.rank];
+  const [, , width = 1, height = 1] = crest.box.split(" ").map(Number);
   return (
-    <svg
-      class="icon rank-steps"
-      viewBox={`0 0 ${steps * 4 - 1} 22`}
-      width={(props.size * (steps * 4 - 1)) / 22}
-      height={props.size}
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      {LADDER.map((_, i) => (
-        <rect x={i * 4} y={22 - (4 + i * 2)} width="3" height={4 + i * 2} opacity={i < props.rank ? 1 : 0.22} />
+    <svg class="icon" viewBox={crest.box} width={(props.size * width) / height} height={props.size} aria-hidden="true">
+      {crest.paths.map((path) => (
+        <path d={path.d} fill={path.fill} fill-rule={path.evenodd ? "evenodd" : undefined} />
       ))}
     </svg>
   );
@@ -45,6 +34,6 @@ export const RANK_OPTIONS: PickerOption<RankFilter>[] = RANKS.map((rank) =>
     : {
         value: rank,
         label: titleCase(rank),
-        icon: (size: number) => <RankSteps rank={LADDER.indexOf(rank) + 1} size={size * 0.75} />,
+        icon: (size: number) => <RankCrest rank={rank} size={size} />,
       },
 );
