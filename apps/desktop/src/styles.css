@@ -1215,8 +1215,9 @@ tbody tr:hover {
 .picker-tag {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 8px 0 12px;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 12px 0 16px;
   background: var(--raise);
   font: 700 14px var(--display);
   text-transform: uppercase;
@@ -1238,13 +1239,23 @@ tbody tr:hover {
   /* Every column as wide as the longest name, so the grid reads as a grid. */
   width: max-content;
   grid-template-columns: repeat(var(--columns), 1fr);
+  /* A panel of its own, its options set apart as tiles: room around them and between them. */
+  gap: 6px;
+  padding: 10px;
+  background: var(--bar);
 }
+/* A tile, nearer square than a toolbar's button: a role's lane icon stands over its name. */
 .picker-grid > button {
-  padding: 0 14px;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 72px;
+  min-height: 64px;
+  padding: 10px 14px;
   white-space: nowrap;
 }
 .picker-grid > button:first-child {
   grid-column: 1 / -1;
+  min-height: 40px;
 }
 
 /* The tier list: one bar per champion and role, stacked like a standings graphic. */
