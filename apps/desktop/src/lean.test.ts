@@ -36,7 +36,6 @@ describe("verdict with the damage's type", () => {
     expect(verdict(death({ ...late, magic_resist: 45, armor: 120 }), name, { lean: "magic" })).toEqual({
       cause: "resist",
       reason: "45 magic resist",
-      advice: "Their damage is mostly magic and you had 45 magic resist. Buy some.",
     });
     expect(verdict(death({ ...late, armor: 80 }), name, { lean: "physical" })?.reason).toBe("80 armor");
   });

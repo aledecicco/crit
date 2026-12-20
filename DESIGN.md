@@ -327,6 +327,7 @@ Don't:
 - Don't round the buttons inside a toolbar; only its outer corners take the 2px.
 - Don't add shadows or glows to lift a surface.
 - Don't keep anything moving unless something is in flight (a search, a ready check, a point waiting on a skill): a change of state lands once and holds still.
+- Don't tell the player what to do ("farm back", "wait for your team", "buy some"): say what was so, as a fact, and leave the rest to them.
 - Don't badge the normal state: a tag or pill is for what differs from the usual (a phase, a warning, a made-up number), never for what is always true.
 - Don't round bars, panels, lower thirds, plates or broadcast buttons.
 - Don't set sentences in Saira caps or stats in Segoe.

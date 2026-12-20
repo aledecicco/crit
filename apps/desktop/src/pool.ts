@@ -70,7 +70,7 @@ export function poolDoctor(newestFirst: GameRecord[], catalog: Catalog, snapshot
         ? `You play ${first.name} and ${second.name} in ${label}. With both gone you have no pick you know.`
         : first
           ? `${first.name} is your only ${label} pick. A ban on it leaves you on a champion you do not play.`
-          : `No champion you have played three games on in ${label}. Pick one or two to stay on.`,
+          : `No champion you have played three games on in ${label}.`,
     );
   }
   for (const c of champions) {

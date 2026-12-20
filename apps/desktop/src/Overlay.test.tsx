@@ -419,7 +419,7 @@ describe("Overlay", () => {
 
     // A duel at even levels with the gold spent.
     await update({ ...midGame(), dead: killed({ enemies: 1, killer_level: 7, unspent_gold: 200 }) });
-    expect(recap()).toEqual(["Respawn 0:24", "Killed by Kindred", "Why Lost the duel"]);
+    expect(recap()).toEqual(["Respawn 0:24", "Killed by Kindred", "Why Lost the duel a level down"]);
 
     await update({
       ...midGame(),

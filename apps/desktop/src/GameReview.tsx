@@ -148,13 +148,19 @@ export function GameReview(props: {
               <li>
                 <span class="time">{clock(death.at)}</span>
                 <span>{death.killer ? `Killed by ${props.name(death.killer)}` : "Executed"}</span>
+                <Show
+                  when={
+                    death.killer
+                      ? verdict(death, props.name, { place: where().get(death.at), lean: lean(death) })
+                      : null
+                  }
+                >
+                  {(v) => <span class="why">{v().reason}</span>}
+                </Show>
                 <ul class="causes">
                   <Show when={where().get(death.at)}>{(place) => <li class="place">{PLACE_TEXT[place()]}</li>}</Show>
                   <For each={causes(death, props.name)}>{(c) => <li class={c.cause}>{c.text}</li>}</For>
                 </ul>
-                <Show when={verdict(death, props.name, { place: where().get(death.at), lean: lean(death) })}>
-                  {(v) => <p class="advice">{v().advice}</p>}
-                </Show>
                 <Show when={props.game.game_id !== null}>
                   <button type="button" class="link" disabled={watching()} onClick={() => void watch(death)}>
                     Watch from {clock(Math.max(0, death.at - LEAD))}

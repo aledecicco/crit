@@ -88,7 +88,7 @@ describe("poolDoctor", () => {
   test("handles an empty pool, a physical one, and champions it does not know", () => {
     const scattered = ["Ahri", "Syndra", "Talon", "Akali", "Cassiopeia"].flatMap((slug) => games(slug, [true, false]));
     expect(poolDoctor(scattered, catalog, { ...snapshot, total_matches: 0 })?.notes).toEqual([
-      "No champion you have played three games on in Mid. Pick one or two to stay on.",
+      "No champion you have played three games on in Mid.",
     ]);
 
     const physical = [

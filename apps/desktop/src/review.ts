@@ -75,32 +75,25 @@ export function causes(death: Death, name: (slug: string) => string): { cause: C
   return found;
 }
 
-/** Why the player died, in a few words, and what to do about it the next time. */
+/** Why the player died, in a few words: a fact of the death, never what they should have done. */
 export interface Verdict {
   cause: Cause;
   reason: string;
-  advice: string;
 }
 
 /**
- * The one reason a death is put down to, the most telling of its `causes`, with what the player
- * could have done: said from what the scoreboard showed at the time, the numbers in it the
- * death's own. Null for a death nothing on the scoreboard explains.
+ * The one reason a death is put down to, the most telling of its `causes`, said from what the
+ * scoreboard showed at the time and, where the reader has them, where it happened and the type of
+ * the damage. It states what was so and leaves what to do about it to the player. Null for a death
+ * nothing explains.
  */
 export function verdict(death: Death, name: (slug: string) => string, around: Around = {}): Verdict | null {
   const place = around.place ?? null;
   const found = reasoned(death, name, around.lean);
-  // On their ground, outnumbered or alone, where it happened is what to change.
+  // On their ground, outnumbered or alone, where it happened is the reason.
   if (found && place && place !== "river" && (found.cause === "outnumbered" || found.cause === "duel")) {
     const where = place === "jungle" ? "in their jungle" : "under their turrets";
-    return {
-      ...found,
-      reason: place === "jungle" ? "Caught in their jungle" : "Caught under their turrets",
-      advice:
-        found.cause === "outnumbered"
-          ? `${death.enemies} of them, ${where}. Go that deep with your team, or with wards down.`
-          : `Alone ${where}. Go that deep with your team, or with wards down.`,
-    };
+    return { ...found, reason: `${found.cause === "outnumbered" ? "Caught" : "Alone"} ${where}` };
   }
   return found;
 }
@@ -110,71 +103,29 @@ function reasoned(death: Death, name: (slug: string) => string, lean: Damage | n
   const gap = death.killer_level === null ? 0 : death.killer_level - death.level;
   const levels = (n: number) => (n === 1 ? "a level" : `${n} levels`);
   const down = death.allies_dead ?? 0;
-  if (down >= TEAM_DOWN && death.enemies >= 1) {
-    return {
-      cause: "teamdown",
-      reason: `${down} of your team down`,
-      advice: `${down} of your team were dead. Give the ground up until they are back.`,
-    };
-  }
-  if (death.enemies >= 2) {
-    return {
-      cause: "outnumbered",
-      reason: `Caught by ${death.enemies}`,
-      advice:
-        killer && gap >= LEVEL_GAP
-          ? `${death.enemies} of them, and ${killer} ${levels(gap)} up. Wait for your team.`
-          : `${death.enemies} of them were there. Check the map before you go in.`,
-    };
-  }
-  if (killer && gap >= LEVEL_GAP) {
-    return {
-      cause: "levels",
-      reason: `${levels(gap)} down`,
-      advice: `${killer} was level ${death.killer_level} to your ${death.level}. Farm back before you fight them.`,
-    };
-  }
+  if (down >= TEAM_DOWN && death.enemies >= 1) return { cause: "teamdown", reason: `${down} of your team down` };
+  if (death.enemies >= 2) return { cause: "outnumbered", reason: `Caught by ${death.enemies}` };
+  if (killer && gap >= LEVEL_GAP) return { cause: "levels", reason: `${levels(gap)} down` };
   const ahead = fed(death);
-  if (killer && ahead) {
-    return {
-      cause: "fed",
-      reason: `${killer} was ${ahead[0]}/${ahead[1]}`,
-      advice: `${killer} was ${ahead[0]}/${ahead[1]}. Do not meet them alone.`,
-    };
-  }
+  if (killer && ahead) return { cause: "fed", reason: `${killer} was ${ahead[0]}/${ahead[1]}` };
   if (death.unspent_gold >= UNSPENT_GOLD) {
-    return {
-      cause: "unspent",
-      reason: `${whole(death.unspent_gold)} gold unspent`,
-      advice: `You fought with ${whole(death.unspent_gold)} gold unspent. Back and buy first.`,
-    };
+    return { cause: "unspent", reason: `${whole(death.unspent_gold)} gold unspent` };
   }
   const bare = unprotected(death, lean);
-  if (bare) {
-    return {
-      cause: "resist",
-      reason: `${bare.points} ${RESIST[bare.kind]}`,
-      advice: `Their damage is mostly ${bare.kind} and you had ${bare.points} ${RESIST[bare.kind]}. Buy some.`,
-    };
-  }
+  if (bare) return { cause: "resist", reason: `${bare.points} ${RESIST[bare.kind]}` };
   if (death.enemies === 1 && killer) {
-    const advice =
+    // A duel is read by the levels it was fought at, and as an early one before 5:00.
+    const reason =
       gap >= 1
-        ? `${killer} was a level up. Wait for the level, or for help.`
+        ? "Lost the duel a level down"
         : gap <= -1
-          ? `You were ${levels(-gap)} up and lost it. Check what ${killer} has built.`
+          ? `Lost the duel ${levels(-gap)} up`
           : death.at < EARLY
-            ? "An early fight, even in levels. Take the first waves for farm, not kills."
-            : `Even in levels. Start it once ${killer} has used what they win with.`;
-    return { cause: "duel", reason: "Lost the duel", advice };
+            ? "Lost an early duel"
+            : "Lost the duel";
+    return { cause: "duel", reason };
   }
-  if (!death.killer && death.enemies === 0) {
-    return {
-      cause: "structure",
-      reason: "Turret or monster",
-      advice: "No champion killed you. Leave sooner on low health.",
-    };
-  }
+  if (!death.killer && death.enemies === 0) return { cause: "structure", reason: "Turret or monster" };
   return null;
 }
 
@@ -188,14 +139,14 @@ export function pattern(deaths: Death[]): { cause: Cause; count: number } | null
   return top && top[1] >= 2 ? { cause: top[0], count: top[1] } : null;
 }
 
+/** What most of a game's deaths had in common, as a count and a fact. */
 export const PATTERN_TEXT: Record<Cause, (count: number) => string> = {
-  outnumbered: (n) => `${n} deaths came against two or more enemies. Check the map before you commit.`,
-  unspent: (n) => `${n} deaths came with ${whole(UNSPENT_GOLD)}+ gold in your pocket. Back and spend it.`,
-  levels: (n) => `${n} deaths came against a killer ${LEVEL_GAP}+ levels up. Avoid fights while behind in levels.`,
-  duel: (n) => `${n} deaths were lost duels. Learn when your champion wins one.`,
-  teamdown: (n) =>
-    `${n} deaths came with ${TEAM_DOWN} or more of your team already dead. Give the ground up until they are back.`,
-  fed: (n) => `${n} deaths came to an enemy well ahead. Do not meet them alone.`,
+  outnumbered: (n) => `${n} deaths came against two or more enemies.`,
+  unspent: (n) => `${n} deaths came with ${whole(UNSPENT_GOLD)}+ gold unspent.`,
+  levels: (n) => `${n} deaths came against a killer ${LEVEL_GAP}+ levels up.`,
+  duel: (n) => `${n} deaths were lost duels.`,
+  teamdown: (n) => `${n} deaths came with ${TEAM_DOWN} or more of your team already dead.`,
+  fed: (n) => `${n} deaths came to an enemy well ahead.`,
   resist: (n) => `${n} deaths came to damage you had no resist against.`,
   structure: (n) => `${n} deaths came from turrets or monsters.`,
 };

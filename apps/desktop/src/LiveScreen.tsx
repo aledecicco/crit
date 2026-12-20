@@ -237,14 +237,14 @@ export function LiveDeaths(props: { view: LiveView; name: (slug: string) => stri
               <li>
                 <span class="time">{clock(death().at)}</span>
                 <span>{death().killer ? `Killed by ${props.name(death().killer ?? "")}` : "Executed"}</span>
+                <Show when={death().killer ? verdict(death(), props.name, { lean: lean(death()) }) : null}>
+                  {(v) => <span class="why">{v().reason}</span>}
+                </Show>
                 <ul class="causes">
                   <For each={causes(death(), props.name)} keyed={(c) => c.text}>
                     {(c) => <li class={c().cause}>{c().text}</li>}
                   </For>
                 </ul>
-                <Show when={verdict(death(), props.name, { lean: lean(death()) })}>
-                  {(v) => <p class="advice">{v().advice}</p>}
-                </Show>
               </li>
             )}
           </For>

@@ -3434,15 +3434,16 @@ tbody tr:hover {
 .pattern {
   font-weight: 600;
 }
-/* What the player could have done, under a death's causes: a sentence in Paper. */
-.advice {
-  margin: 6px 0 0;
-  max-width: 60ch;
-  color: var(--text);
-}
-.deaths .advice + .link {
-  display: inline-block;
-  margin-top: 6px;
+/* Why, beside who: the one reason a death is put down to, as the timeline tags it. */
+.deaths .why {
+  margin-left: 10px;
+  padding: 2px 6px;
+  outline: 1px solid var(--rose);
+  outline-offset: -1px;
+  font: 700 12px var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-micro);
+  color: var(--rose);
 }
 .note-box {
   display: flex;
