@@ -129,10 +129,10 @@ export function GameRow(props: Props) {
           </span>
         </span>
         <ul class="spells" aria-label="Spells">
-          <For each={l().spells}>
+          <For each={l().spells} keyed={false}>
             {(s) => (
               <li>
-                <SpellIcon spell={s} version={props.catalog.version} size={18} />
+                <SpellIcon spell={s()} version={props.catalog.version} size={18} />
               </li>
             )}
           </For>

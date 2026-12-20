@@ -1,4 +1,5 @@
 import {
+  createDeferred,
   createEffect,
   createMemo,
   createSignal,
@@ -156,10 +157,7 @@ export function App(props: { now?: () => number }) {
   };
   const stopSelect = follow(onChampSelect, fetchChampSelect, setChampSelect);
   /** Champion select as it last stood, for the loading screen between it and the game. */
-  const [lastSelect, setLastSelect] = createSignal<ChampSelect | null>(null);
-  createEffect(champSelect, (select) => {
-    if (select) setLastSelect(select);
-  });
+  const lastSelect = createMemo<ChampSelect | null>((before) => champSelect() ?? before ?? null);
   const stopLive = follow(onLiveGame, fetchLiveGame, setLiveGame);
   const [liveView, setLiveView] = createSignal<LiveView | null>(null);
   const stopView = follow(onLiveView, fetchLiveView, setLiveView);
@@ -252,16 +250,20 @@ export function App(props: { now?: () => number }) {
   };
   // The player's profile from the Crit server adds Riot's record of their games; a made-up one says
   // nothing of them.
-  const [matches, setMatches] = createSignal<MatchView[]>([]);
-  createEffect(
-    () => ({ id: online() ? meId() : null, region: ownRegion(), played: games().length }),
-    ({ id, region }) => {
-      if (id === null) return void setMatches([]);
-      fetchProfile(region, id).then(
-        (p) => setMatches(p.mocked ? [] : p.matches),
-        () => setMatches([]),
+  // Asked again when the player or their games change, the last answer standing meanwhile: the
+  // rest of the window never waits for it.
+  const matches = createDeferred(
+    (): MatchView[] | Promise<MatchView[]> => {
+      const id = online() ? meId() : null;
+      const region = ownRegion();
+      void games().length;
+      if (id === null) return [];
+      return fetchProfile(region, id).then(
+        (p) => (p.mocked ? [] : p.matches),
+        () => [],
       );
     },
+    { loadingValue: [] },
   );
   const own = (): Own => ({
     region: ownRegion(),
@@ -501,6 +503,7 @@ export function App(props: { now?: () => number }) {
                     rank={rank()}
                     favourites={favourites()}
                     duels={duels()}
+                    mock={!online()}
                     onOpen={openChampion}
                   />
                 )}

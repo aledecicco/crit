@@ -2481,6 +2481,23 @@ tbody tr:hover {
 .after-now .result-stage {
   min-height: 300px;
 }
+.lineup-note {
+  margin: 8px 0 0;
+}
+.after-game {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+/* A wide window has room for the game and its review side by side: the one thing, the note and
+   the deaths stand beside the result and the lineups, not a screen and a half under them. */
+@media (min-width: 1500px) {
+  main > .after-now {
+    max-width: 1920px;
+    grid-template-columns: minmax(0, 1.7fr) minmax(420px, 1fr);
+    align-items: start;
+  }
+}
 .result-stage.win .stage-title {
   color: var(--blue-ink);
 }

@@ -680,7 +680,7 @@ describe("App", () => {
   });
 
   test("cuts to champion select, stops following once the player browses away, and takes them back", async () => {
-    serve();
+    serve({ stats: (rank) => statsFor(rank, false) });
     const user = userEvent.setup();
     render(() => <App />);
     await screen.findByRole("button", { name: "Play" });

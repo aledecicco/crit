@@ -135,6 +135,8 @@ export function DraftNow(props: {
   favourites: Favourites;
   /** The player's duels: a champion select of the duel that is on is shown as the duel's. */
   duels?: DuelView | null;
+  /** The numbers are made up: a made-up build is shown, never offered for import into the client. */
+  mock?: boolean;
   onOpen: (slug: string) => void;
 }) {
   const me = () => props.select.allies.find((p) => p.is_me);
@@ -203,7 +205,7 @@ export function DraftNow(props: {
                     rank={props.rank}
                     roles={[]}
                     mode={props.select.mode}
-                    canImport
+                    canImport={!props.mock}
                   />
                 </Show>
               </>
@@ -253,7 +255,7 @@ export function DraftNow(props: {
                   version={props.catalog.version}
                   rank={props.rank}
                   roles={roles(c().slug)}
-                  canImport
+                  canImport={!props.mock}
                 />
               </>
             )}
@@ -526,6 +528,11 @@ export function AfterNow(props: {
   const result = () => (props.game.won === null ? "Game over" : props.game.won ? "Victory" : "Defeat");
   /** The player's own line on the scoreboard the game showed at its end. */
   const mine = () => props.game.teams?.flatMap((t) => t.players).find((p) => p.me) ?? null;
+  /**
+   * The player's CS: the scoreboard counts it in tens, so the count at the game's last whole
+   * minute stands when it is the higher of the two.
+   */
+  const ownCs = (shown: number) => Math.max(shown, props.game.cs.at(-1) ?? 0);
   const laned = () => hasLanes(props.game.mode);
   const fought = () => duelOf(props.game, props.duels ?? null);
   // The game just recorded is the goal book's latest, so the book's run of goals met ends with it.
@@ -536,111 +543,114 @@ export function AfterNow(props: {
   );
   return (
     <article class="now after-now">
-      <section
-        class={["result-stage", props.game.won ? "win" : props.game.won === false ? "loss" : ""]}
-        aria-label="Result"
-      >
-        <img
-          class="stage-art"
-          src={championArt(
-            "splash",
-            props.game.champion,
-            ownSkin(props.favourites, props.game.champion, props.game.skin),
-          )}
-          alt=""
-        />
-        <div class="stage-body">
-          <h1 class="stage-title">{result()}</h1>
-          <Show when={!laned() && !fought()}>
-            <span class="mode-tag">{MODE_LABEL[props.game.mode ?? "rift"]}</span>
-          </Show>
-          <div class="thirds">
-            <span class="third">
-              <b>{name(props.game.champion)}</b>
-              <span>{clock(props.game.seconds)}</span>
-            </span>
-            <Show
-              when={mine()}
-              fallback={
-                <>
-                  <span class="third">
-                    <b>CS/min</b>
-                    <span>{csPerMinute(props.game.cs.at(-1) ?? 0)}</span>
-                  </span>
-                  <span class="third">
-                    <b>Deaths</b>
-                    <span>{props.game.deaths.length}</span>
-                  </span>
-                </>
-              }
-            >
-              {(line) => (
-                <>
-                  <span class="third">
-                    <b>K / D / A</b>
-                    <span>
-                      {line().kills} / {line().deaths} / {line().assists}
-                    </span>
-                  </span>
-                  <span class="third">
-                    <b>CS</b>
-                    <span>
-                      {line().cs} · {csPerMinute(line().cs)}/min
-                    </span>
-                  </span>
-                  <Show when={laned() && line().vision}>
-                    {(vision) => (
-                      <span class="third">
-                        <b>Vision</b>
-                        <span>{vision()}</span>
-                      </span>
-                    )}
-                  </Show>
-                  <For each={DAMAGE}>
-                    {(d) => (
-                      <Show when={line()[d.key]}>
-                        {(dealt) => (
-                          <span class="third">
-                            <b>{d.label}</b>
-                            <span>{big(dealt())}</span>
-                          </span>
-                        )}
-                      </Show>
-                    )}
-                  </For>
-                </>
-              )}
-            </Show>
-          </div>
-          <button type="button" class="next-game" onClick={() => props.onDone()}>
-            Next game <Icon name="right" />
-          </button>
-        </div>
-      </section>
-      <Show when={fought()}>
-        {(d) => (
-          <DuelStage
-            duel={d().duel}
-            view={props.duels as DuelView}
-            catalog={props.catalog}
-            live={props.duels?.live}
-            result={d().result}
-            status={d().result || props.duels?.live?.verdict ? null : stageText(props.duels as DuelView)}
+      {/* The game on one side, what to take from it on the other: side by side in a wide window. */}
+      <div class="after-game">
+        <section
+          class={["result-stage", props.game.won ? "win" : props.game.won === false ? "loss" : ""]}
+          aria-label="Result"
+        >
+          <img
+            class="stage-art"
+            src={championArt(
+              "splash",
+              props.game.champion,
+              ownSkin(props.favourites, props.game.champion, props.game.skin),
+            )}
+            alt=""
           />
-        )}
-      </Show>
-      <Show when={!underConstruction("duels") && !fought() && laned() && props.game.game_id}>
-        {(id) => <DuelButton gameId={id()} catalog={props.catalog} />}
-      </Show>
-      <GameHighlights game={props.game} badges={props.badges} rarity={props.rarity} streak={streak()} />
-      <Show when={props.game.teams}>
-        <Teams
-          sources={[{ kind: "recorded", endedAt: props.game.ended_at }]}
-          catalog={props.catalog}
-          onOpenPlayer={props.onOpenPlayer}
-          onOpenChampion={props.onOpenChampion}
-        />
-      </Show>
+          <div class="stage-body">
+            <h1 class="stage-title">{result()}</h1>
+            <Show when={!laned() && !fought()}>
+              <span class="mode-tag">{MODE_LABEL[props.game.mode ?? "rift"]}</span>
+            </Show>
+            <div class="thirds">
+              <span class="third">
+                <b>{name(props.game.champion)}</b>
+                <span>{clock(props.game.seconds)}</span>
+              </span>
+              <Show
+                when={mine()}
+                fallback={
+                  <>
+                    <span class="third">
+                      <b>CS/min</b>
+                      <span>{csPerMinute(props.game.cs.at(-1) ?? 0)}</span>
+                    </span>
+                    <span class="third">
+                      <b>Deaths</b>
+                      <span>{props.game.deaths.length}</span>
+                    </span>
+                  </>
+                }
+              >
+                {(line) => (
+                  <>
+                    <span class="third">
+                      <b>K / D / A</b>
+                      <span>
+                        {line().kills} / {line().deaths} / {line().assists}
+                      </span>
+                    </span>
+                    <span class="third">
+                      <b>CS</b>
+                      <span>
+                        {ownCs(line().cs)} · {csPerMinute(ownCs(line().cs))}/min
+                      </span>
+                    </span>
+                    <Show when={laned() && line().vision}>
+                      {(vision) => (
+                        <span class="third">
+                          <b>Vision</b>
+                          <span>{vision()}</span>
+                        </span>
+                      )}
+                    </Show>
+                    <For each={DAMAGE}>
+                      {(d) => (
+                        <Show when={line()[d.key]}>
+                          {(dealt) => (
+                            <span class="third">
+                              <b>{d.label}</b>
+                              <span>{big(dealt())}</span>
+                            </span>
+                          )}
+                        </Show>
+                      )}
+                    </For>
+                  </>
+                )}
+              </Show>
+            </div>
+            <button type="button" class="next-game" onClick={() => props.onDone()}>
+              Next game <Icon name="right" />
+            </button>
+          </div>
+        </section>
+        <Show when={fought()}>
+          {(d) => (
+            <DuelStage
+              duel={d().duel}
+              view={props.duels as DuelView}
+              catalog={props.catalog}
+              live={props.duels?.live}
+              result={d().result}
+              status={d().result || props.duels?.live?.verdict ? null : stageText(props.duels as DuelView)}
+            />
+          )}
+        </Show>
+        <Show when={!underConstruction("duels") && !fought() && laned() && props.game.game_id}>
+          {(id) => <DuelButton gameId={id()} catalog={props.catalog} />}
+        </Show>
+        <GameHighlights game={props.game} badges={props.badges} rarity={props.rarity} streak={streak()} />
+        <Show when={props.game.teams}>
+          <Teams
+            sources={[{ kind: "recorded", endedAt: props.game.ended_at }]}
+            catalog={props.catalog}
+            onOpenPlayer={props.onOpenPlayer}
+            onOpenChampion={props.onOpenChampion}
+          />
+        </Show>
+      </div>
       <GameReview game={props.game} name={name} online={props.online} onChange={props.onChange} />
     </article>
   );

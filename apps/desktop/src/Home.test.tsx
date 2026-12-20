@@ -42,7 +42,7 @@ const notes: PatchNotes = {
   items: [],
 };
 
-function serve(patch: PatchNotes | Error = notes) {
+function serve(patch: PatchNotes | Error = notes, queue = "idle") {
   mockIPC(
     (cmd) => {
       switch (cmd) {
@@ -54,7 +54,7 @@ function serve(patch: PatchNotes | Error = notes) {
         case "games":
           return [];
         case "queue_phase":
-          return "idle";
+          return queue;
       }
       throw new Error(`unexpected ${cmd}`);
     },
@@ -149,6 +149,34 @@ describe("Home", () => {
       within(screen.getByRole("region", { name: "Top champions" })).getByRole("button", { name: /Ahri/ }),
     );
     expect(onOpen.mock.calls).toEqual([["MonkeyKing"], ["Ahri"]]);
+  });
+
+  test("the stage says where the queue stands", async () => {
+    const stage = (queue: string) => {
+      cleanup();
+      serve(notes, queue);
+      render(() => (
+        <Home
+          catalog={catalog}
+          me={unranked}
+          games={[]}
+          recent={[]}
+          rows={[]}
+          online={false}
+          onOpen={() => {}}
+          onOpenGame={() => {}}
+          onOpenPlayer={() => {}}
+          onGo={() => {}}
+          now={() => NOW}
+        />
+      ));
+    };
+    stage("idle");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Queue up");
+    stage("searching");
+    expect(await screen.findByRole("heading", { level: 1, name: "In queue" })).toBeTruthy();
+    stage("ready_check");
+    expect(await screen.findByRole("heading", { level: 1, name: "Match found" })).toBeTruthy();
   });
 
   test("keeps the player the client last showed while it is closed, and says since when", async () => {

@@ -1,4 +1,4 @@
-import { createMemo, Errored, For, Loading, Show } from "solid-js";
+import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 import { championArt, fetchPatchNotes } from "./api";
 import { ChampionCards } from "./ChampionCards";
 import { championName } from "./catalog";
@@ -16,7 +16,7 @@ import { Empty } from "./States";
 import { favouriteSkins, ownSkin } from "./skins";
 import { tip } from "./Tooltip";
 import { ROLE_LABEL, type TierRow } from "./tier";
-import type { Catalog, GameRecord, Me, Role, Verdict } from "./types";
+import type { Catalog, GameRecord, Me, QueuePhase, Role, Verdict } from "./types";
 
 /** Champions shown on the home row. */
 const POOL_SIZE = 5;
@@ -184,6 +184,14 @@ export function Home(props: Props) {
       .slice(0, 5);
   const verdictOf = (row: TierRow) => (row.tier === "S" || row.tier === "A" ? "good" : "");
 
+  // The stage says where the queue stands: the button under it stops or accepts.
+  const [queue, setQueue] = createSignal<QueuePhase | null>(null);
+  const title = () => {
+    if (queue() === "searching") return "In queue";
+    if (queue() === "ready_check" || queue() === "accepted") return "Match found";
+    return "Queue up";
+  };
+
   return (
     <article class="home">
       <div class="home-top">
@@ -195,11 +203,11 @@ export function Home(props: Props) {
             alt=""
           />
           <div class="stage-body">
-            <h1 class="stage-title">Queue up</h1>
+            <h1 class="stage-title">{title()}</h1>
             <Show when={props.me !== undefined}>
               <Rank me={props.me ?? null} now={now()} onOpenPlayer={props.onOpenPlayer} />
             </Show>
-            <PlayButton games={props.games} now={props.now} />
+            <PlayButton games={props.games} now={props.now} onPhase={setQueue} />
           </div>
         </section>
         <aside class="rundown" aria-label="Rundown">
