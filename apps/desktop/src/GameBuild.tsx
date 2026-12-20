@@ -79,9 +79,5 @@ export function GameBuild(props: {
 }
 
 function Runes(props: { runes: Rune[]; size: number }) {
-  return (
-    <For each={props.runes} keyed={(rune) => rune.id}>
-      {(rune) => <RuneIcon rune={rune()} size={props.size} />}
-    </For>
-  );
+  return <For each={props.runes}>{(rune) => <RuneIcon rune={rune} size={props.size} />}</For>;
 }
