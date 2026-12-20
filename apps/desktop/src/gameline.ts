@@ -145,6 +145,9 @@ export function recordLine(
   };
 }
 
+/** How far the end of a game as Crit recorded it may stand from Riot's, for the two to be one game. */
+export const SAME_GAME_MS = 5 * 60_000;
+
 /**
  * The player's games, newest first, as every list of theirs shows them: each game they recorded,
  * filled in from its timeline and Riot's record of it, and each other game of theirs Riot holds.
@@ -153,10 +156,23 @@ export function recordLine(
 export function ownLines(own: Own, catalog: Catalog): GameLine[] {
   const timelines = new Map(own.timelines.map((g) => [g.ended_at, g.timeline]));
   const matches = new Map(own.matches.map((m) => [m.id, m]));
+  const regionOf = (r: GameRecord) => r.player?.region ?? own.region;
+  const named = new Map(own.records.map((r) => [r, matches.get(matchOf(r, regionOf(r))?.id ?? "") ?? null]));
+  // A game recorded without its id (the client did not say which game it was) is Riot's game of
+  // the same champion that ended when it did, if no recorded game names that one.
+  const free = new Set([...matches.values()].filter((m) => ![...named.values()].includes(m)));
+  const sameGame = (r: GameRecord) => {
+    const found = [...free].find(
+      (m) =>
+        slugOf(catalog, m.champion) === r.champion &&
+        Math.abs(m.started_at + m.duration_seconds * 1000 - r.ended_at) <= SAME_GAME_MS,
+    );
+    if (found) free.delete(found);
+    return found ?? null;
+  };
   const recorded = own.records.map((r) => {
-    const region = r.player?.region ?? own.region;
-    const match = matches.get(matchOf(r, region)?.id ?? "") ?? null;
-    return recordLine(r, timelines.get(r.ended_at) ?? null, match, catalog, region);
+    const match = named.get(r) ?? sameGame(r);
+    return recordLine(r, timelines.get(r.ended_at) ?? null, match, catalog, regionOf(r));
   });
   const kept = new Set(recorded.flatMap((l) => (l.match ? [l.match.id] : [])));
   const others = [...matches.values()]
