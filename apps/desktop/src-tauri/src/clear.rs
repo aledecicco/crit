@@ -1,8 +1,8 @@
 //! Times a jungler's first clear to a fraction of a second.
 //!
 //! The game's Live Client Data API reports no camp kills. A kill does show as a jump in the
-//! player's gold, though, and the game reads that four times a second while it runs (see
-//! `FAST_POLL`). Each kill is placed halfway between the readings on either side of
+//! player's gold, though, and the game reads that four times a second while a clear can still be
+//! running (see `FAST_POLL`). Each kill is placed halfway between the readings on either side of
 //! it, so its time is off by an eighth of a second at most. Kills a few seconds apart, such as the
 //! small monsters of a camp, are one camp, timed at the last.
 //!
@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 /// Game time by which any first clear is over.
 pub const CLEAR_WINDOW: f64 = 6.0 * 60.0;
-/// How often a running game is read: fast enough to tell one kill's gold from the next.
+/// How often the game is read while a clear can be running.
 pub const FAST_POLL: Duration = Duration::from_millis(250);
 /// No camp is up this early, so gold gained before it is the gold every player starts with.
 const CAMPS_UP: f64 = 30.0;
@@ -48,6 +48,12 @@ const BUFF_GOLD: std::ops::RangeInclusive<f64> = 88.0..=92.5;
 const BUFF_ALONE: f64 = 2.0;
 /// Readings further apart than this, in seconds, hide too much passive income to tell a buff's gold.
 const BUFF_READING: f64 = 1.5;
+
+/// Whether the game needs reading fast: the player jungles and a clear can still be running.
+#[must_use]
+pub fn needs_precision(game: &LiveGame) -> bool {
+    game.position == Some(Role::Jungle) && game.game_time < CLEAR_WINDOW
+}
 
 /// What the timer reads of one snapshot.
 #[derive(Debug, Clone, Copy)]
@@ -342,7 +348,10 @@ mod tests {
     }
 
     #[test]
-    fn a_game_first_seen_past_the_window_has_no_first_clear() {
+    fn reads_fast_only_for_a_jungler_early() {
+        assert!(needs_precision(&at(200.0, 0)));
+        assert!(!needs_precision(&at(CLEAR_WINDOW, 0)));
+        assert!(!needs_precision(&LiveGame { position: Some(Role::Middle), ..at(100.0, 0) }));
         let mut timer = ClearTimer::default();
         timer.update(&at(400.0, 0));
         timer.update(&at(400.25, 900));
