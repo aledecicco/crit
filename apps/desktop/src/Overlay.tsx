@@ -10,7 +10,7 @@ import { progressParts, STATE_LABEL } from "./goals";
 import { Icon } from "./icons";
 import { causes } from "./review";
 import { DEFAULT_PREFS, REST_OPACITY } from "./settings";
-import type { GoalProgress, Overlay as OverlayData } from "./types";
+import type { GoalProgress, Overlay as OverlayData, Spike } from "./types";
 import { WIDGETS, type Widget } from "./widgets";
 
 export { WIDGETS, type Widget };
@@ -54,7 +54,7 @@ export function Overlay(props: { widget: Widget }) {
     <Show when={overlay()}>
       {(o) => (
         <section
-          class={{ overlay: true, held: held() }}
+          class={{ overlay: true, held: held(), alert: props.widget === "spikes" && o().spikes.length > 0 }}
           style={{ "--rest": String(REST_OPACITY[prefs().overlay_rest]) }}
           aria-label={WIDGETS[props.widget]}
           onMouseDown={drag}
@@ -283,28 +283,37 @@ function Jungle(props: { o: OverlayData }) {
 }
 
 /**
- * Power spikes, and only those: for a few seconds after the lane opponent finishes a legendary
- * item or reaches a level their ultimate comes or grows at, who, then what, each on a labelled
- * line. Empty the rest of the game.
+ * Power spikes, and only those: for a while after the lane opponent finishes a legendary item or
+ * reaches a level their ultimate comes or grows at, who, then what, each on a labelled line. Empty
+ * the rest of the game. A spike keeps its rows while it stands, so it lands once, not each second.
  */
 function Spikes(props: { o: OverlayData }) {
   return (
-    <For each={props.o.spikes}>
+    <For
+      each={props.o.spikes}
+      keyed={(spike) => (spike.kind === "item" ? `item-${spike.item.id}` : `level-${spike.level}`)}
+    >
       {(spike) => (
         <>
           <Line class="spike" label="Spike">
-            <b>{spike.champion}</b>
+            <b>{spike().champion}</b>
           </Line>
-          {spike.kind === "item" ? (
-            <Line class="spike-what" label="Finished">
-              <ItemIcon item={spike.item} version={props.o.version} size={20} decorative tip={false} />
-              <b>{spike.item.name}</b>
-            </Line>
-          ) : (
-            <Line class="spike-what" label="Reached">
-              <b>Level {spike.level}</b> <span class="dim">{spike.level === 6 ? "ultimate" : "ultimate up"}</span>
-            </Line>
-          )}
+          <Show
+            when={spikeItem(spike())}
+            fallback={
+              <Line class="spike-what" label="Reached">
+                <b>Level {spikeLevel(spike())}</b>{" "}
+                <span class="dim">{spikeLevel(spike()) === 6 ? "ultimate" : "ultimate up"}</span>
+              </Line>
+            }
+          >
+            {(item) => (
+              <Line class="spike-what" label="Finished">
+                <ItemIcon item={item()} version={props.o.version} size={28} decorative tip={false} />
+                <b>{item().name}</b>
+              </Line>
+            )}
+          </Show>
         </>
       )}
     </For>
@@ -392,6 +401,9 @@ const RESPAWN_LINES = [
  * One line of the overlay, read in a glance: a label in the fixed first column, then a hero in Saira
  * caps, then at most a gap and a short dim detail.
  */
+const spikeItem = (spike: Spike) => (spike.kind === "item" ? spike.item : null);
+const spikeLevel = (spike: Spike) => (spike.kind === "item" ? null : spike.level);
+
 function Line(props: { class: string; label: string; children: JSX.Element }) {
   return (
     <p class={props.class}>

@@ -41,8 +41,8 @@ export function teamRate(team: Rated[]): number | null {
 /**
  * Champion select in a mode without lanes or bans, such as ARAM: how the player's champion does in
  * the mode, the bench ranked by it with the ones that do better called out, how both teams stand,
- * and the shape of the team. A mode without numbers (Arena, whose win rates Riot does not allow,
- * and the special modes) says so once and keeps the bench and the team's shape. A click opens a champion's page; taking one from the bench stays the
+ * and the shape of the team. A mode without numbers (Arena and the special modes) keeps the bench
+ * and the team's shape, and says nothing of the numbers it does not have. A click opens a champion's page; taking one from the bench stays the
  * player's, in the client.
  */
 export function ModeDraft(props: {
@@ -84,19 +84,16 @@ export function ModeDraft(props: {
   const mode = () => MODE_LABEL[props.select.mode];
   /** Whether any numbers came for the mode: none do for Arena, the special modes, or a patch just out. */
   const known = () => stats().rows.length > 0;
-  /** Why the screen carries no numbers, said once. */
-  const unknown = () =>
-    props.select.mode === "arena"
-      ? "Riot does not allow win rates for Arena, so none are shown here."
-      : `No ${mode()} numbers this patch yet.`;
+  /** A mode whose numbers have not come yet says so; a mode that never has any says nothing. */
+  const unknown = () => (hasNumbers(props.select.mode) ? `No ${mode()} numbers this patch yet.` : null);
 
   return (
     <Errored fallback={null}>
       <Loading
         fallback={props.part === "bench" ? <Skeleton label="Loading the mode's numbers…" rows={3} height={48} /> : null}
       >
-        <Show when={props.part === "bench" && !known()}>
-          <p class="meta mode-thin">{unknown()}</p>
+        <Show when={props.part === "bench" && !known() && unknown()}>
+          {(line) => <p class="meta mode-thin">{line()}</p>}
         </Show>
         <Show when={props.part === "bench" && mine()}>
           {(c) => (

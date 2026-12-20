@@ -135,8 +135,6 @@ export function DraftNow(props: {
   favourites: Favourites;
   /** The player's duels: a champion select of the duel that is on is shown as the duel's. */
   duels?: DuelView | null;
-  /** The numbers are made up: a made-up build is shown, never offered for import into the client. */
-  mock?: boolean;
   onOpen: (slug: string) => void;
 }) {
   const me = () => props.select.allies.find((p) => p.is_me);
@@ -168,16 +166,28 @@ export function DraftNow(props: {
     </section>
   );
   return (
-    <article
-      class={{
-        now: true,
-        "draft-now": true,
-        desk: !duel() && laned(),
-        "with-build": Boolean(banned() || mine()),
-        locked: me()?.pick === "locked",
-      }}
-    >
-      <ChampSelectPanel select={props.select} catalog={props.catalog} noBans={duel() !== null} onOpen={props.onOpen} />
+    <article class="now draft-now">
+      {/* Two columns. The draft and what it says: both teams, then the pick read against them,
+          the notes on the lane opponent, the clock and the teams' shapes. Beside it, what the
+          player does: bans and picks to consider first, then the pick and its build. */}
+      <div class="draft-side">
+        <ChampSelectPanel
+          select={props.select}
+          catalog={props.catalog}
+          noBans={duel() !== null}
+          onOpen={props.onOpen}
+        />
+        <Show when={!duel() && laned()}>
+          <DraftHelp
+            part="read"
+            select={props.select}
+            catalog={props.catalog}
+            snapshot={props.snapshot}
+            rank={props.rank}
+            onOpen={props.onOpen}
+          />
+        </Show>
+      </div>
       <Show when={duel()}>
         {(d) => (
           <DuelDraft
@@ -205,7 +215,7 @@ export function DraftNow(props: {
                     rank={props.rank}
                     roles={[]}
                     mode={props.select.mode}
-                    canImport={!props.mock}
+                    canImport
                   />
                 </Show>
               </>
@@ -215,10 +225,7 @@ export function DraftNow(props: {
         </div>
       </Show>
       <Show when={!duel() && laned()}>
-        {/* The draft's help leads, in a column of its own: bans, picks and what the draft says. The
-            pick and its build stand beside it, and under it in a narrower window until the player
-            locks in, when the build and its imports are what the moment needs. */}
-        <div class="draft-center draft-desk">
+        <div class="draft-center">
           <BanHelp
             select={props.select}
             catalog={props.catalog}
@@ -227,14 +234,13 @@ export function DraftNow(props: {
             onOpen={props.onOpen}
           />
           <DraftHelp
+            part="picks"
             select={props.select}
             catalog={props.catalog}
             snapshot={props.snapshot}
             rank={props.rank}
             onOpen={props.onOpen}
           />
-        </div>
-        <div class="draft-center draft-build">
           <Show when={banned()}>
             {(c) => (
               <section class="my-pick struck" aria-label="Your pick was banned">
@@ -255,7 +261,7 @@ export function DraftNow(props: {
                   version={props.catalog.version}
                   rank={props.rank}
                   roles={roles(c().slug)}
-                  canImport={!props.mock}
+                  canImport
                 />
               </>
             )}

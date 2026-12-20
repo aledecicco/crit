@@ -443,15 +443,6 @@ fieldset {
   margin-left: auto;
   padding-right: 12px;
 }
-.mock {
-  white-space: nowrap;
-  font: 700 13px var(--display);
-  text-transform: uppercase;
-  letter-spacing: var(--track-micro);
-  color: var(--ground);
-  background: #f5c84b;
-  padding: 3px 8px;
-}
 .player-search {
   position: relative;
   display: flex;
@@ -1340,51 +1331,11 @@ tbody tr:hover {
   display: grid;
   gap: 12px;
 }
-/* Summoner's Rift's draft is a desk of three parts. The lineups keep a narrow column: a row there
-   is a lane, a tile, a name and a state. The draft's help leads beside them, with the pick and
-   its build under it, until the player locks in, when the build and its imports come first. In a
-   window of the usual width or wider each part has its own column and nothing waits under anything. */
-.draft-now.desk {
-  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
-  grid-template-areas:
-    "teams help"
-    "teams build";
-}
-.draft-now.desk.locked {
-  grid-template-areas:
-    "teams build"
-    "teams help";
-}
-.desk > .champ-select {
-  grid-area: teams;
-}
-/* In the narrow column the phase goes under the heading whole, never the heading onto two lines. */
-.desk > .champ-select header {
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-.desk > .champ-select h2,
-.desk .team .state {
-  white-space: nowrap;
-}
-.draft-desk {
-  grid-area: help;
-}
-.draft-build {
-  grid-area: build;
-}
-.draft-desk:empty,
-.draft-build:empty {
-  display: none;
-}
-@media (min-width: 1080px) {
-  .draft-now.desk.with-build,
-  .draft-now.desk.with-build.locked {
-    grid-template-columns: minmax(280px, 0.75fr) minmax(0, 1.1fr) minmax(0, 1fr);
-    grid-template-rows: auto;
-    grid-template-areas: "teams help build";
-  }
+/* The draft's own column: both teams, then what the draft says of them, each part its own panel. */
+.draft-side {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
 }
 /* The pick and in-game stages run wider than they are tall, so they crop from the top of the art,
    where a splash keeps its champion's face. Their heights keep the build (and in game, the lane)
@@ -2481,9 +2432,6 @@ tbody tr:hover {
 .after-now .result-stage {
   min-height: 300px;
 }
-.lineup-note {
-  margin: 8px 0 0;
-}
 .after-game {
   display: grid;
   gap: var(--gap);
@@ -3502,10 +3450,6 @@ tbody tr:hover {
   font: 700 13px / 1 var(--display);
   text-transform: uppercase;
   letter-spacing: var(--track-micro);
-}
-.profile-header .mock {
-  display: inline-block;
-  margin-top: 10px;
 }
 /* A rank panel: the queue as a Dim label, the tier as the hero, the LP with what is left to the
    next step, then the record. */
@@ -4549,12 +4493,49 @@ tbody tr:hover {
   letter-spacing: var(--track-micro);
   color: var(--dim);
 }
-/* A power spike's label is Rose: a warning. */
+/* A power spike is a warning, not a number to glance at. Its widget stands at full strength
+   whatever the resting opacity, framed in Live Red on a red-tinted ground, and each spike lands on
+   a Live Red flash, once, and then holds still: nothing is in flight, so nothing keeps moving.
+   SPIKE is a Live block; the champion and what they got are set larger than a widget's own lines. */
+.overlay.alert {
+  opacity: 1;
+  gap: 4px;
+  padding: 8px;
+  border: 2px solid var(--live);
+  border-top-width: 3px;
+  background: color-mix(in srgb, var(--live) 20%, rgb(12 13 18 / 0.96));
+}
+.overlay.alert .spike {
+  align-items: center;
+  gap: 8px;
+  animation: spike-in 900ms var(--ease) both;
+}
+.overlay.alert .spike:not(:first-child) {
+  margin-top: 6px;
+}
+@keyframes spike-in {
+  0%,
+  25% {
+    background: var(--live);
+  }
+  100% {
+    background: transparent;
+  }
+}
 .overlay .spike .label {
+  width: auto;
+  padding: 4px 7px;
+  background: var(--live);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+}
+.overlay .spike > b {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--rose);
+  font-size: 22px;
+  line-height: 1;
 }
 .overlay .goal.on_track .label,
 .overlay .goal.met .label {
@@ -4630,6 +4611,11 @@ tbody tr:hover {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-size: 17px;
+}
+.overlay .spike-what .label {
+  width: auto;
+  color: var(--text);
 }
 .overlay .path {
   display: flex;
@@ -4729,6 +4715,41 @@ tbody tr:hover {
   }
 }
 
+/* A wide window takes the live screen in three columns, so what moves stays in sight on one
+   screen: the timeline; the items, what they do against their five, and the deaths; the build,
+   the lane and the clock. The board gives its panels to the page's own grid; the body is the third column. */
+@media (min-width: 1280px) {
+  .game-now:has(> .live-board) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+  }
+  .game-now:has(> .live-board) > * {
+    grid-column: 1 / -1;
+  }
+  .game-now:has(> .live-board) > .live-board {
+    display: contents;
+  }
+  .game-now > .live-board > .live-pace {
+    grid-area: auto;
+    grid-column: 1 / -1;
+  }
+  .game-now > .live-board > .live-timeline {
+    grid-area: auto;
+    grid-column: 1;
+  }
+  .game-now > .live-board > .live-side {
+    grid-area: auto;
+    grid-column: 2;
+  }
+  .game-now:has(> .live-board) > .game-body {
+    grid-column: 3;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .game-now:has(> .live-board) .game-stage .stage-body {
+    min-height: 220px;
+  }
+}
+
 @media (max-width: 1180px) {
   .home-top {
     grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
@@ -4736,7 +4757,7 @@ tbody tr:hover {
   .stage-body {
     padding: 24px;
   }
-  .draft-now:not(.desk) {
+  .draft-now {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   }
 }
@@ -4852,14 +4873,6 @@ tbody tr:hover {
   }
   .draft-center {
     order: -1;
-  }
-  .draft-now.desk {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto;
-    grid-template-areas: "help" "build" "teams";
-  }
-  .draft-now.desk.locked {
-    grid-template-areas: "build" "help" "teams";
   }
 }
 

@@ -15,7 +15,7 @@ The key never reaches the desktop app, as Riot requires.
    ```
 
    It listens on `127.0.0.1:8787`. Set `CRIT_BIND` to change that.
-3. Start the desktop app with `CRIT_SERVER_URL=http://127.0.0.1:8787`. Profiles and loading-screen ranks then come from Riot, and the "Mock profile" label disappears.
+3. Start the desktop app with `CRIT_SERVER_URL=http://127.0.0.1:8787`. Profiles and loading-screen ranks then come from Riot.
 
 4. To crawl ranked games for stats and builds, also set `CRIT_CRAWL_REGION` to a platform such as `EUW1`, then start the desktop app with `CRIT_STATS_URL=http://127.0.0.1:8787`. Stats appear once the crawler has stored games of the current patch.
 

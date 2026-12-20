@@ -263,7 +263,7 @@ describe("DraftNow", () => {
     rows: [...snapshot.rows, { champion: 103, role: "UTILITY" as const, games: 900, wins: 470 }],
   };
 
-  function draft(position: Role | null, mainRoles: Role[], mock = false) {
+  function draft(position: Role | null, mainRoles: Role[]) {
     const asked: Role[] = [];
     mockIPC((cmd, args) => {
       if (cmd === "build") {
@@ -285,21 +285,12 @@ describe("DraftNow", () => {
         mainRoles={mainRoles}
         rank="ALL"
         favourites={new Map()}
-        mock={mock}
         onOpen={() => {}}
       />
     ));
     return asked;
   }
 
-  test("offers the imports with real numbers only: a made-up build is shown, never imported", async () => {
-    draft("TOP", ["TOP"], true);
-    await screen.findByRole("button", { name: "Top" });
-    expect(screen.queryByRole("button", { name: "Import runes" })).toBeNull();
-    cleanup();
-    draft("TOP", ["TOP"]);
-    expect(await screen.findByRole("button", { name: "Import runes" })).toBeTruthy();
-  });
   /** The build's role buttons, in order, and which is open. */
   const tabs = async () => {
     await screen.findByRole("button", { name: "Mid" });
@@ -627,7 +618,7 @@ describe("a game off Summoner's Rift", () => {
         onOpen={() => {}}
       />
     ));
-    expect(await screen.findByText(/Riot does not allow win rates for Arena/)).toBeTruthy();
+    await screen.findByRole("region", { name: "Champion select" });
     expect(screen.queryByText("Import runes"), "Arena has no runes").toBeNull();
     cleanup();
 

@@ -85,7 +85,7 @@ Crit is built to stay within the [Riot Games developer policies](https://develop
 
 Crit is in early development and is applying to Riot for a production API key.
 
-Champion data is real, from Data Dragon, and so is everything Crit reads from the League client and the game. Stats, builds, profiles, Insights, How the game went and Crit's patch calls need Riot's data, which only the Crit server fetches. Until Riot grants the production key, the server is not hosted. Without it, stats, builds and profiles come from mock data, labelled **Mock stats**, and Insights, How the game went and the patch calls stay off. To see real numbers, [run Crit with your development key](#run-crit-with-your-development-key).
+Champion data is real, from Data Dragon, and so is everything Crit reads from the League client and the game. Stats, builds, profiles, Insights, How the game went and Crit's patch calls need Riot's data, which only the Crit server fetches. Until Riot grants the production key, the server is not hosted. Without it, stats, builds and profiles come from mock data, and Insights, How the game went and the patch calls stay off. To see real numbers, [run Crit with your development key](#run-crit-with-your-development-key).
 
 ## Install
 

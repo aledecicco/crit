@@ -329,10 +329,6 @@ export function Teams(props: Props) {
                     </table>
                   )}
                 </For>
-                {/* The scoreboard the game itself showed counts CS in tens; Riot's record is exact. */}
-                <Show when={props.sources.every((s) => s.kind === "recorded")}>
-                  <p class="meta lineup-note">The game counts CS in tens.</p>
-                </Show>
               </div>
             );
           }}

@@ -32,7 +32,6 @@ import {
   onLiveGame,
   onLiveView,
   onSettings,
-  openLogFolder,
   profileIcon,
   queuePhase,
   saveSettings,
@@ -436,13 +435,6 @@ export function App(props: { now?: () => number }) {
           </Errored>
         </nav>
         <div class="bug-right">
-          <Errored fallback={null}>
-            <Loading fallback={null}>
-              <Show when={stats().mocked}>
-                <span class="mock">Mock stats</span>
-              </Show>
-            </Loading>
-          </Errored>
           <PlayerSearch region={ownRegion()} onFind={(region, riotId) => go({ kind: "player", region, riotId })} />
           <Show when={!underConstruction("sign-in")}>
             <SignIn online={online()} />
@@ -503,7 +495,6 @@ export function App(props: { now?: () => number }) {
                     rank={rank()}
                     favourites={favourites()}
                     duels={duels()}
-                    mock={!online()}
                     onOpen={openChampion}
                   />
                 )}
@@ -684,13 +675,6 @@ export function App(props: { now?: () => number }) {
           involved in producing or managing Riot Games properties. Riot Games, and all associated properties are
           trademarks or registered trademarks of Riot Games, Inc.
         </p>
-        <button
-          type="button"
-          class="link"
-          onClick={() => void openLogFolder().catch((e) => toastFailure("Could not open the log folder.", e))}
-        >
-          Open log folder
-        </button>
       </footer>
     </div>
   );

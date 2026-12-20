@@ -294,7 +294,7 @@ pub struct Dead {
 }
 
 /// Seconds the overlay warns of a power spike of the lane opponent's.
-pub const FINISHED_FOR: f64 = 20.0;
+pub const FINISHED_FOR: f64 = 45.0;
 /// Gold from which an item that builds into nothing is a legendary. Data Dragon marks no rarity.
 /// Every legendary costs 2,200 or more (support items are the cheapest), and no other finished
 /// item more than 1,500 (Mejai's Soulstealer). Recipe depth would not do: Infinity Edge and

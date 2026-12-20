@@ -48,13 +48,14 @@ export function ChampSelectPanel(props: Props) {
           ...bansProps.ids.map((id) => ({ id, hovered: false })),
           ...bansProps.hovered.map((id) => ({ id, hovered: true })),
         ]}
+        keyed={(ban) => `${ban.id}-${ban.hovered}`}
       >
         {(ban) => (
           <li
-            class={{ hovered: ban.hovered }}
-            ref={tip(() => `${champion(ban.id)?.name ?? "?"}${ban.hovered ? " (hovered)" : ""}`)}
+            class={{ hovered: ban().hovered }}
+            ref={tip(() => `${champion(ban().id)?.name ?? "?"}${ban().hovered ? " (hovered)" : ""}`)}
           >
-            <Show when={champion(ban.id)} fallback={<span class="dim">?</span>}>
+            <Show when={champion(ban().id)} fallback={<span class="dim">?</span>}>
               {(c) => (
                 <button type="button" class="link" onClick={() => props.onOpen(c().slug)}>
                   <ChampionIcon catalog={props.catalog} slug={c().slug} size={24} tip={false} />
@@ -79,21 +80,21 @@ export function ChampSelectPanel(props: Props) {
 
   const Team = (teamProps: { players: ChampSelectPlayer[]; label: string }) => (
     <ul class="team" aria-label={teamProps.label}>
-      <For each={teamProps.players}>
+      <For each={teamProps.players} keyed={(p) => p.cell_id}>
         {(player) => (
-          <li class={{ me: player.is_me, acting: player.acting !== null }}>
-            <LaneMark lane={player.position} />
-            <Show when={champion(player.champion)} fallback={<span class="slot" />}>
+          <li class={{ me: player().is_me, acting: player().acting !== null }}>
+            <LaneMark lane={player().position} />
+            <Show when={champion(player().champion)} fallback={<span class="slot" />}>
               {(c) => (
                 <button type="button" class="link pick" onClick={() => props.onOpen(c().slug)}>
-                  <ChampionIcon catalog={props.catalog} slug={c().slug} skin={player.skin} size={32} decorative />
+                  <ChampionIcon catalog={props.catalog} slug={c().slug} skin={player().skin} size={32} decorative />
                   {c().name}
                 </button>
               )}
             </Show>
             <span class="dim state">
-              {stateText(player)}
-              {player.is_me ? " · You" : ""}
+              {stateText(player())}
+              {player().is_me ? " · You" : ""}
             </span>
           </li>
         )}

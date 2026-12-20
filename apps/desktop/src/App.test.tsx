@@ -472,7 +472,7 @@ describe("App", () => {
     serve();
     const user = userEvent.setup();
     render(() => <App />);
-    await screen.findByText("Mock stats");
+    await screen.findByRole("button", { name: "Patch 16.23" });
     expect(screen.queryByRole("button", { name: "Sign in with Riot" })).toBeNull();
     for (const name of ["Boards", "Duels"]) {
       await user.click(tab(name));
@@ -483,12 +483,13 @@ describe("App", () => {
     expect(calls.some((c) => c.cmd === "account" || c.cmd === "duel_view")).toBe(false);
   });
 
-  test("labels mock data and keeps what needs real numbers off, until they come in", async () => {
+  test("keeps what needs real numbers off until they come in, and says nothing of made-up ones", async () => {
     openConstruction();
     serve();
     const user = userEvent.setup();
     const { unmount } = render(() => <App />);
-    await screen.findByText("Mock stats");
+    await screen.findByRole("button", { name: "Patch 16.23" });
+    expect(screen.queryByText(/mock/i)).toBeNull();
     const boards = tab("Boards") as HTMLButtonElement;
     expect(boards.disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Sign in with Riot" }) as HTMLButtonElement).disabled).toBe(true);
@@ -499,7 +500,6 @@ describe("App", () => {
     serve({ stats: (rank) => statsFor(rank, false) });
     render(() => <App />);
     await screen.findByRole("button", { name: "Patch 16.23" });
-    expect(screen.queryByText("Mock stats")).toBeNull();
     await expect.poll(() => (tab("Boards") as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole("button", { name: "Sign in with Riot" }) as HTMLButtonElement).disabled).toBe(false);
   });
@@ -583,25 +583,6 @@ describe("App", () => {
     serve();
     render(() => <App />);
     expect(screen.getByText(/isn't endorsed by Riot Games/)).toBeTruthy();
-  });
-
-  test("opens the log folder from the footer, for a bug report", async () => {
-    serve();
-    const user = userEvent.setup();
-    render(() => <App />);
-    await user.click(screen.getByRole("button", { name: "Open log folder" }));
-    expect(calls.map((c) => c.cmd)).toContain("open_log_folder");
-  });
-
-  test("says so in a plain sentence when the log folder cannot be opened", async () => {
-    serve({ failLogFolder: true });
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    const user = userEvent.setup();
-    render(() => <App />);
-    await user.click(screen.getByRole("button", { name: "Open log folder" }));
-    expect(await screen.findByText("Could not open the log folder.")).toBeTruthy();
-    expect(screen.queryByText(/no such folder/)).toBeNull();
-    expect(errors).toHaveBeenCalledWith("Could not open the log folder.", "no such folder");
   });
 
   test("a mouse wheel over the sections moves along them, and a sideways one is left alone", () => {

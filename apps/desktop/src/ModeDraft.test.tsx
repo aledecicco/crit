@@ -116,8 +116,8 @@ describe("ModeDraft", () => {
     const arena = { ...select(), mode: "arena" as const };
     render(() => <ModeDraft select={arena} catalog={catalog} part="bench" onOpen={() => {}} />);
 
-    expect(await screen.findByText("Riot does not allow win rates for Arena, so none are shown here.")).toBeTruthy();
-    const bench = within(screen.getByRole("region", { name: "Bench" })).getAllByRole("listitem");
+    const bench = within(await screen.findByRole("region", { name: "Bench" })).getAllByRole("listitem");
+    expect(screen.queryByText(/Riot|numbers/), "nothing is said of numbers Arena never has").toBeNull();
     expect(bench.map((li) => li.textContent)).toEqual(["Ziggs", "Sona"]);
     expect(screen.queryByText(/Best in/)).toBeNull();
     expect(screen.queryByText(/Too few/)).toBeNull();
@@ -127,7 +127,8 @@ describe("ModeDraft", () => {
     render(() => (
       <ModeDraft select={{ ...select(), mode: "other" }} catalog={catalog} part="bench" onOpen={() => {}} />
     ));
-    expect(await screen.findByText("No Special mode numbers this patch yet.")).toBeTruthy();
+    await screen.findByRole("region", { name: "Bench" });
+    expect(screen.queryByText(/numbers/)).toBeNull();
     cleanup();
 
     render(() => <ModeDraft select={arena} catalog={catalog} part="teams" onOpen={() => {}} />);
