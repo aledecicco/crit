@@ -4432,8 +4432,12 @@ tbody tr:hover {
   padding: 12px 12px 10px;
   font-size: 22px;
 }
+/* One line under each head, the goal's and the badges' alike, in the same face: display caps. */
 .game-highlights .plate-body {
   padding: 8px 12px 10px;
+  font: 700 13px / 1.2 var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-micro);
 }
 /* The goal is a plate among the badges' plates: what was aimed at and the number it reached on
    the head, how it went on a chip in the body where a badge says how rare it is. */
@@ -4448,8 +4452,10 @@ tbody tr:hover {
 .goal-plate.worse .plate-count {
   color: var(--rose);
 }
-.goal-plate .call {
-  align-self: center;
+.goal-score {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .patch-notes > section {
   margin-top: 20px;
