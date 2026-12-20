@@ -314,9 +314,10 @@ describe("GameHighlights", () => {
     highlights(game({ goal: met }), { badges: [penta], streak: 4 });
     const [goal, plate] = within(screen.getByRole("list", { name: "Goal and badges" })).getAllByRole("listitem");
     expect(goal?.getAttribute("aria-label")).toBe("Focus goal");
-    expect(goal?.textContent, "a plate as the badges are: the goal and its number, then how it went").toBe(
-      "70 CS by 10 minutes74MetFocus goal4 in a row",
-    );
+    expect(
+      goal?.textContent,
+      "a plate as the badges are: its name and number, how it went, then the goal in a sentence",
+    ).toBe("Focus goal74Met70 CS by 10 minutes4 in a row");
     expect(goal?.className).toContain("plate");
     expect(goal?.querySelector(".call")?.className).toBe("call better");
     expect(plate?.textContent).toBe("PentaA pentakill");
@@ -325,7 +326,7 @@ describe("GameHighlights", () => {
     const missed = { goal: { kind: "cs_per_minute", target: 7 }, value: 6.44, met: false } as const;
     highlights(game({ goal: missed }), { streak: 0 });
     const tile = screen.getByRole("listitem", { name: "Focus goal" });
-    expect(tile.textContent).toBe("7 CS per minute6.4MissedFocus goal");
+    expect(tile.textContent).toBe("Focus goal6.4Missed7 CS per minute");
     expect(tile.className).toContain("worse");
     cleanup();
 
