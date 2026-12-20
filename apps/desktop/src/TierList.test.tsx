@@ -98,8 +98,10 @@ describe("TierList", () => {
     expect(screen.queryByText(/±/)).toBeNull();
   });
 
-  test("picks a rank in one click, with every rank on screen", async () => {
+  test("keeps the ranks behind one button, which opens them as a grid to pick from", async () => {
     const { user, onRank } = show();
+    expect(screen.queryByRole("group", { name: "Rank" }), "closed until asked for").toBeNull();
+    await user.click(screen.getByRole("button", { name: "Rank: All ranks" }));
     const ranks = within(screen.getByRole("group", { name: "Rank" }));
     expect(ranks.getAllByRole("button").map((b) => b.textContent)).toEqual([
       "All ranks",
@@ -117,6 +119,18 @@ describe("TierList", () => {
     expect(ranks.getByRole("button", { name: "All ranks" }).getAttribute("aria-pressed")).toBe("true");
     await user.click(ranks.getByRole("button", { name: "Grandmaster" }));
     expect(onRank).toHaveBeenCalledWith("GRANDMASTER");
+    expect(screen.queryByRole("group", { name: "Rank" }), "picking closes it").toBeNull();
+
+    // The roles open the same way, and Escape puts them away without a choice.
+    await user.click(screen.getByRole("button", { name: /^Role: / }));
+    expect(
+      within(screen.getByRole("group", { name: "Role" }))
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["All roles", "Top", "Jungle", "Mid", "Bot", "Support"]);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: "Role" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Role: / }));
   });
 
   test("opens a champion", async () => {

@@ -1198,6 +1198,7 @@ tbody tr:hover {
 .toolbar {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 8px;
   margin-bottom: 12px;
 }
@@ -1205,12 +1206,45 @@ tbody tr:hover {
   margin-left: auto;
   width: 220px;
 }
-.toolbar .rank-filter {
-  flex-basis: 100%;
-  flex-wrap: wrap;
+/* A picker: a button naming what is chosen, with a down arrow, that opens a grid of buttons under
+   it. The option for everything takes the grid's first row whole; the rest fill its columns. */
+.picker {
+  position: relative;
+  display: flex;
 }
-.rank-filter > button {
-  flex: 1 1 auto;
+.picker-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 12px;
+  background: var(--raise);
+  font: 700 14px var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-label);
+  white-space: nowrap;
+}
+.picker-tag > .icon:last-child {
+  color: var(--dim);
+}
+.picker-tag[aria-expanded="true"] > .icon:last-child {
+  color: var(--text);
+}
+.picker-grid {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: grid;
+  /* Every column as wide as the longest name, so the grid reads as a grid. */
+  width: max-content;
+  grid-template-columns: repeat(var(--columns), 1fr);
+}
+.picker-grid > button {
+  padding: 0 14px;
+  white-space: nowrap;
+}
+.picker-grid > button:first-child {
+  grid-column: 1 / -1;
 }
 
 /* The tier list: one bar per champion and role, stacked like a standings graphic. */
@@ -4865,9 +4899,6 @@ tbody tr:hover {
 @media (max-width: 900px) {
   .tab {
     padding: 0 7px;
-  }
-  .rank-filter > button {
-    padding-inline: 6px;
   }
   /* The predictions keep every column: the games and how far off stack under their numbers. */
   .patch-calls th,

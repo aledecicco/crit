@@ -65,6 +65,15 @@ function statsFor(rank: RankFilter, mocked = true): StatsResponse {
 
 let calls: { cmd: string; args: unknown }[];
 
+/** A picker's button, which names what it stands on: "Role: Top". */
+const picker = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}: `) });
+const picked = (label: string) => picker(label).getAttribute("aria-label");
+/** Opens the picker and presses one of its options. */
+async function pick(user: ReturnType<typeof userEvent.setup>, label: string, option: string) {
+  await user.click(picker(label));
+  await user.click(within(screen.getByRole("group", { name: label })).getByRole("button", { name: option }));
+}
+
 const NOW = new Date(2026, 0, 5, 18).getTime();
 
 const fennec: Me = {
@@ -510,13 +519,12 @@ describe("App", () => {
     render(() => <App />);
     await openChampions(user);
 
-    const role = within(screen.getByRole("group", { name: "Role" }));
-    expect(role.getByRole("button", { name: "All roles" }).getAttribute("aria-pressed")).toBe("true");
-    await user.click(role.getByRole("button", { name: "Top" }));
+    expect(picked("Role")).toBe("Role: All roles");
+    await pick(user, "Role", "Top");
     expect(championOrder()).toEqual(["Wukong"]);
-    expect(role.getByRole("button", { name: "Top" }).getAttribute("aria-pressed")).toBe("true");
+    expect(picked("Role")).toBe("Role: Top");
 
-    await user.click(role.getByRole("button", { name: "All roles" }));
+    await pick(user, "Role", "All roles");
     await user.type(screen.getByPlaceholderText("Find a champion"), "ah");
     expect(championOrder()).toEqual(["Ahri"]);
   });
@@ -527,18 +535,13 @@ describe("App", () => {
     render(() => <App />);
     await screen.findByRole("button", { name: "Play" });
     await openChampions(user);
-    const pressed = () =>
-      within(screen.getByRole("group", { name: "Role" }))
-        .getAllByRole("button")
-        .filter((b) => b.getAttribute("aria-pressed") === "true")
-        .map((b) => b.textContent);
-    await expect.poll(pressed).toEqual(["Top"]);
+    await expect.poll(() => picked("Role")).toBe("Role: Top");
     expect(championOrder()).toEqual(["Wukong"]);
 
-    await user.click(screen.getByRole("button", { name: "All roles" }));
+    await pick(user, "Role", "All roles");
     await user.click(profileTab());
     await openChampions(user);
-    expect(pressed()).toEqual(["All roles"]);
+    expect(picked("Role")).toBe("Role: All roles");
     expect(championOrder()).toEqual(["Ahri", "Wukong"]);
   });
 
@@ -564,10 +567,9 @@ describe("App", () => {
     render(() => <App />);
     await openChampions(user);
 
-    const ranks = within(screen.getByRole("group", { name: "Rank" }));
-    await user.click(ranks.getByRole("button", { name: "Diamond" }));
+    await pick(user, "Rank", "Diamond");
     await expect.poll(championOrder).toEqual(["Wukong", "Ahri"]);
-    expect(ranks.getByRole("button", { name: "Diamond" }).getAttribute("aria-pressed")).toBe("true");
+    expect(picked("Rank")).toBe("Rank: Diamond");
     expect(calls.filter((c) => c.cmd === "stats").map((c) => c.args)).toContainEqual({ rank: "DIAMOND" });
   });
 

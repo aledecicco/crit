@@ -316,7 +316,7 @@ Rules:
 - (+1 more)
 Don't:
 - Don't use red on static pages, headings, chart marks, selected states or decoration.
-- Don't use dropdowns or native selects.
+- Don't use native selects or menus of text rows. A choice among many (roles, ranks, regions) is a Picker: a button naming what is chosen that opens a grid of buttons; a choice among a few stays a segmented row.
 - Don't use statistics jargon (ranges, intervals, "likely", sample sizes, "not enough games").
 - Don't mention the stats server, environment variables, or name hiding anywhere in the interface.
 - Don't add a sentence explaining why a feature is switched off, or any constraint behind a number (a data source, a rule of Riot's, a rounding): show what there is and say nothing of what there is not.

@@ -1,10 +1,12 @@
 import { createMemo, createSignal, For } from "solid-js";
+import { RANK_OPTIONS, ROLE_OPTIONS } from "./filters";
 import { percent } from "./format";
 import { ChampionIcon } from "./GameIcons";
 import { Icon, LaneIcon } from "./icons";
+import { Picker } from "./Picker";
 import { nextSort, type Sort, SortHeader } from "./sort";
-import { ROLE_LABEL, type SortKey, sortRows, type TierRow, titleCase } from "./tier";
-import { type Catalog, RANKS, type RankFilter, ROLES, type Role } from "./types";
+import { ROLE_LABEL, type SortKey, sortRows, type TierRow } from "./tier";
+import type { Catalog, RankFilter, Role } from "./types";
 
 interface Props {
   catalog: Catalog;
@@ -32,23 +34,8 @@ export function TierList(props: Props) {
   return (
     <article class="tier-list">
       <nav class="toolbar" aria-label="Filters">
-        <fieldset class="segmented" aria-label="Role">
-          <button
-            type="button"
-            aria-pressed={props.role === null ? "true" : "false"}
-            onClick={() => props.onRole(null)}
-          >
-            All roles
-          </button>
-          <For each={ROLES}>
-            {(r) => (
-              <button type="button" aria-pressed={props.role === r ? "true" : "false"} onClick={() => props.onRole(r)}>
-                <LaneIcon lane={r} />
-                {ROLE_LABEL[r]}
-              </button>
-            )}
-          </For>
-        </fieldset>
+        <Picker label="Role" value={props.role} options={ROLE_OPTIONS} onPick={props.onRole} columns={5} />
+        <Picker label="Rank" value={props.rank} options={RANK_OPTIONS} onPick={props.onRank} columns={5} />
         <input
           type="search"
           aria-label="Find a champion"
@@ -56,15 +43,6 @@ export function TierList(props: Props) {
           value={query()}
           onInput={(e) => setQuery(e.currentTarget.value)}
         />
-        <fieldset class="segmented rank-filter" aria-label="Rank">
-          <For each={RANKS}>
-            {(r) => (
-              <button type="button" aria-pressed={props.rank === r ? "true" : "false"} onClick={() => props.onRank(r)}>
-                {r === "ALL" ? "All ranks" : titleCase(r)}
-              </button>
-            )}
-          </For>
-        </fieldset>
       </nav>
       <table>
         <thead>
