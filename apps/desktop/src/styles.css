@@ -951,7 +951,9 @@ footer p {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 12%;
+  /* The centred splash: the champion in the middle of a wide picture, with no frame of its own.
+     The loading-screen art carries a dark vignette that showed as bands down a card's sides. */
+  object-position: 50% 22%;
   /* Below the card's fade (::before), which comes first in the card and would otherwise sit under the art. */
   z-index: -2;
   transition: transform 300ms var(--ease);
@@ -959,12 +961,14 @@ footer p {
 .pool-card:hover img {
   transform: scale(1.04);
 }
+/* The fade stays under the name and numbers alone, so the picture above them is left as it is. */
 .pool-card::before {
   content: "";
   position: absolute;
-  inset: 25% 0 0;
+  inset: auto 0 0;
+  height: 72px;
   z-index: -1;
-  background: linear-gradient(transparent, rgb(12 13 18 / 0.8) 55%, rgb(12 13 18 / 0.96));
+  background: linear-gradient(transparent, rgb(12 13 18 / 0.82) 60%, rgb(12 13 18 / 0.96));
 }
 .pool-name {
   grid-column: 1 / -1;

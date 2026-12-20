@@ -257,7 +257,7 @@ describe("App", () => {
 
     await screen.findByRole("button", { name: "Play" });
     expect(art("Next game")).toEqual(["splash/Ahri_7.jpg"]);
-    expect(art("Your champions")).toEqual(["loading/Ahri_7.jpg", "loading/MonkeyKing_0.jpg"]);
+    expect(art("Your champions")).toEqual(["centered/Ahri_7.jpg", "centered/MonkeyKing_0.jpg"]);
 
     await expect.poll(() => calls.some((c) => c.cmd === "champ_select")).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 0));

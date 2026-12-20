@@ -31,7 +31,7 @@ export function ChampionCards(props: {
         {(c) => (
           <li>
             <button type="button" class="pool-card" onClick={() => props.onOpen?.(c().slug)}>
-              <img src={championArt("loading", c().slug, ownSkin(props.favourites, c().slug))} alt="" />
+              <img src={championArt("centered", c().slug, ownSkin(props.favourites, c().slug))} alt="" />
               <span class="pool-name">{championName(props.catalog, c().slug)}</span>
               <span class="pool-games">{c().games} games</span>
               <span class={["pool-rate", c().wins / c().games >= 0.5 ? "good" : "bad"]}>
