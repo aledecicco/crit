@@ -55,13 +55,7 @@ export function Overlay(props: { widget: Widget }) {
     <Show when={overlay()}>
       {(o) => (
         <section
-          class={{
-            overlay: true,
-            held: held(),
-            alert: props.widget === "spikes" && o().spikes.length > 0,
-            // The jungle's widget belongs to a game in the jungle: in any other it is not there to place.
-            absent: props.widget === "jungle" && !o().clear,
-          }}
+          class={{ overlay: true, held: held(), alert: props.widget === "spikes" && o().spikes.length > 0 }}
           style={{ "--rest": String(REST_OPACITY[prefs().overlay_rest]) }}
           aria-label={WIDGETS[props.widget]}
           onMouseDown={drag}

@@ -94,7 +94,7 @@ describe("Overlay", () => {
     expect(within(widget("build")).getByRole("list", { name: "Build path" })).toBeTruthy();
   });
 
-  test("a widget with nothing to say is left empty, for its name to stand in while Tab is held", async () => {
+  test("a widget with nothing to say is left empty, and so is not there, held or not", async () => {
     show();
     await update(midGame());
     expect(linesOf("lane")).toEqual([]);
@@ -394,15 +394,6 @@ describe("Overlay", () => {
     expect(linesOf("pace")).toEqual(["CS/min 7.5", "On track 3 / 4 deaths", "CS 50 8 expected 58", "Vision 9"]);
     expect(linesOf("lane")).toEqual(["Level 6 2 Kindred 8", "Lane CS 66 +6 Kindred 60"]);
     expect(linesOf("jungle")).toEqual(["First clear 3:23.4", "Next camp –", "Next buff –"]);
-  });
-
-  test("the jungle's widget is not there to place in a game off the jungle", async () => {
-    show();
-    await update({ ...midGame(), clear: null });
-    expect(widget("jungle").className).toContain("absent");
-    expect(widget("pace").className, "the others stay").not.toContain("absent");
-    await update({ ...midGame(), clear: { camp: 0, at: 0, best: null, goal: null, over: false } });
-    expect(widget("jungle").className).not.toContain("absent");
   });
 
   test("the player's settings turn the recap off and set how faint the overlay stays", async () => {
