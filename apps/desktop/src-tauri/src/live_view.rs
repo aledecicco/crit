@@ -17,6 +17,7 @@ use crate::builds::{self, BuildView, Slot};
 use crate::ddragon::Item;
 use crate::history::Death;
 use crate::overlay::{self, NextItem, Standing};
+use crate::spikes::What;
 
 /// The running game as the live screen shows it at one second.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -48,6 +49,21 @@ pub struct LiveView {
     pub against: Option<Against>,
     /// The lane opponent as the scoreboard shows them now; `None` without one.
     pub opponent: Option<Opponent>,
+    /// Each enemy's power spikes while Crit watched, oldest first.
+    pub spikes: Vec<EnemySpike>,
+}
+
+/// An enemy's power spike: a legendary item finished, or the level their ultimate came or grew at.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct EnemySpike {
+    /// Whole seconds into the game.
+    pub at: u32,
+    /// Data Dragon's champion id.
+    pub champion: String,
+    /// The legendary they finished; `None` for a level.
+    pub item: Option<Item>,
+    /// The level (6, 11 or 16) they reached; `None` for an item.
+    pub level: Option<u8>,
 }
 
 /// The lane opponent's numbers now, as the Tab scoreboard shows them.
@@ -141,6 +157,8 @@ pub struct Screen {
     /// CS and gold earned at the end of each minute, from minute 1.
     minutes: Vec<(u32, u32)>,
     deaths: Vec<Death>,
+    /// What each enemy got while the screen ran.
+    watch: crate::spikes::Watch,
 }
 
 pub use lcu::live::whole;
@@ -175,6 +193,7 @@ impl Screen {
         while self.minutes.len() < MINUTES && game.game_time >= (self.minutes.len() + 1) as f64 * 60.0 {
             self.minutes.push((game.creep_score, self.earned));
         }
+        self.watch.update(game);
         for death in game.my_deaths.iter().skip(self.deaths.len()) {
             self.deaths.push(Death::seen(death, game));
         }
@@ -245,6 +264,18 @@ impl Screen {
                 cs: o.cs,
                 items: o.items.iter().filter_map(|id| store.get(id)).filter(|i| finished(i)).cloned().collect(),
             }),
+            spikes: self
+                .watch
+                .spiked()
+                .iter()
+                .filter_map(|s| {
+                    let (item, level) = match s.what {
+                        What::Item(id) => (Some(store.get(&id).filter(|i| overlay::legendary(i))?.clone()), None),
+                        What::Ultimate(level) => (None, Some(level)),
+                    };
+                    Some(EnemySpike { at: whole(s.at), champion: s.champion.clone(), item, level })
+                })
+                .collect(),
         }
     }
 }
@@ -646,6 +677,7 @@ mod tests {
             runes: None,
             against: None,
             opponent: None,
+            spikes: vec![],
             path: vec![],
             next: None,
         };

@@ -172,9 +172,6 @@ impl Death {
     }
 }
 
-/// The levels at which a champion's ultimate comes and grows.
-const ULTIMATE_LEVELS: [u8; 3] = [6, 11, 16];
-
 /// One game as it is being played.
 #[derive(Debug, Clone, Default)]
 pub struct Tape {
@@ -187,13 +184,8 @@ pub struct Tape {
     cs: Vec<u32>,
     vision: Vec<u32>,
     deaths: Vec<Death>,
-    /// Each item the lane opponent has held, with when it first showed on the scoreboard: `None`
-    /// for those they held when the tape began, as when Crit opens mid-game.
-    opponent_items: Vec<(u32, Option<f64>)>,
-    /// The lane opponent's level as the scoreboard last showed it, and each level they reached
-    /// while the tape ran, with when.
-    opponent_level: u8,
-    opponent_levels: Vec<(u8, f64)>,
+    /// What each enemy got while the tape ran.
+    watch: crate::spikes::Watch,
     won: Option<bool>,
     clear: ClearTimer,
     teams: Option<Teams>,
@@ -208,15 +200,10 @@ impl Tape {
         self.clear.jungling().then(|| (self.clear.camps(), self.clear.over()))
     }
 
-    /// The level at which the lane opponent's ultimate came or grew (6, 11 or 16), when they
-    /// reached it from `since` seconds into the game on.
+    /// Each item an enemy got and each level their ultimate came or grew at, oldest first.
     #[must_use]
-    pub fn opponent_ultimate_since(&self, since: f64) -> Option<u8> {
-        self.opponent_levels
-            .iter()
-            .rev()
-            .find(|&&(level, at)| at >= since && ULTIMATE_LEVELS.contains(&level))
-            .map(|&(level, _)| level)
+    pub fn spiked(&self) -> &[crate::spikes::Spiked] {
+        self.watch.spiked()
     }
 
     /// When the first clear's camps come back after the latest snapshot, as `ClearTimer::respawns` says.
@@ -229,12 +216,6 @@ impl Tape {
     #[must_use]
     pub fn deaths(&self) -> &[Death] {
         &self.deaths
-    }
-
-    /// The items the lane opponent got from `since` seconds into the game on, the latest first.
-    #[must_use]
-    pub fn opponent_items_since(&self, since: f64) -> Vec<u32> {
-        self.opponent_items.iter().rev().filter(|(_, at)| at.is_some_and(|at| at >= since)).map(|&(id, _)| id).collect()
     }
 
     pub fn update(&mut self, game: &LiveGame) {
@@ -257,17 +238,7 @@ impl Tape {
             self.cs.push(game.creep_score);
             self.vision.push(game.vision_score);
         }
-        for &item in game.lane_opponent().map_or(&[][..], |o| &o.items) {
-            if item != 0 && !self.opponent_items.iter().any(|&(held, _)| held == item) {
-                self.opponent_items.push((item, (!first).then_some(game.game_time)));
-            }
-        }
-        if let Some(level) = game.lane_opponent().map(|o| o.level) {
-            if !first && level > self.opponent_level {
-                self.opponent_levels.extend((self.opponent_level + 1..=level).map(|l| (l, game.game_time)));
-            }
-            self.opponent_level = level;
-        }
+        self.watch.update(game);
         for death in game.my_deaths.iter().skip(self.deaths.len()) {
             self.deaths.push(Death::seen(death, game));
         }
@@ -588,55 +559,6 @@ pub mod tests {
             ("Ahri", Some(Role::Middle), Some("Syndra"))
         );
         assert_eq!((game.won, game.seconds), (Some(true), 1204));
-    }
-
-    #[test]
-    fn a_tape_notes_when_the_lane_opponent_gets_each_item_but_not_those_held_when_it_began() {
-        let at = |seconds: f64, items: [u32; 7]| LiveGame {
-            teams: [
-                Team { won: None, players: vec![Line { me: true, ..line("Ahri", 0) }] },
-                Team {
-                    won: None,
-                    players: vec![
-                        Line { role: Some(Role::Top), ..line("Zed", 0) },
-                        Line { items, ..line("Syndra", 0) },
-                    ],
-                },
-            ],
-            ..snapshot(seconds, 0, vec![])
-        };
-        let mut tape = Tape::default();
-        // Crit opened mid-game, with Zhonya's Hourglass and the ward already held.
-        tape.update(&at(600.0, [3157, 0, 0, 0, 0, 0, 3340]));
-        tape.update(&at(601.0, [3157, 1058, 0, 0, 0, 0, 3340]));
-        tape.update(&at(700.0, [3157, 0, 0, 0, 4645, 0, 3340]));
-        tape.update(&at(701.0, [3157, 0, 0, 0, 4645, 0, 3340]));
-
-        assert_eq!(tape.opponent_items_since(0.0), [4645, 1058], "the latest first");
-        assert_eq!(tape.opponent_items_since(650.0), [4645]);
-        assert_eq!(tape.opponent_items_since(700.5), [] as [u32; 0]);
-    }
-
-    #[test]
-    fn a_tape_notes_when_the_lane_opponents_ultimate_comes_or_grows_but_not_a_level_held_when_it_began() {
-        let at = |seconds: f64, level: u8| LiveGame {
-            teams: [
-                Team { won: None, players: vec![Line { me: true, ..line("Ahri", 0) }] },
-                Team { won: None, players: vec![Line { level, ..line("Syndra", 0) }] },
-            ],
-            ..snapshot(seconds, 0, vec![])
-        };
-        let mut tape = Tape::default();
-        // Crit opened mid-game, with level 6 already reached.
-        tape.update(&at(400.0, 6));
-        assert_eq!(tape.opponent_ultimate_since(0.0), None);
-        tape.update(&at(500.0, 7));
-        assert_eq!(tape.opponent_ultimate_since(0.0), None, "level 7 is no spike");
-        // Two levels between readings: 11 is not missed.
-        tape.update(&at(800.0, 10));
-        tape.update(&at(801.0, 12));
-        assert_eq!(tape.opponent_ultimate_since(781.0), Some(11));
-        assert_eq!(tape.opponent_ultimate_since(801.5), None, "the warning ends");
     }
 
     #[test]

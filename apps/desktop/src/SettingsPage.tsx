@@ -69,7 +69,7 @@ export function SettingsPage(props: {
     {
       key: "overlay_spikes",
       label: WIDGETS.spikes,
-      hint: "A warning when your lane opponent finishes a big item or their ultimate comes or grows.",
+      hint: "A warning when an enemy finishes a big item or their ultimate comes or grows.",
     },
     { key: "death_recap", label: WIDGETS.death, hint: "While you are dead: the respawn, who killed you and why." },
   ] as const;

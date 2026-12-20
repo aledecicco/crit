@@ -187,8 +187,15 @@ impl LiveGame {
     #[must_use]
     pub fn lane_opponent(&self) -> Option<&Line> {
         let role = self.position?;
-        let enemies = self.teams.iter().find(|t| !t.players.iter().any(|p| p.me))?;
-        enemies.players.iter().find(|p| p.role == Some(role))
+        self.enemies().iter().find(|p| p.role == Some(role))
+    }
+
+    /// The other team's lines, top to support; none before the scoreboard names the player.
+    #[must_use]
+    pub fn enemies(&self) -> &[Line] {
+        let mine = self.teams.iter().any(|t| t.players.iter().any(|p| p.me));
+        let theirs = self.teams.iter().find(|t| !t.players.iter().any(|p| p.me)).filter(|_| mine);
+        theirs.map_or(&[], |t| &t.players)
     }
 }
 

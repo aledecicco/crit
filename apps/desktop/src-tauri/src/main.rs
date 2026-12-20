@@ -26,6 +26,7 @@ mod profiles;
 mod renamed;
 mod replays;
 mod settings;
+mod spikes;
 mod stats;
 mod stories;
 mod tab;
@@ -676,28 +677,20 @@ impl GameLog {
     }
 
     /// Records the moment and answers what the overlay needs of the record: where the first clear
-    /// stands against the fastest one and when its camps come back, the deaths so far, what the lane
-    /// opponent just got, and the usual vision score by now, of the player `owner`.
+    /// stands against the fastest one and when its camps come back, the deaths so far, what the enemies
+    /// got, and the usual vision score by now, of the player `owner`.
     fn follow(&self, game: &LiveGame, owner: Option<&str>) -> overlay::Seen {
-        let (clear, respawns, deaths, opponent_got, opponent_ultimate) = {
+        let (clear, respawns, deaths, spiked) = {
             let mut tape = self.tape.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             tape.update(game);
-            let since = game.game_time - overlay::FINISHED_FOR;
-            (
-                tape.clear_on_overlay(),
-                tape.respawns(),
-                tape.deaths().to_vec(),
-                tape.opponent_items_since(since),
-                tape.opponent_ultimate_since(since),
-            )
+            (tape.clear_on_overlay(), tape.respawns(), tape.deaths().to_vec(), tape.spiked().to_vec())
         };
         let history = self.history();
         overlay::Seen {
             clear: clear.map(|(camps, over)| history.split(owner, &game.champion, &camps, over)),
             respawns,
             deaths,
-            opponent_got,
-            opponent_ultimate,
+            spiked,
             usual_vision: game.position.and_then(|role| history.usual_vision(owner, role, game.game_time)),
         }
     }

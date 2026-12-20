@@ -586,6 +586,8 @@ export interface LiveView {
   runes: WornRunes | null;
   /** What the build's items the player does not hold change against the enemy team as it stands. */
   against?: Against | null;
+  /** Each enemy's power spikes while Crit watched, oldest first. */
+  spikes?: EnemySpike[];
   /** The lane opponent as the scoreboard shows them now; absent without one. */
   opponent?: LaneOpponent | null;
 }
@@ -1176,4 +1178,14 @@ export interface LaneOpponent {
   cs: number;
   /** The finished items they hold. */
   items: Item[];
+}
+
+/** An enemy's power spike: a legendary item finished, or the level their ultimate came or grew at. */
+export interface EnemySpike {
+  at: number;
+  /** Data Dragon id. */
+  champion: string;
+  item: Item | null;
+  /** 6, 11 or 16. */
+  level: number | null;
 }

@@ -84,7 +84,7 @@ function fromFeed(m: Moment, name: (slug: string) => string): Entry {
 
 /**
  * The game so far as one timeline, newest first: the player's kills, assists and deaths, every
- * objective with the side that took it, and each item they finished. Lines of the same second come
+ * objective with the side that took it, each item they finished, and each enemy's power spikes. Lines of the same second come
  * latest first too.
  */
 export function timeline(view: LiveView, name: (slug: string) => string): Entry[] {
@@ -110,7 +110,17 @@ export function timeline(view: LiveView, name: (slug: string) => string): Entry[
       calls: [],
     }),
   );
-  return [...feed, ...deaths, ...built]
+  const spikes = (view.spikes ?? []).map(
+    (s): Entry => ({
+      key: `spike ${s.at} ${s.champion} ${s.item?.id ?? s.level}`,
+      at: s.at,
+      tone: "theirs",
+      mark: { kind: "champion", slug: s.champion },
+      text: s.item ? `${name(s.champion)} built ${s.item.name}` : `${name(s.champion)} reached level ${s.level}`,
+      calls: s.item ? [] : [s.level === 6 ? "Ultimate" : "Ultimate up"],
+    }),
+  );
+  return [...feed, ...deaths, ...built, ...spikes]
     .map((e, order) => ({ e, order }))
     .toSorted((a, b) => b.e.at - a.e.at || b.order - a.order)
     .map(({ e }) => e);

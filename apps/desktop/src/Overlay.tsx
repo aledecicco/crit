@@ -275,15 +275,15 @@ function Jungle(props: { o: OverlayData }) {
 }
 
 /**
- * Power spikes, and only those: for a while after the lane opponent finishes a legendary item or
- * reaches a level their ultimate comes or grows at, who, then what, each on a labelled line. Empty
+ * Power spikes, and only those: for a while after an enemy finishes a legendary item or reaches a
+ * level their ultimate comes or grows at, the lane opponent's first, who, then what, each on a labelled line. Empty
  * the rest of the game. A spike keeps its rows while it stands, so it lands once, not each second.
  */
 function Spikes(props: { o: OverlayData }) {
   return (
     <For
       each={props.o.spikes}
-      keyed={(spike) => (spike.kind === "item" ? `item-${spike.item.id}` : `level-${spike.level}`)}
+      keyed={(spike) => `${spike.champion} ${spike.kind === "item" ? spike.item.id : `level ${spike.level}`}`}
     >
       {(spike) => (
         <>

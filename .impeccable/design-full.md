@@ -610,7 +610,7 @@ Jungle, for junglers only (the widget is absent in other roles), the same three 
 
 Power spikes, empty until one comes, then two rows a spike for 45 seconds. It is the one widget that does not rest: while a spike stands it is at full opacity whatever the resting one, framed 2px in Live Red on a ground tinted 20% Live, and each spike's first row lands on a Live Red fill that clears over 900ms, once (the rows are kept while the spike stands):
 
-- SPIKE as a Live block (13px display caps, white, still), then the lane opponent's name at 22px: SPIKE DIANA.
+- SPIKE as a Live block (13px display caps, white, still), then the enemy's name at 22px: SPIKE DIANA. Every enemy who spiked has their own rows, the lane opponent's first.
 - What it is, labelled: FINISHED in Paper, the item's 28px icon and its name at 17px (NASHOR'S TOOTH) for a legendary item; REACHED LEVEL 6 with a Dim ULTIMATE (ULTIMATE UP at 11 and 16) when their ultimate comes or grows. Only what the Tab scoreboard shows.
 
 Build:

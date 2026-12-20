@@ -39,7 +39,7 @@ Crit is for every League player who wants builds and imports without ads, for ra
   - Your numbers: CS per minute, your focus goal, CS against the usual for your champion and role, and vision.
   - Lane: your level and CS against your lane opponent's, as the Tab scoreboard shows them.
   - Jungle, when you jungle: your first clear timed camp by camp, and when its camps and buffs come back.
-  - Power spikes: a warning when your lane opponent finishes a legendary item or their ultimate comes or grows.
+  - Power spikes: a warning when an enemy finishes a legendary item or their ultimate comes or grows. The live timeline keeps each one.
   - Build: the next skill, the next item with its parts, and the build path.
   - Death recap, while you are dead: the respawn countdown, your killer, and what the scoreboard showed of the death.
 - A faint ring on League's own Q, W, E or R button for the skill to level, while a skill point waits.

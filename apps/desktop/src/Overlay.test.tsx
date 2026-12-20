@@ -344,7 +344,7 @@ describe("Overlay", () => {
     expect(document.querySelector(".finished")).toBeNull();
   });
 
-  test("warns of the lane opponent's power spikes in their own widget, each named and labelled", async () => {
+  test("warns of every enemy's power spikes in their own widget, each named and labelled", async () => {
     show();
     const opponent = { champion: "Diana", level: 6, cs: 60 };
     await update({
@@ -366,8 +366,21 @@ describe("Overlay", () => {
     );
     expect(linesOf("lane"), "the lane keeps its two rows").toHaveLength(2);
 
-    await update({ ...midGame(), opponent, spikes: [{ kind: "ultimate", champion: "Diana", level: 11 }] });
-    expect(linesOf("spikes")).toEqual(["Spike Diana", "Reached Level 11 ultimate up"]);
+    // Two enemies at the same level: each has its own rows.
+    await update({
+      ...midGame(),
+      opponent,
+      spikes: [
+        { kind: "ultimate", champion: "Diana", level: 11 },
+        { kind: "ultimate", champion: "Lee Sin", level: 11 },
+      ],
+    });
+    expect(linesOf("spikes")).toEqual([
+      "Spike Diana",
+      "Reached Level 11 ultimate up",
+      "Spike Lee Sin",
+      "Reached Level 11 ultimate up",
+    ]);
   });
 
   const killed = (death: Partial<Death>, killer: string | null = "Kindred"): OverlayData["dead"] => ({

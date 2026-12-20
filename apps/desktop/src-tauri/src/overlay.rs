@@ -6,11 +6,13 @@ use std::collections::BTreeMap;
 
 use crit_types::{Ability, Benchmark, Role, Spread};
 use lcu::live::LiveGame;
+use lcu::scoreboard::Line;
 use serde::Serialize;
 
 use crate::builds::BuildView;
 use crate::ddragon::Item;
 use crate::history::Death;
+use crate::spikes::{Spiked, What};
 
 /// The overlay's widgets, each a window of its own over the game, so the player puts each where
 /// they look for it. All hear the same `Overlay` and draw their own lines of it.
@@ -173,10 +175,8 @@ pub struct Seen {
     pub respawns: Vec<crate::clear::Respawn>,
     /// Each death so far, as the after-game review keeps them.
     pub deaths: Vec<Death>,
-    /// The items the lane opponent got in the last `FINISHED_FOR` seconds, the latest first.
-    pub opponent_got: Vec<u32>,
-    /// The level (6, 11 or 16) the lane opponent reached in the last `FINISHED_FOR` seconds.
-    pub opponent_ultimate: Option<u8>,
+    /// What each enemy got while Crit watched, oldest first.
+    pub spiked: Vec<Spiked>,
     /// The player's own vision score by this moment in their games in the role, once enough say.
     pub usual_vision: Option<Spread>,
 }
@@ -191,7 +191,7 @@ impl Overlay {
             respawns: seen.respawns,
             vision: Some(vision(game, seen.usual_vision)),
             opponent: opponent(game, &name),
-            spikes: spikes(game, &seen.opponent_got, seen.opponent_ultimate, store, &name),
+            spikes: spikes(game, &seen.spiked, store, &name),
             dead: dead(game, &seen.deaths, &name),
             ..self
         }
@@ -251,6 +251,8 @@ pub struct Dead {
 
 /// Seconds the overlay warns of a power spike of the lane opponent's.
 pub const FINISHED_FOR: f64 = 45.0;
+/// Seconds it warns of any other enemy's: shorter, since five of them spike five times as often.
+pub const OTHERS_FOR: f64 = 20.0;
 /// Gold from which an item that builds into nothing is a legendary. Data Dragon marks no rarity.
 /// Every legendary costs 2,200 or more (support items are the cheapest), and no other finished
 /// item more than 1,500 (Mejai's Soulstealer). Recipe depth would not do: Infinity Edge and
@@ -258,7 +260,7 @@ pub const FINISHED_FOR: f64 = 45.0;
 /// legendary.
 const LEGENDARY_GOLD: u32 = 2_000;
 
-fn legendary(item: &Item) -> bool {
+pub fn legendary(item: &Item) -> bool {
     item.finished && item.gold >= LEGENDARY_GOLD
 }
 
@@ -269,22 +271,40 @@ fn opponent(game: &LiveGame, name: impl Fn(&str) -> String) -> Option<Opponent> 
     Some(Opponent { champion: name(&line.champion), level: line.level, cs })
 }
 
-/// The lane opponent's power spikes of the last `FINISHED_FOR` seconds: the latest item of `got`
-/// that is a legendary they still hold, then the level `ultimate` at which their ultimate came or
-/// grew.
+/// The enemies' power spikes that still stand, the lane opponent's first and then top to support:
+/// for each, the latest legendary they got and still hold, then the level their ultimate came or
+/// grew at. The lane opponent's stand `FINISHED_FOR` seconds, the others' `OTHERS_FOR`.
 fn spikes(
     game: &LiveGame,
-    got: &[u32],
-    ultimate: Option<u8>,
+    spiked: &[Spiked],
     store: &BTreeMap<u32, Item>,
     name: impl Fn(&str) -> String,
 ) -> Vec<Spike> {
-    let Some(line) = game.lane_opponent() else { return Vec::new() };
-    let finished =
-        got.iter().filter(|id| line.items.contains(id)).filter_map(|id| store.get(id)).find(|i| legendary(i));
-    let item = finished.map(|item| Spike::Item { champion: name(&line.champion), item: item.clone() });
-    let level = ultimate.map(|level| Spike::Ultimate { champion: name(&line.champion), level });
-    item.into_iter().chain(level).collect()
+    let lane = game.lane_opponent().map(|line| line.champion.as_str());
+    let mut enemies: Vec<&Line> = game.enemies().iter().collect();
+    enemies.sort_by_key(|line| Some(line.champion.as_str()) != lane);
+    let mut standing = Vec::new();
+    for line in enemies {
+        let stands = if Some(line.champion.as_str()) == lane { FINISHED_FOR } else { OTHERS_FOR };
+        let recent = || {
+            spiked
+                .iter()
+                .rev()
+                .filter(|s| s.champion == line.champion && s.at >= game.game_time - stands)
+                .map(|s| s.what)
+        };
+        let item = recent().find_map(|what| match what {
+            What::Item(id) if line.items.contains(&id) => store.get(&id).filter(|i| legendary(i)),
+            _ => None,
+        });
+        let level = recent().find_map(|what| match what {
+            What::Ultimate(level) => Some(level),
+            What::Item(_) => None,
+        });
+        standing.extend(item.map(|item| Spike::Item { champion: name(&line.champion), item: item.clone() }));
+        standing.extend(level.map(|level| Spike::Ultimate { champion: name(&line.champion), level }));
+    }
+    standing
 }
 
 /// While the player is dead: the countdown, and the latest of `deaths` once the game has announced
@@ -838,24 +858,44 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn names_the_lane_opponent_and_their_power_spikes() {
-        let seen = |got: Vec<u32>, ultimate: Option<u8>| async move {
-            let overlay =
-                recorded_death(|_| Seen { opponent_got: got, opponent_ultimate: ultimate, ..Seen::default() }).await;
+    async fn names_the_lane_opponent_and_every_enemys_power_spikes() {
+        let now = live("dead").game_time;
+        let seen = |got: Vec<(&'static str, f64, What)>| async move {
+            let spiked =
+                got.into_iter().map(|(champion, ago, what)| Spiked { champion: champion.into(), at: now - ago, what });
+            let overlay = recorded_death(|_| Seen { spiked: spiked.collect(), ..Seen::default() }).await;
             (overlay.opponent.unwrap(), overlay.spikes)
         };
-        let (quiet, spikes) = seen(vec![], None).await;
+        let (quiet, spikes) = seen(vec![]).await;
         assert_eq!((quiet.champion.as_str(), quiet.level, spikes), ("Jarvan IV", 8, vec![]));
         assert_eq!(quiet.cs, None, "the game tells only part of an enemy jungler's CS");
         // Profane Hydra, then a Long Sword: the latest legendary is named, then the ultimate.
-        let (_, spikes) = seen(vec![1036, 6698], Some(6)).await;
+        let jarvan = |what| ("JarvanIV", 0.0, what);
+        let (_, spikes) =
+            seen(vec![jarvan(What::Item(6698)), jarvan(What::Item(1036)), jarvan(What::Ultimate(6))]).await;
         assert!(
             matches!(&spikes[..], [Spike::Item { champion, item }, Spike::Ultimate { level: 6, .. }]
                 if champion == "Jarvan IV" && item.name == "Profane Hydra"),
             "{spikes:?}"
         );
-        assert_eq!(seen(vec![1036], None).await.1, vec![], "a component is no legendary");
-        assert_eq!(seen(vec![3031], None).await.1, vec![], "no longer on the scoreboard");
+        assert_eq!(seen(vec![jarvan(What::Item(1036))]).await.1, vec![], "a component is no legendary");
+        assert_eq!(seen(vec![jarvan(What::Item(3031))]).await.1, vec![], "no longer on the scoreboard");
+        // Any enemy's spike is told, the lane opponent's first whatever the order they came in.
+        let (_, spikes) = seen(vec![("KogMaw", 0.0, What::Ultimate(11)), jarvan(What::Ultimate(6))]).await;
+        let told: Vec<_> = spikes
+            .iter()
+            .map(|s| match s {
+                Spike::Ultimate { champion, level } => (champion.as_str(), *level),
+                Spike::Item { .. } => unreachable!(),
+            })
+            .collect();
+        assert_eq!(told, [("Jarvan IV", 6), ("Kog'Maw", 11)]);
+        // Half a minute on, the lane opponent's still stands and another enemy's is over.
+        let (_, spikes) = seen(vec![("KogMaw", 30.0, What::Ultimate(11)), ("JarvanIV", 30.0, What::Ultimate(6))]).await;
+        assert!(
+            matches!(&spikes[..], [Spike::Ultimate { champion, level: 6 }] if champion == "Jarvan IV"),
+            "{spikes:?}"
+        );
     }
 
     #[tokio::test]
