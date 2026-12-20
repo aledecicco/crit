@@ -4577,6 +4577,11 @@ tbody tr:hover {
 .overlay.held:not(:has(> p, > ol)) {
   display: grid;
 }
+/* A widget that has no part in this game stays away even while held. */
+.overlay.absent,
+.overlay.held.absent {
+  display: none;
+}
 .overlay.held:not(:has(> p, > ol))::before {
   content: attr(aria-label);
   font: 700 12px var(--display);

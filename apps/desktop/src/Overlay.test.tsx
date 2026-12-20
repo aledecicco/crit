@@ -396,6 +396,15 @@ describe("Overlay", () => {
     expect(linesOf("jungle")).toEqual(["First clear 3:23.4", "Next camp –", "Next buff –"]);
   });
 
+  test("the jungle's widget is not there to place in a game off the jungle", async () => {
+    show();
+    await update({ ...midGame(), clear: null });
+    expect(widget("jungle").className).toContain("absent");
+    expect(widget("pace").className, "the others stay").not.toContain("absent");
+    await update({ ...midGame(), clear: { camp: 0, at: 0, best: null, goal: null, over: false } });
+    expect(widget("jungle").className).not.toContain("absent");
+  });
+
   test("the player's settings turn the recap off and set how faint the overlay stays", async () => {
     show();
     await update({ ...midGame(), dead: killed({}) });
