@@ -37,14 +37,7 @@ export function LiveThirds(props: { view: LiveView }) {
           {s().kills} / {s().deaths} / {s().assists}
         </span>
       </span>
-      <span class="third">
-        <b>CS</b>
-        <span>{s().cs}</span>
-      </span>
-      <span class="third">
-        <b>Gold</b>
-        <span>{whole(s().gold)}</span>
-      </span>
+      {/* CS and gold stand on the pace charts under the stage, each beside what is usual: not here too. */}
       <span class="third">
         <b>Vision</b>
         <span>{s().vision}</span>

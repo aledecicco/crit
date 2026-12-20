@@ -703,12 +703,12 @@ describe("App", () => {
     render(() => <App />);
 
     const numbers = await screen.findByRole("region", { name: "Your numbers" });
-    expect(numbers.textContent).toContain("CS72");
+    expect(numbers.textContent).toContain("Level9");
     expect(screen.getByRole("region", { name: "Timeline" })).toBeTruthy();
-    const score = { ...liveView().score, cs: 73 };
+    const score = { ...liveView().score, level: 10 };
     await emit("live-view", liveView({ at: 611, respawn: 9, score }));
     await expect.poll(() => screen.getByRole("region", { name: "Your numbers" }).textContent).toContain("Respawn0:09");
-    expect(screen.getByRole("region", { name: "Your numbers" }).textContent).toContain("CS73");
+    expect(screen.getByRole("region", { name: "Your numbers" }).textContent).toContain("Level10");
 
     await emit("live-view", null);
     await expect.poll(() => screen.queryByRole("region", { name: "Timeline" })).toBeNull();
