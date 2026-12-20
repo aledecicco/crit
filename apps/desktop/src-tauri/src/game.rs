@@ -74,8 +74,10 @@ pub async fn watch<C: Future<Output = Option<Rest>>>(
                 None
             }
         };
+        // A running game is read fast all game: a last hit, as a camp of the first clear, shows as
+        // a step in the player's gold between two readings close together.
         let wait =
-            if game.as_ref().is_some_and(crate::clear::needs_precision) { crate::clear::FAST_POLL } else { interval };
+            if game.as_ref().is_some_and(|game| game.won.is_none()) { crate::clear::FAST_POLL } else { interval };
         match (game, &mut followed) {
             (Some(game), Some(followed)) => on_change(Some(followed.answer(game))),
             // A game already over starts nothing: Crit has reported its end, or opened on its end screen.

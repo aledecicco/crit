@@ -178,7 +178,7 @@ pub struct Tape {
     won: Option<bool>,
     clear: ClearTimer,
     /// The player's CS and the lane opponent's, between the tens the game counts them in.
-    cs_count: crate::overlay::CsCount,
+    cs_count: crate::overlay::OwnCs,
     opponent_cs_count: crate::overlay::CsCount,
     teams: Option<Teams>,
     kills: Option<Kills>,
@@ -212,7 +212,7 @@ impl Tape {
     /// The player's CS and the lane opponent's at the latest snapshot, as `CsCount` counts them.
     #[must_use]
     pub fn cs_now(&self) -> (u32, u32) {
-        (self.cs_count.at(self.seconds), self.opponent_cs_count.at(self.seconds))
+        (self.cs_count.now(), self.opponent_cs_count.at(self.seconds))
     }
 
     /// Each death so far, oldest first.
@@ -239,12 +239,13 @@ impl Tape {
                 .find(|p| !p.ally && p.position.is_some() && p.position == game.position)
                 .map(|p| p.champion.clone());
         }
+        self.cs_count.update(game);
         // Read on any snapshot that says, since the loading screen names none.
         self.skin = self.skin.or_else(|| game.players.iter().find(|p| p.is_me)?.skin);
         // A missed second of polling leaves the same CS on each minute it skipped.
         #[expect(clippy::cast_precision_loss, reason = "minute counts are tiny")]
         while self.cs.len() < MINUTES && game.game_time >= (self.cs.len() + 1) as f64 * 60.0 {
-            self.cs.push(game.creep_score);
+            self.cs.push(self.cs_count.now());
             self.vision.push(game.vision_score);
         }
         for &item in game.lane_opponent().map_or(&[][..], |o| &o.items) {
@@ -262,7 +263,6 @@ impl Tape {
             self.deaths.push(Death::seen(death, game));
         }
         self.clear.update(game);
-        self.cs_count.update(game.creep_score, game.game_time);
         if let Some(opponent) = game.lane_opponent() {
             self.opponent_cs_count.update(opponent.cs, game.game_time);
         }

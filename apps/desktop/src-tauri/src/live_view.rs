@@ -124,6 +124,8 @@ pub struct Screen {
     /// CS and gold earned at the end of each minute, from minute 1.
     minutes: Vec<(u32, u32)>,
     deaths: Vec<Death>,
+    /// The player's CS, counted on from the game's tens as the overlay counts it.
+    cs: crate::overlay::OwnCs,
 }
 
 pub use lcu::live::whole;
@@ -138,6 +140,7 @@ impl Screen {
     /// Follows one snapshot, as the player's own through a possession. `store` prices the items, by
     /// the shop's full price.
     pub fn update(&mut self, game: &LiveGame, store: &BTreeMap<u32, Item>) {
+        self.cs.update(game);
         let at = self.worth.is_some().then(|| whole(game.game_time));
         let mut before = std::mem::take(&mut self.held);
         self.held = game
@@ -156,7 +159,7 @@ impl Screen {
         // A missed second of polling leaves the same numbers on each minute it skipped.
         #[expect(clippy::cast_precision_loss, reason = "minute counts are tiny")]
         while self.minutes.len() < MINUTES && game.game_time >= (self.minutes.len() + 1) as f64 * 60.0 {
-            self.minutes.push((game.creep_score, self.earned));
+            self.minutes.push((self.cs.now(), self.earned));
         }
         for death in game.my_deaths.iter().skip(self.deaths.len()) {
             self.deaths.push(Death::seen(death, game));
@@ -203,12 +206,12 @@ impl Screen {
                 kills: line.map_or(0, |l| l.kills),
                 deaths: line.map_or(0, |l| l.deaths),
                 assists: line.map_or(0, |l| l.assists),
-                cs: game.creep_score,
+                cs: self.cs.now(),
                 vision: game.vision_score,
                 gold: self.earned,
             },
             pace: Pace {
-                cs: track(points(|m| m.0, game.creep_score), benchmark.map(|b| b.cs.as_slice())),
+                cs: track(points(|m| m.0, self.cs.now()), benchmark.map(|b| b.cs.as_slice())),
                 gold: track(points(|m| m.1, self.earned), benchmark.map(|b| b.gold.as_slice())),
             },
             feed: game.feed.clone(),

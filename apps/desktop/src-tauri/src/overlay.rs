@@ -187,8 +187,8 @@ pub struct Seen {
 /// The most a player's CS is counted on past the ten the game last showed.
 const PAST_A_TEN: u32 = 9;
 
-/// A player's CS between the tens the game counts it in: the ten it last showed, and on from
-/// there at the pace the ten before took. It never passes the next ten before the game shows it.
+/// Another player's CS between the tens the game counts it in (the player's own is `OwnCs`): the
+/// ten it last showed, and on from there at the pace the ten before took. It never passes the next ten before the game shows it.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CsCount {
     shown: u32,
@@ -217,6 +217,57 @@ impl CsCount {
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped to nine")]
         let past = (pace * (at - since)).clamp(0.0, f64::from(PAST_A_TEN)) as u32;
         self.shown + past
+    }
+}
+
+/// Gold a lane minion pays its killer at once: a caster 14, a melee minion 21, a cannon from 60 up.
+const MINION_GOLD: std::ops::RangeInclusive<u32> = 12..=74;
+/// Gold a camp's large monster pays at once: Gromp 80, a buff 90, more as the game goes on.
+const CAMP_GOLD: std::ops::RangeInclusive<u32> = 75..=140;
+/// What the game counts a camp as.
+const CAMP_CS: u32 = 4;
+/// Seconds after a takedown or an objective in which the gold coming in is its pay, not a last hit.
+const PAYOUT: f64 = 3.0;
+
+/// The player's own CS between the tens the game counts it in: the ten it last showed, and each
+/// last hit since, seen as a step in their gold, which the game tells to the coin. It moves when
+/// the player kills something and never otherwise, and starts again from each ten the game shows,
+/// so it cannot drift. It never passes the next ten before the game shows it.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OwnCs {
+    shown: u32,
+    hits: u32,
+    gold: Option<u32>,
+    /// Takedowns and objectives in the kill feed at the last reading.
+    feed: usize,
+    paid_until: f64,
+}
+
+impl OwnCs {
+    pub fn update(&mut self, game: &LiveGame) {
+        if game.feed.len() != self.feed {
+            self.feed = game.feed.len();
+            self.paid_until = game.game_time + PAYOUT;
+        }
+        if let Some(before) = self.gold.replace(game.current_gold) {
+            let step = game.current_gold.saturating_sub(before);
+            if game.game_time >= self.paid_until {
+                if MINION_GOLD.contains(&step) {
+                    self.hits += 1;
+                } else if CAMP_GOLD.contains(&step) {
+                    self.hits += CAMP_CS;
+                }
+            }
+        }
+        // The game's own count wins: the hit that made the ten is in it.
+        if game.creep_score != self.shown {
+            (self.shown, self.hits) = (game.creep_score, 0);
+        }
+    }
+
+    #[must_use]
+    pub fn now(&self) -> u32 {
+        self.shown + self.hits.min(PAST_A_TEN)
     }
 }
 
@@ -868,6 +919,42 @@ mod tests {
 
         let alive = LiveGame { respawn: None, ..live("dead") };
         assert_eq!(super::dead(&alive, &[], name), None);
+    }
+
+    #[test]
+    fn the_players_own_cs_counts_each_last_hit_seen_in_their_gold_from_the_games_last_ten() {
+        let at = |time: f64, gold: u32, cs: u32, feed: usize| LiveGame {
+            game_time: time,
+            current_gold: gold,
+            creep_score: cs,
+            feed: vec![lcu::live::Moment::Assist { at: 0, victim: String::new() }; feed],
+            ..LiveGame::default()
+        };
+        let mut count = OwnCs::default();
+        // Crit opens on 80, with gold in hand: nothing is known past the ten.
+        count.update(&at(600.0, 700, 80, 0));
+        assert_eq!(count.now(), 80);
+        // Passive income is no hit; a caster and a melee minion are one each; a camp is four.
+        count.update(&at(600.25, 701, 80, 0));
+        count.update(&at(600.5, 715, 80, 0));
+        count.update(&at(600.75, 736, 80, 0));
+        assert_eq!(count.now(), 82);
+        count.update(&at(601.0, 826, 80, 0));
+        assert_eq!(count.now(), 86);
+        // Buying takes gold away, and is no hit. A third camp cannot pass the next ten.
+        count.update(&at(602.0, 26, 80, 0));
+        count.update(&at(603.0, 116, 80, 0));
+        assert_eq!(count.now(), 89, "never past the next ten before the game shows it");
+        // The game shows the ten, with the hit that made it: the count starts from there.
+        count.update(&at(604.0, 137, 90, 0));
+        assert_eq!(count.now(), 90);
+        // A kill pays at once and for a moment after: none of that is a last hit.
+        count.update(&at(605.0, 437, 90, 1));
+        count.update(&at(605.5, 462, 90, 1));
+        count.update(&at(606.0, 483, 90, 1));
+        assert_eq!(count.now(), 90);
+        count.update(&at(609.0, 504, 90, 1));
+        assert_eq!(count.now(), 91);
     }
 
     #[test]

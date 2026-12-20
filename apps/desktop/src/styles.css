@@ -4505,17 +4505,24 @@ tbody tr:hover {
   opacity: 1;
   gap: 4px;
   padding: 8px;
-  border: 2px solid var(--live);
-  border-top-width: 3px;
+  /* One weight all round: the widgets' 3px top rule, carried down the sides and under. */
+  border: 3px solid var(--live);
   background: color-mix(in srgb, var(--live) 20%, rgb(12 13 18 / 0.96));
 }
+/* The flash runs edge to edge inside the frame, not as a bar floating in the padding. */
 .overlay.alert .spike {
   align-items: center;
   gap: 8px;
+  margin: 0 -8px;
+  padding: 4px 8px;
   animation: spike-in 900ms var(--ease) both;
 }
+.overlay.alert .spike:first-child {
+  margin-top: -8px;
+  padding-top: 8px;
+}
 .overlay.alert .spike:not(:first-child) {
-  margin-top: 6px;
+  margin-top: 4px;
 }
 @keyframes spike-in {
   0%,
