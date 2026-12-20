@@ -4437,6 +4437,17 @@ tbody tr:hover {
 }
 /* The goal is a plate among the badges' plates: what was aimed at and the number it reached on
    the head, how it went on a chip in the body where a badge says how rare it is. */
+/* Its head is Raise, not Paper: Paper is for what was earned. The number takes the outcome's colour. */
+.goal-plate .plate-title {
+  background: var(--raise);
+  color: var(--text);
+}
+.goal-plate.better .plate-count {
+  color: var(--blue-ink);
+}
+.goal-plate.worse .plate-count {
+  color: var(--rose);
+}
 .goal-plate .call {
   align-self: center;
 }
