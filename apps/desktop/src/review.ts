@@ -1,4 +1,5 @@
 import { whole } from "./format";
+import type { Place } from "./place";
 import type { Death } from "./types";
 
 /** Gold that buys a component or more, carried into a fight instead of onto the champion. */
@@ -59,7 +60,24 @@ export interface Verdict {
  * could have done: said from what the scoreboard showed at the time, the numbers in it the
  * death's own. Null for a death nothing on the scoreboard explains.
  */
-export function verdict(death: Death, name: (slug: string) => string): Verdict | null {
+export function verdict(death: Death, name: (slug: string) => string, place: Place | null = null): Verdict | null {
+  const found = reasoned(death, name);
+  // On their ground, outnumbered or alone, where it happened is what to change.
+  if (found && place && place !== "river" && (found.cause === "outnumbered" || found.cause === "duel")) {
+    const where = place === "jungle" ? "in their jungle" : "under their turrets";
+    return {
+      ...found,
+      reason: place === "jungle" ? "Caught in their jungle" : "Caught under their turrets",
+      advice:
+        found.cause === "outnumbered"
+          ? `${death.enemies} of them, ${where}. Go that deep with your team, or with wards down.`
+          : `Alone ${where}. Go that deep with your team, or with wards down.`,
+    };
+  }
+  return found;
+}
+
+function reasoned(death: Death, name: (slug: string) => string): Verdict | null {
   const killer = death.killer ? name(death.killer) : null;
   const gap = death.killer_level === null ? 0 : death.killer_level - death.level;
   const levels = (n: number) => (n === 1 ? "a level" : `${n} levels`);
