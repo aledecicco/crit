@@ -4435,28 +4435,10 @@ tbody tr:hover {
 .game-highlights .plate-body {
   padding: 8px 12px 10px;
 }
-/* The goal's tile lines up with the plates: its number with their titles, the goal with their text. */
-.goal-verdict {
-  grid-row: span 2;
-  grid-template-rows: subgrid;
-  gap: 0;
-  padding: 0;
-}
-.goal-head,
-.goal-foot {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 12px 10px;
-}
-.goal-head {
-  justify-content: flex-end;
-}
-.goal-foot {
-  padding-top: 8px;
-}
-.goal-verdict .tile-hero strong {
-  font-size: 40px;
+/* The goal is a plate among the badges' plates: what was aimed at and the number it reached on
+   the head, how it went on a chip in the body where a badge says how rare it is. */
+.goal-plate .call {
+  align-self: center;
 }
 .patch-notes > section {
   margin-top: 20px;

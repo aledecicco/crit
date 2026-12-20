@@ -169,16 +169,18 @@ export function FocusGoal() {
 export function GoalVerdict(props: { result: GoalResult; streak?: number }) {
   const call = () => (props.result.met ? "better" : "worse");
   return (
-    <li class={["verdict-tile", "goal-verdict", call()]} aria-label="Focus goal">
-      <span class="goal-head">
-        <span class="tile-label">Focus goal</span>
-        <span class="tile-hero">
-          <strong>{reached(props.result)}</strong>
-          <span class={["call", call()]}>{props.result.met ? "Met" : "Missed"}</span>
-        </span>
+    // A plate, as the badges beside it are: the goal and the number it reached on the Paper head,
+    // then how it went and the run it extends.
+    <li class={["plate", "goal-plate", call()]} aria-label="Focus goal">
+      <span class="plate-title">
+        <b>{describeGoal(props.result.goal)}</b>
+        <span class="plate-count">{reached(props.result)}</span>
       </span>
-      <span class="goal-foot">
-        <span class="tile-label">{describeGoal(props.result.goal)}</span>
+      <span class="plate-body">
+        <span class="rarity">
+          <b class={["call", call()]}>{props.result.met ? "Met" : "Missed"}</b>
+          <span>Focus goal</span>
+        </span>
         <Show when={props.result.met && (props.streak ?? 0) > 1}>
           <span class="plate-runs">
             <span class="run">{props.streak} in a row</span>
