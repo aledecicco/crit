@@ -3444,14 +3444,6 @@ tbody tr:hover {
   display: inline-block;
   margin-top: 6px;
 }
-/* On the overlay the advice is the one line that runs on: a short sentence, wrapped. */
-.overlay p.advice {
-  display: block;
-  margin: 0;
-  white-space: normal;
-  font-size: 13px;
-  line-height: 1.3;
-}
 .note-box {
   display: flex;
   flex-wrap: wrap;

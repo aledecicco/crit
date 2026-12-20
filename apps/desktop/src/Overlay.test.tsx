@@ -390,13 +390,7 @@ describe("Overlay", () => {
       dead: killed({}),
     });
 
-    expect(linesOf("death")).toEqual([
-      "Respawn 0:24",
-      "Killed by Kindred",
-      "Why Caught by 2",
-      "2 of them, and Kindred 2 levels up. Wait for your team.",
-      "On track 3 / 4 deaths",
-    ]);
+    expect(linesOf("death")).toEqual(["Respawn 0:24", "Killed by Kindred", "Why Caught by 2", "On track 3 / 4 deaths"]);
     expect(linesOf("pace")).toEqual(["CS/min 7.5", "On track 3 / 4 deaths", "CS 50 8 expected 58", "Vision 9"]);
     expect(linesOf("lane")).toEqual(["Level 6 2 Kindred 8", "Lane CS 66 +6 Kindred 60"]);
     expect(linesOf("jungle")).toEqual(["First clear 3:23.4", "Next camp –", "Next buff –"]);
@@ -425,23 +419,13 @@ describe("Overlay", () => {
 
     // A duel at even levels with the gold spent.
     await update({ ...midGame(), dead: killed({ enemies: 1, killer_level: 7, unspent_gold: 200 }) });
-    expect(recap()).toEqual([
-      "Respawn 0:24",
-      "Killed by Kindred",
-      "Why Lost the duel",
-      "Kindred was a level up. Wait for the level, or for help.",
-    ]);
+    expect(recap()).toEqual(["Respawn 0:24", "Killed by Kindred", "Why Lost the duel"]);
 
     await update({
       ...midGame(),
       dead: killed({ killer: null, killer_level: null, enemies: 0, unspent_gold: 0 }, null),
     });
-    expect(recap()).toEqual([
-      "Respawn 0:24",
-      "Killed by Turret or monster",
-      "Why Turret or monster",
-      "No champion killed you. Leave sooner on low health.",
-    ]);
+    expect(recap()).toEqual(["Respawn 0:24", "Killed by Turret or monster", "Why Turret or monster"]);
 
     await update({ ...midGame(), dead: null });
     expect(recap()).toEqual([]);

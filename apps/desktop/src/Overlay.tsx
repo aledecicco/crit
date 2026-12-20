@@ -144,12 +144,9 @@ function Death(props: { o: OverlayData }) {
                   </Line>
                   <Show when={why()}>
                     {(v) => (
-                      <>
-                        <Line class="why" label="Why">
-                          <b>{v().reason}</b>
-                        </Line>
-                        <p class="advice">{v().advice}</p>
-                      </>
+                      <Line class="why" label="Why">
+                        <b>{v().reason}</b>
+                      </Line>
                     )}
                   </Show>
                 </>
