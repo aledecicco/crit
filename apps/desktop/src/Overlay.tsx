@@ -8,7 +8,7 @@ import { clock, whole } from "./format";
 import { ItemIcon } from "./GameIcons";
 import { progressParts, STATE_LABEL } from "./goals";
 import { Icon } from "./icons";
-import { causes } from "./review";
+import { verdict } from "./review";
 import { DEFAULT_PREFS, REST_OPACITY } from "./settings";
 import type { GoalProgress, Overlay as OverlayData, Spike } from "./types";
 import { WIDGETS, type Widget } from "./widgets";
@@ -132,30 +132,23 @@ function Death(props: { o: OverlayData }) {
           </Line>
           <Show when={dead().death}>
             {(death) => {
-              // The review's own reading of the death, so the overlay and the review never disagree.
-              const found = () => new Set(causes(death(), () => dead().killer ?? "").map((c) => c.cause));
+              // The review's own reading of the death, so the overlay and the review never disagree:
+              // who, the one reason it is put down to, and what to do about it.
+              const why = () => verdict(death(), () => dead().killer ?? "");
               return (
                 <>
                   <Line class="killer" label="Killed by">
                     <b>{dead().killer ?? "Turret or monster"}</b>
                   </Line>
-                  <Show when={found().has("outnumbered") || found().has("duel")}>
-                    <Line class="enemies" label="Enemies">
-                      <b>{death().enemies}</b>
-                    </Line>
-                  </Show>
-                  <Show when={found().has("levels") && death().killer_level}>
-                    {(killer) => (
-                      <Line class="levels" label="Level">
-                        <b>{death().level}</b> <Gap by={death().level - killer()} side="behind" />{" "}
-                        <span class="dim">killer {killer()}</span>
-                      </Line>
+                  <Show when={why()}>
+                    {(v) => (
+                      <>
+                        <Line class="why" label="Why">
+                          <b>{v().reason}</b>
+                        </Line>
+                        <p class="advice">{v().advice}</p>
+                      </>
                     )}
-                  </Show>
-                  <Show when={found().has("unspent")}>
-                    <Line class="unspent" label="Unspent">
-                      <b>{whole(death().unspent_gold)}</b> <span class="dim">gold</span>
-                    </Line>
                   </Show>
                 </>
               );

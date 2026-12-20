@@ -10,7 +10,7 @@ import { ItemIcon } from "./GameIcons";
 import { Icon, type IconName } from "./icons";
 import { LineChart } from "./LineChart";
 import { type Against, against, type Entry, OBJECTIVE_ICON, timeline } from "./liveMoments";
-import { causes } from "./review";
+import { causes, verdict } from "./review";
 import { itemTip } from "./Tooltip";
 import type { LiveTrack, LiveView } from "./types";
 
@@ -240,6 +240,7 @@ export function LiveDeaths(props: { view: LiveView; name: (slug: string) => stri
                     {(c) => <li class={c().cause}>{c().text}</li>}
                   </For>
                 </ul>
+                <Show when={verdict(death(), props.name)}>{(v) => <p class="advice">{v().advice}</p>}</Show>
               </li>
             )}
           </For>

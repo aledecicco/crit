@@ -1,3 +1,4 @@
+import { verdict } from "./review";
 import type { Item, LiveTrack, LiveView, Moment, Objective } from "./types";
 
 /** Whose moment a line of the timeline is: the player's side, the enemy's, or an item. */
@@ -95,7 +96,8 @@ export function timeline(view: LiveView, name: (slug: string) => string): Entry[
       tone: "theirs",
       mark: d.killer ? { kind: "champion", slug: d.killer } : { kind: "executed" },
       text: d.killer ? `Killed by ${name(d.killer)}` : "Executed",
-      calls: d.enemies >= 2 ? [`${d.enemies} on you`] : [],
+      // Why, beside who: a death nobody dealt says so already.
+      calls: d.killer ? [verdict(d, name)?.reason ?? []].flat() : [],
     }),
   );
   const built = view.built.map(

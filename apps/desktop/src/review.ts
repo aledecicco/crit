@@ -29,6 +29,65 @@ export function causes(death: Death, name: (slug: string) => string): { cause: C
   return found;
 }
 
+/** Why the player died, in a few words, and what to do about it the next time. */
+export interface Verdict {
+  cause: Cause;
+  reason: string;
+  advice: string;
+}
+
+/**
+ * The one reason a death is put down to, the most telling of its `causes`, with what the player
+ * could have done: said from what the scoreboard showed at the time, the numbers in it the
+ * death's own. Null for a death nothing on the scoreboard explains.
+ */
+export function verdict(death: Death, name: (slug: string) => string): Verdict | null {
+  const killer = death.killer ? name(death.killer) : null;
+  const gap = death.killer_level === null ? 0 : death.killer_level - death.level;
+  const levels = (n: number) => (n === 1 ? "a level" : `${n} levels`);
+  if (death.enemies >= 2) {
+    return {
+      cause: "outnumbered",
+      reason: `Caught by ${death.enemies}`,
+      advice:
+        killer && gap >= LEVEL_GAP
+          ? `${death.enemies} of them, and ${killer} ${levels(gap)} up. Wait for your team.`
+          : `${death.enemies} of them were there. Check the map before you go in.`,
+    };
+  }
+  if (killer && gap >= LEVEL_GAP) {
+    return {
+      cause: "levels",
+      reason: `${levels(gap)} down`,
+      advice: `${killer} was level ${death.killer_level} to your ${death.level}. Farm back before you fight them.`,
+    };
+  }
+  if (death.unspent_gold >= UNSPENT_GOLD) {
+    return {
+      cause: "unspent",
+      reason: `${whole(death.unspent_gold)} gold unspent`,
+      advice: `You fought with ${whole(death.unspent_gold)} gold unspent. Back and buy first.`,
+    };
+  }
+  if (death.enemies === 1 && killer) {
+    const advice =
+      gap >= 1
+        ? `${killer} was a level up. Wait for the level, or for help.`
+        : gap <= -1
+          ? `You were ${levels(-gap)} up and lost it. Check what ${killer} has built.`
+          : `Even in levels. Start it once ${killer} has used what they win with.`;
+    return { cause: "duel", reason: "Lost the duel", advice };
+  }
+  if (!death.killer && death.enemies === 0) {
+    return {
+      cause: "structure",
+      reason: "Turret or monster",
+      advice: "No champion killed you. Leave sooner on low health.",
+    };
+  }
+  return null;
+}
+
 /** The cause behind most of a game's deaths, when it is behind at least two. */
 export function pattern(deaths: Death[]): { cause: Cause; count: number } | null {
   const counts = new Map<Cause, number>();

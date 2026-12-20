@@ -229,8 +229,8 @@ describe("LiveDeaths", () => {
     expect(screen.getByRole("heading").textContent).toBe("Deaths 2");
     const deaths = screen.getAllByRole("listitem").filter((li) => li.parentElement?.classList.contains("deaths"));
     expect(deaths.map((d) => d.textContent)).toEqual([
-      "9:00ExecutedKilled by a turret or monster",
-      "5:30Killed by Wukong2 enemies on youWukong was 2 levels up1,500 gold unspent",
+      "9:00ExecutedKilled by a turret or monsterNo champion killed you. Leave sooner on low health.",
+      "5:30Killed by Wukong2 enemies on youWukong was 2 levels up1,500 gold unspent2 of them, and Wukong 2 levels up. Wait for your team.",
     ]);
 
     cleanup();

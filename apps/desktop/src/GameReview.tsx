@@ -12,7 +12,7 @@ import { GoalVerdict } from "./GoalCard";
 import { hasLanes } from "./modes";
 import { OneThing } from "./OneThing";
 import { LEAD, stepText, UNAVAILABLE, watchFrom } from "./replay";
-import { causes, PATTERN_TEXT, pattern } from "./review";
+import { causes, PATTERN_TEXT, pattern, verdict } from "./review";
 import { failure } from "./States";
 import { toast, toastFailure } from "./Toast";
 import type { Badge, Death, GameRecord } from "./types";
@@ -136,6 +136,7 @@ export function GameReview(props: {
                 <ul class="causes">
                   <For each={causes(death, props.name)}>{(c) => <li class={c.cause}>{c.text}</li>}</For>
                 </ul>
+                <Show when={verdict(death, props.name)}>{(v) => <p class="advice">{v().advice}</p>}</Show>
                 <Show when={props.game.game_id !== null}>
                   <button type="button" class="link" disabled={watching()} onClick={() => void watch(death)}>
                     Watch from {clock(Math.max(0, death.at - LEAD))}

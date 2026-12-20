@@ -14,7 +14,7 @@ describe("timeline", () => {
       [500, "ours", "Killed Wukong", "Double kill", "Ace"],
       [480, "item", "Built Luden's Echo"],
       [420, "theirs", "Lost 3 voidgrubs"],
-      [330, "theirs", "Killed by Wukong", "2 on you"],
+      [330, "theirs", "Killed by Wukong", "Caught by 2"],
       [300, "ours", "Took Ocean Dragon", "Stolen"],
       [260, "ours", "Assist on Wukong"],
       [200, "ours", "Killed Wukong"],

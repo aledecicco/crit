@@ -3434,6 +3434,24 @@ tbody tr:hover {
 .pattern {
   font-weight: 600;
 }
+/* What the player could have done, under a death's causes: a sentence in Paper. */
+.advice {
+  margin: 6px 0 0;
+  max-width: 60ch;
+  color: var(--text);
+}
+.deaths .advice + .link {
+  display: inline-block;
+  margin-top: 6px;
+}
+/* On the overlay the advice is the one line that runs on: a short sentence, wrapped. */
+.overlay p.advice {
+  display: block;
+  margin: 0;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.3;
+}
 .note-box {
   display: flex;
   flex-wrap: wrap;
