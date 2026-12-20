@@ -4,8 +4,7 @@ import { $, $$, browser, expect } from "@wdio/globals";
 const ahri = () => $('//button[contains(@class, "name") and normalize-space()="Ahri"]');
 
 describe("Crit", () => {
-  it("lists every champion with mock stats and the Riot notice", async () => {
-    await expect($("span=Mock stats")).toBeDisplayed();
+  it("lists every champion, with the Riot notice", async () => {
     await expect($(".play-button")).toBeDisplayed();
     await expect($("button.tab*=Patch")).toHaveText(/^PATCH \d+\.\d+$/i);
     await expect($("footer")).toHaveText(expect.stringContaining("isn't endorsed by Riot Games"));
