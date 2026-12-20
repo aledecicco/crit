@@ -29,7 +29,10 @@ describe("YourChampions", () => {
     expect(document.querySelectorAll(".sparkline polyline")).toHaveLength(2);
     expect(screen.getByText("A new champion usually clicks for you around game 13.")).toBeTruthy();
     const doctor = within(screen.getByRole("heading", { name: "Your Top pool" }).parentElement as HTMLElement);
-    expect(doctor.getByText(/One champion in your Top pool/)).toBeTruthy();
+    expect(
+      doctor.getByText(/is your only Top pick\. A ban on it leaves you on a champion you do not play\./),
+    ).toBeTruthy();
+    expect(doctor.queryByRole("list"), "one thing to say is a sentence").toBeNull();
   });
 
   test("says when the pool has no gap, and leaves supports' farm out", () => {

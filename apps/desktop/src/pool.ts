@@ -62,9 +62,15 @@ export function poolDoctor(newestFirst: GameRecord[], catalog: Catalog, snapshot
   const label = ROLE_LABEL[role];
   const notes: string[] = [];
 
+  // A thin pool is said by what it costs: the champions by name, and what a ban on them leaves.
+  const [first, second] = champions;
   if (pool.length < DEPTH) {
     notes.push(
-      `${pool.length === 0 ? "No champion" : pool.length === 1 ? "One champion" : "Two champions"} in your ${label} pool.`,
+      first && second
+        ? `You play ${first.name} and ${second.name} in ${label}. With both gone you have no pick you know.`
+        : first
+          ? `${first.name} is your only ${label} pick. A ban on it leaves you on a champion you do not play.`
+          : `No champion you have played three games on in ${label}. Pick one or two to stay on.`,
     );
   }
   for (const c of champions) {
