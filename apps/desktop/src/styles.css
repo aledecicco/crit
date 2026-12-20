@@ -1340,6 +1340,52 @@ tbody tr:hover {
   display: grid;
   gap: 12px;
 }
+/* Summoner's Rift's draft is a desk of three parts. The lineups keep a narrow column: a row there
+   is a lane, a tile, a name and a state. The draft's help leads beside them, with the pick and
+   its build under it, until the player locks in, when the build and its imports come first. In a
+   window of the usual width or wider each part has its own column and nothing waits under anything. */
+.draft-now.desk {
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "teams help"
+    "teams build";
+}
+.draft-now.desk.locked {
+  grid-template-areas:
+    "teams build"
+    "teams help";
+}
+.desk > .champ-select {
+  grid-area: teams;
+}
+/* In the narrow column the phase goes under the heading whole, never the heading onto two lines. */
+.desk > .champ-select header {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.desk > .champ-select h2,
+.desk .team .state {
+  white-space: nowrap;
+}
+.draft-desk {
+  grid-area: help;
+}
+.draft-build {
+  grid-area: build;
+}
+.draft-desk:empty,
+.draft-build:empty {
+  display: none;
+}
+@media (min-width: 1080px) {
+  .draft-now.desk.with-build,
+  .draft-now.desk.with-build.locked {
+    grid-template-columns: minmax(280px, 0.75fr) minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: "teams help build";
+  }
+}
 /* The pick and in-game stages run wider than they are tall, so they crop from the top of the art,
    where a splash keeps its champion's face. Their heights keep the build (and in game, the lane)
    above the fold of the 720px window. */
@@ -1963,15 +2009,16 @@ tbody tr:hover {
   opacity: 0.5;
   outline: 1px dashed var(--dim);
 }
+/* Bans to consider: a lower third over a short list as the picks', a row a ban with why at its end. */
 .ban-picks {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  justify-items: start;
+  gap: 12px;
 }
 .ban-picks ol {
-  display: flex;
-  gap: 4px;
+  display: grid;
+  gap: 2px;
+  width: 100%;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1979,15 +2026,21 @@ tbody tr:hover {
 .ban-picks button {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
+  width: 100%;
   min-height: 0;
-  padding: 4px 10px 4px 4px;
+  padding: 6px 14px 6px 6px;
   border: 0;
   background: var(--raise);
+  text-align: left;
   font-variant-numeric: tabular-nums;
 }
+.ban-picks button .dim {
+  margin-left: auto;
+  text-align: right;
+}
 .ban-picks .name {
-  font: 700 15px var(--display);
+  font: 700 17px var(--display);
   text-transform: uppercase;
 }
 .ready-check {
@@ -2282,6 +2335,43 @@ tbody tr:hover {
   grid-column: 3;
   grid-row: 1 / span 2;
   font-size: 22px;
+}
+/* What else is known of a pick, under its reason: the player's own record on it and more records
+   of the draft, the label in Dim and its number in Paper. */
+.suggestions .also {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 8px 0 2px;
+  padding: 6px 0 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: var(--track-micro);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.suggestions .also b {
+  margin-left: 4px;
+  color: var(--text);
+}
+/* The pick read against the draft: the clock's table, a row a champion of the draft. */
+.pick-read th[scope="row"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+.pick-read .rate {
+  color: var(--text);
+}
+.pick-read .in-lane {
+  margin-left: 8px;
+  font: 700 12px var(--display);
+  letter-spacing: var(--track-micro);
+  text-transform: uppercase;
+  color: var(--dim);
 }
 .lane-plan .thirds {
   align-items: center;
@@ -4629,7 +4719,7 @@ tbody tr:hover {
   .stage-body {
     padding: 24px;
   }
-  .draft-now {
+  .draft-now:not(.desk) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   }
 }
@@ -4745,6 +4835,14 @@ tbody tr:hover {
   }
   .draft-center {
     order: -1;
+  }
+  .draft-now.desk {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    grid-template-areas: "help" "build" "teams";
+  }
+  .draft-now.desk.locked {
+    grid-template-areas: "build" "help" "teams";
   }
 }
 

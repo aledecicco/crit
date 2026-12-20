@@ -4,6 +4,7 @@ import {
   likelyOpponent,
   mainRole,
   myRole,
+  readPick,
   suggest,
   banSuggestions as suggestBans,
   unavailable,
@@ -136,11 +137,76 @@ describe("draft help", () => {
       { kind: "synergy", champion: 99, games: 800, wins: 456 },
       { kind: "role", games: 3000, wins: 1560 },
     ]);
+    // What else the draft says of each pick, on enough games, whichever way it moves it.
+    expect(picks.map((p) => p.also)).toEqual([
+      [{ kind: "lane", champion: 238, games: 400, wins: 204 }],
+      [],
+      [{ kind: "counter", champion: 62, games: 500, wins: 255 }],
+    ]);
     // 51% in the role; the lane record leaves it there, Wukong lifts it by 1,200 games' worth of 58%.
     expect(picks[0]?.estimate).toBeCloseTo(0.51 + ((580 + 200 * 0.51) / 1200 - 0.51), 6);
     // The enemy in lane counts once: Zed is not counted again among the enemies.
     const twice = suggest(draft, [103], snapshot, new Map([table.entries().next().value as [number, Matchups]]));
     expect(twice[0]?.estimate).toBeCloseTo(picks[0]?.estimate ?? 0, 6);
+  });
+
+  test("reads the champion the player shows against each enemy and with each teammate of the draft", () => {
+    const draft = select({
+      allies: [
+        player(0, { position: "TOP", champion: 99 }),
+        player(1, { position: "MIDDLE", champion: 103, is_me: true }),
+        player(2, { position: "JUNGLE", champion: 157 }),
+        player(3, { position: "BOTTOM" }),
+      ],
+    });
+    const ahri: Matchups = {
+      champion: 103,
+      role: "MIDDLE",
+      patch: "16.23",
+      rank: "ALL",
+      // Zed is the likely lane opponent: the record in lane is the one told, not the one in any lane.
+      opponents: [{ opponent: 238, games: 400, wins: 180 }],
+      enemies: [
+        { champion: 238, games: 900, wins: 500 },
+        { champion: 62, games: 1000, wins: 580 },
+      ],
+      // Yasuo beside her on 40 games is too few to tell.
+      allies: [
+        { champion: 99, games: 800, wins: 456 },
+        { champion: 157, games: 40, wins: 30 },
+      ],
+    };
+    const read = readPick(draft, "MIDDLE", snapshot, 103, ahri);
+
+    expect(read.usual).toBeCloseTo(0.51, 6);
+    expect(read.records.map(({ edge, ...r }) => r)).toEqual([
+      { champion: 238, games: 400, wins: 180, side: "enemy", lane: true },
+      { champion: 62, games: 1000, wins: 580, side: "enemy", lane: false },
+      { champion: 99, games: 800, wins: 456, side: "ally", lane: false },
+    ]);
+    expect(read.records.map((r) => r.edge?.toFixed(2))).toEqual(["-0.06", "0.07", "0.06"]);
+    expect([read.hardest, read.best]).toEqual([238, 99]);
+
+    // A lane record on too few games gives way to the one in any lane, and nothing stands out
+    // when no enemy is under the usual win rate and no teammate over it.
+    const even = readPick(draft, "MIDDLE", snapshot, 103, {
+      ...ahri,
+      opponents: [{ opponent: 238, games: 30, wins: 10 }],
+      allies: [{ champion: 99, games: 800, wins: 400 }],
+    });
+    expect(even.records[0]).toMatchObject({ champion: 238, games: 900, lane: false });
+    expect([even.hardest, even.best]).toEqual([null, null]);
+
+    // Lux has too few games in the middle for a usual win rate: the records stand without it.
+    const thin = readPick(draft, "MIDDLE", snapshot, 99, { ...ahri, champion: 99 });
+    expect(thin.usual).toBeNull();
+    expect(thin.records.map((r) => r.edge)).toEqual([null, null, null]);
+    expect([thin.hardest, thin.best]).toEqual([null, null]);
+
+    expect(readPick(draft, "MIDDLE", snapshot, 103, null).records).toEqual([]);
+    expect(
+      readPick(draft, "MIDDLE", snapshot, 103, { ...ahri, enemies: undefined, allies: undefined }).records,
+    ).toEqual([{ champion: 238, games: 400, wins: 180, side: "enemy", lane: true, edge: expect.closeTo(-0.06, 6) }]);
   });
 
   test("leaves out the taken, the rarely played in this role, and modes without roles", () => {

@@ -166,7 +166,15 @@ export function DraftNow(props: {
     </section>
   );
   return (
-    <article class="now draft-now">
+    <article
+      class={{
+        now: true,
+        "draft-now": true,
+        desk: !duel() && laned(),
+        "with-build": Boolean(banned() || mine()),
+        locked: me()?.pick === "locked",
+      }}
+    >
       <ChampSelectPanel select={props.select} catalog={props.catalog} noBans={duel() !== null} onOpen={props.onOpen} />
       <Show when={duel()}>
         {(d) => (
@@ -205,7 +213,10 @@ export function DraftNow(props: {
         </div>
       </Show>
       <Show when={!duel() && laned()}>
-        <div class="draft-center">
+        {/* The draft's help leads, in a column of its own: bans, picks and what the draft says. The
+            pick and its build stand beside it, and under it in a narrower window until the player
+            locks in, when the build and its imports are what the moment needs. */}
+        <div class="draft-center draft-desk">
           <BanHelp
             select={props.select}
             catalog={props.catalog}
@@ -213,6 +224,15 @@ export function DraftNow(props: {
             rank={props.rank}
             onOpen={props.onOpen}
           />
+          <DraftHelp
+            select={props.select}
+            catalog={props.catalog}
+            snapshot={props.snapshot}
+            rank={props.rank}
+            onOpen={props.onOpen}
+          />
+        </div>
+        <div class="draft-center draft-build">
           <Show when={banned()}>
             {(c) => (
               <section class="my-pick struck" aria-label="Your pick was banned">
@@ -224,18 +244,7 @@ export function DraftNow(props: {
               </section>
             )}
           </Show>
-          <Show
-            when={mine()}
-            fallback={
-              <DraftHelp
-                select={props.select}
-                catalog={props.catalog}
-                snapshot={props.snapshot}
-                rank={props.rank}
-                onOpen={props.onOpen}
-              />
-            }
-          >
+          <Show when={mine()}>
             {(c) => (
               <>
                 {pick(c().slug, me()?.skin)}
@@ -245,13 +254,6 @@ export function DraftNow(props: {
                   rank={props.rank}
                   roles={roles(c().slug)}
                   canImport
-                />
-                <DraftHelp
-                  select={props.select}
-                  catalog={props.catalog}
-                  snapshot={props.snapshot}
-                  rank={props.rank}
-                  onOpen={props.onOpen}
                 />
               </>
             )}

@@ -3,7 +3,18 @@ import { fetchGames, fetchMatchups, fetchMyBans, fetchMyChampions, hoverChampion
 import { championById, championBySlug, championName } from "./catalog";
 import { championSplit, champions, type Damage, damageOf, mostly, readComp, teamSplit } from "./comp";
 import { DamageSplit } from "./DamageSplit";
-import { type Ban, banSuggestions, likelyOpponent, MIN_ROLE_GAMES, myRole, type Suggestion, suggest } from "./draft";
+import {
+  APART,
+  type Ban,
+  banSuggestions,
+  type DraftRecord,
+  likelyOpponent,
+  MIN_ROLE_GAMES,
+  myRole,
+  readPick,
+  type Suggestion,
+  suggest,
+} from "./draft";
 import { Forecast } from "./Forecast";
 import { percent } from "./format";
 import { ChampionIcon } from "./GameIcons";
@@ -131,7 +142,8 @@ export function BanHelp(props: Props) {
 
 /**
  * Help through the draft, each part its own panel: up to three picks from the champions they play
- * until they lock one in, their notes against the likely lane opponent, and the shape of both teams.
+ * until they lock one in, how the champion they show fares against and with the champions of this
+ * draft, their notes against the likely lane opponent, the clock, and the shape of both teams.
  * A click hovers the pick in the client; locking it in stays the player's, and everything comes
  * from what champion select already shows and their own games.
  */
@@ -143,6 +155,7 @@ export function DraftHelp(props: Props) {
     const r = role();
     return r ? champion(likelyOpponent(props.select, r, props.snapshot)) : undefined;
   };
+  const mine = () => champion(props.select.allies.find((p) => p.is_me)?.champion ?? null);
   // The team without the player's own pick, so a pick can be told to balance it.
   const mates = () => props.select.allies.filter((p) => !p.is_me);
   const splits = () => ({
@@ -168,6 +181,7 @@ export function DraftHelp(props: Props) {
           <Show when={!locked()}>
             <Picks {...props} role={r()} missing={comp().missing} />
           </Show>
+          <Show when={mine()}>{(c) => <YourPick {...props} role={r()} mine={c()} />}</Show>
           <Show when={opponent()}>
             {(o) => <OpponentNotes opponent={o().slug} name={(slug) => championName(props.catalog, slug)} />}
           </Show>
@@ -222,6 +236,28 @@ function Picks(props: Props & { role: Role; missing: Damage | null }) {
     const dealt = championSplit({ champion: c.id, role: props.role }, props.snapshot);
     return (dealt ? mostly(dealt) : damageOf(c)) === props.missing;
   };
+  /** The player's own finished games on the champion in this role. */
+  const own = (c: ChampionSummary) => {
+    const mine = games().filter(
+      (g) => g.role === props.role && g.won !== null && championBySlug(props.catalog, g.champion)?.id === c.id,
+    );
+    const wins = mine.filter((g) => g.won).length;
+    return mine.length > 0 ? [{ label: "You", value: `${wins}–${mine.length - wins}` }] : [];
+  };
+  /** What else is known of the pick: the player's own record on it, then up to three more records of the draft. */
+  const also = (s: Suggestion, c: ChampionSummary) => [
+    ...own(c),
+    ...s.also.slice(0, 3).flatMap((r) =>
+      r.kind === "role"
+        ? []
+        : [
+            {
+              label: `${r.kind === "synergy" ? "With" : "Vs"} ${champion(r.champion)?.name ?? "them"}`,
+              value: percent(r.wins / r.games),
+            },
+          ],
+    ),
+  ];
   const why = (s: Suggestion): { label: string; rate: number | null } => {
     if (s.estimate === null) return { label: "No win rate yet this patch", rate: null };
     const r = s.reason;
@@ -274,6 +310,17 @@ function Picks(props: Props & { role: Role; missing: Damage | null }) {
                             </Show>
                           </span>
                           <Show when={why(s).rate}>{(rate) => <b class="rate">{percent(rate())}</b>}</Show>
+                          <Show when={also(s, c()).length > 0}>
+                            <span class="also">
+                              <For each={also(s, c())}>
+                                {(more) => (
+                                  <span>
+                                    {more.label} <b>{more.value}</b>
+                                  </span>
+                                )}
+                              </For>
+                            </span>
+                          </Show>
                         </li>
                       )}
                     </Show>
@@ -285,5 +332,92 @@ function Picks(props: Props & { role: Role; missing: Damage | null }) {
         </Loading>
       </Errored>
     </section>
+  );
+}
+
+/** A win rate's distance from the usual one, in points with its sign. */
+const points = (edge: number) => {
+  const shown = (Math.abs(edge) * 100).toFixed(1);
+  return shown === "0.0" ? shown : `${edge > 0 ? "+" : "−"}${shown}`;
+};
+
+/**
+ * The champion the player shows, read against this draft: its win rate in ranked games this patch
+ * against each enemy shown and with each teammate shown, beside how far that is from its usual one
+ * in the role. One sentence names the enemy it wins the least against and the teammate it wins the
+ * most with. Absent until a record of the draft rests on enough games.
+ */
+function YourPick(props: Props & { role: Role; mine: ChampionSummary }) {
+  const records = createMemo(() =>
+    fetchMatchups([props.mine.id], props.role, props.rank).then(
+      (all): Matchups | null => all[0] ?? null,
+      () => null,
+    ),
+  );
+  const read = () => readPick(props.select, props.role, props.snapshot, props.mine.id, records());
+  const name = (id: ChampionId) => championById(props.catalog, id)?.name ?? "";
+  const headline = () => {
+    const { hardest, best } = read();
+    const parts = [
+      ...(hardest === null ? [] : [`least against ${name(hardest)}`]),
+      ...(best === null ? [] : [`most with ${name(best)}`]),
+    ];
+    return parts.length > 0 ? `${props.mine.name} wins ${parts.join(" and ")}.` : null;
+  };
+  const Row = (at: { r: DraftRecord }) => (
+    <tr>
+      <th scope="row">
+        <Show when={championById(props.catalog, at.r.champion)}>
+          {(c) => <ChampionIcon catalog={props.catalog} slug={c().slug} size={24} decorative tip={false} />}
+        </Show>
+        <span>
+          <span class="dim">{at.r.side === "enemy" ? "Against" : "With"}</span> {name(at.r.champion)}
+          <Show when={at.r.lane}>
+            <span class="in-lane">Your lane</span>
+          </Show>
+        </span>
+      </th>
+      <td class="rate">{percent(at.r.wins / at.r.games)}</td>
+      <Show when={at.r.edge !== null}>
+        <td class={{ more: Math.abs(at.r.edge ?? 0) >= APART }}>{points(at.r.edge ?? 0)}</td>
+      </Show>
+    </tr>
+  );
+  return (
+    <Errored fallback={null}>
+      <Loading fallback={null}>
+        <Show when={read().records.length > 0}>
+          <section class="draft-help your-pick" aria-label={`${props.mine.name} in this draft`}>
+            <header class="help-head">
+              <h3>{props.mine.name} in this draft</h3>
+              <Show when={read().usual}>
+                {(usual) => (
+                  <span class="label">
+                    Wins {percent(usual())} as {ROLE_LABEL[props.role]}
+                  </span>
+                )}
+              </Show>
+            </header>
+            <Show when={headline()}>{(line) => <p class="forecast-head">{line()}</p>}</Show>
+            <table class="forecast-table pick-read">
+              <thead>
+                <tr>
+                  <th scope="col">In games</th>
+                  <th scope="col">It wins</th>
+                  <Show when={read().usual !== null}>
+                    <th scope="col">To its usual</th>
+                  </Show>
+                </tr>
+              </thead>
+              <tbody>
+                <For each={read().records} keyed={(r) => `${r.side}-${r.champion}`}>
+                  {(r) => <Row r={r()} />}
+                </For>
+              </tbody>
+            </table>
+          </section>
+        </Show>
+      </Loading>
+    </Errored>
   );
 }
