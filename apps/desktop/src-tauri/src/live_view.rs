@@ -46,6 +46,23 @@ pub struct LiveView {
     pub runes: Option<builds::RunesView>,
     /// What the build's items the player does not hold change against the enemy team as it stands.
     pub against: Option<Against>,
+    /// The lane opponent as the scoreboard shows them now; `None` without one.
+    pub opponent: Option<Opponent>,
+}
+
+/// The lane opponent's numbers now, as the Tab scoreboard shows them.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Opponent {
+    /// Data Dragon's champion id.
+    pub champion: String,
+    pub level: u8,
+    pub kills: u16,
+    pub deaths: u16,
+    pub assists: u16,
+    /// Minions and monsters, as the game reports them, which is in tens.
+    pub cs: u32,
+    /// The finished items they hold, in their slots' order.
+    pub items: Vec<Item>,
 }
 
 /// The player's own numbers now.
@@ -219,6 +236,15 @@ impl Screen {
             next,
             runes: None,
             against: None,
+            opponent: game.lane_opponent().map(|o| Opponent {
+                champion: o.champion.clone(),
+                level: o.level,
+                kills: o.kills,
+                deaths: o.deaths,
+                assists: o.assists,
+                cs: o.cs,
+                items: o.items.iter().filter_map(|id| store.get(id)).filter(|i| finished(i)).cloned().collect(),
+            }),
         }
     }
 }
@@ -619,6 +645,7 @@ mod tests {
             badges: vec![],
             runes: None,
             against: None,
+            opponent: None,
             path: vec![],
             next: None,
         };

@@ -1108,6 +1108,16 @@ function liveView(at: number): LiveView {
     next: next ? { gold: GOLD_TO_GO[next.item.id] ?? 0, parts: NEXT_PARTS[next.item.id] ?? [] } : null,
     // The player took the build's second page into the game, not its main one.
     runes: worn(build("JUNGLE").alternatives[0] ?? build("JUNGLE")),
+    // The lane opponent keeps a level and a ten of CS ahead, and finishes a first item at 11:00.
+    opponent: {
+      champion: "Kindred",
+      level: Math.min(18, 2 + Math.floor(t / 100)),
+      kills: Math.floor(t / 400),
+      deaths: Math.floor(t / 300),
+      assists: Math.floor(t / 500),
+      cs: Math.floor(t / 110) * 10,
+      items: t >= 660 ? [{ id: 6672, name: "Kraken Slayer", gold: 3100 }] : [],
+    } as LiveView["opponent"],
     // Their five grow tougher as the game runs, so each item lands on more armor.
     against: {
       armor: Math.round(38 + t / 30),

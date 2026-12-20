@@ -2424,20 +2424,91 @@ tbody tr:hover {
   text-transform: uppercase;
   color: var(--dim);
 }
-.lane-plan .thirds {
-  align-items: center;
-  margin: 0 0 8px;
-}
+/* The lane: both champions face to face, the player's at the left in Ally Blue, the opponent's at
+   the right in Enemy Rose; under them one bar shared out by who wins the lane, each share's figure
+   at its end; then what each usually has, as the clock's table, the better of the two in bold. */
 .lane-plan h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: 0 0 12px;
 }
-.lane-plan h3 .pick {
-  font-weight: 700;
-  text-transform: inherit;
-  letter-spacing: inherit;
+.lane-versus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lane-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font: 700 20px / 1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-name);
+  color: var(--text);
+}
+.lane-side b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lane-rate {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 12px 0 4px;
+  font: 700 22px / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.lane-rate .you {
+  color: var(--blue-ink);
+}
+.lane-rate .them {
+  color: var(--rose);
+}
+.lane-rate .bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+.lane-rate .bar .you {
+  background: var(--blue);
+}
+.lane-rate .bar .them {
+  background: var(--rose);
+}
+.lane-rate .label {
+  grid-column: 1 / -1;
+  justify-self: center;
+  font: 700 12px var(--display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.lane-usual {
+  margin-top: 12px;
+}
+.lane-usual th[scope="row"] {
+  color: var(--text);
+}
+/* What the opponent holds: their finished items, a label before them as the table heads are set. */
+.lane-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0 0;
+}
+.lane-items .label {
+  margin-right: 6px;
+  font: 400 12px var(--display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.lane-usual td.past {
+  text-decoration: line-through;
+  text-decoration-color: var(--line);
 }
 .item-times {
   width: auto;

@@ -477,7 +477,14 @@ export function GameNow(props: {
                 />
               </Show>
               <Show when={laned() && !duel()}>
-                <LanePlan players={props.players} catalog={props.catalog} rank={props.rank} onOpen={props.onOpen} />
+                <LanePlan
+                  players={props.players}
+                  catalog={props.catalog}
+                  rank={props.rank}
+                  onOpen={props.onOpen}
+                  at={props.live?.at ?? null}
+                  now={props.live?.opponent ? { me: props.live.score, them: props.live.opponent } : null}
+                />
                 <GameClock
                   players={props.players}
                   catalog={props.catalog}

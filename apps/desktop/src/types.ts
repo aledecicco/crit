@@ -586,6 +586,8 @@ export interface LiveView {
   runes: WornRunes | null;
   /** What the build's items the player does not hold change against the enemy team as it stands. */
   against?: Against | null;
+  /** The lane opponent as the scoreboard shows them now; absent without one. */
+  opponent?: LaneOpponent | null;
 }
 
 /** A number before and after one more item. */
@@ -1160,4 +1162,18 @@ export interface Me {
   region?: Region | null;
   /** When the client last showed them, in milliseconds; null while it shows them now. */
   seen_at?: number | null;
+}
+
+/** The lane opponent's numbers now, as the Tab scoreboard shows them. */
+export interface LaneOpponent {
+  /** Data Dragon id. */
+  champion: string;
+  level: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  /** As the game reports it, which is in tens. */
+  cs: number;
+  /** The finished items they hold. */
+  items: Item[];
 }

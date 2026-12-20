@@ -73,7 +73,9 @@ describe("GameNow", () => {
     );
     expect((await stage.findByRole("region", { name: "Badge runs" })).textContent).toBe("Badge runsMatrix2 in a row");
     expect(await screen.findByText("Mid · 4,000 games")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "vs Wukong" })).toBeTruthy();
+    expect(
+      within(screen.getByRole("region", { name: "Lane plan" })).getByRole("button", { name: "Wukong" }),
+    ).toBeTruthy();
     expect(regions()).toEqual(["Your game", "Build", "Lane plan", "Live game"]);
   });
 
