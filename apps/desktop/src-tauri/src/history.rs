@@ -122,7 +122,7 @@ pub struct Ended {
     pub goal: Option<GoalResult>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Death {
     /// Seconds since the game started.
     pub at: u32,
@@ -135,6 +135,20 @@ pub struct Death {
     pub enemies: u8,
     /// Gold the player was carrying, unspent.
     pub unspent_gold: u32,
+    /// The enemy champions credited, the killer first. Empty in deaths kept before Crit recorded them.
+    #[serde(default)]
+    pub by: Vec<String>,
+    /// The killer's kills and deaths at the time.
+    #[serde(default)]
+    pub killer_score: Option<(u16, u32)>,
+    /// The player's teammates dead at the time.
+    #[serde(default)]
+    pub allies_dead: u8,
+    /// The player's armor and magic resist at the time; `None` in deaths kept before Crit recorded them.
+    #[serde(default)]
+    pub armor: Option<u32>,
+    #[serde(default)]
+    pub magic_resist: Option<u32>,
 }
 
 impl Death {
@@ -149,6 +163,11 @@ impl Death {
             level: game.level,
             enemies: death.enemies,
             unspent_gold: game.current_gold,
+            by: death.by.clone(),
+            killer_score: death.killer_score,
+            allies_dead: death.allies_dead,
+            armor: Some(game.armor),
+            magic_resist: Some(game.magic_resist),
         }
     }
 }
@@ -516,7 +535,15 @@ pub mod tests {
     }
 
     fn death(at: u32) -> DeathEvent {
-        DeathEvent { at, killer: Some("Syndra".into()), killer_level: Some(11), enemies: 2 }
+        DeathEvent {
+            at,
+            killer: Some("Syndra".into()),
+            killer_level: Some(11),
+            enemies: 2,
+            by: vec!["Syndra".into(), "Zed".into()],
+            killer_score: Some((6, 1)),
+            allies_dead: 3,
+        }
     }
 
     /// A game polled every 30 seconds with steady farm, a death at 7:00, and the end seen.
@@ -548,7 +575,12 @@ pub mod tests {
                 killer_level: Some(11),
                 level: 9,
                 enemies: 2,
-                unspent_gold: 1450
+                unspent_gold: 1450,
+                by: vec!["Syndra".into(), "Zed".into()],
+                killer_score: Some((6, 1)),
+                allies_dead: 3,
+                armor: Some(0),
+                magic_resist: Some(0),
             }]
         );
         assert_eq!(

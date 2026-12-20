@@ -990,6 +990,15 @@ export interface Death {
   level: number;
   enemies: number;
   unspent_gold: number;
+  /** The enemy champions credited, the killer first, by Data Dragon id; absent in deaths kept before Crit recorded them. */
+  by?: string[];
+  /** The killer's kills and deaths at the time. */
+  killer_score?: [number, number] | null;
+  /** The player's teammates dead at the time. */
+  allies_dead?: number;
+  /** The player's armor and magic resist at the time. */
+  armor?: number | null;
+  magic_resist?: number | null;
 }
 
 /** How one click on a replay ended: the replay played or was filmed, or the client no longer has it. */

@@ -6,7 +6,20 @@ export const UNSPENT_GOLD = 1300;
 /** Levels behind the killer that make a fight hard to win. */
 export const LEVEL_GAP = 2;
 
-export type Cause = "outnumbered" | "unspent" | "levels" | "duel" | "structure";
+export type Cause = "teamdown" | "outnumbered" | "levels" | "fed" | "unspent" | "duel" | "structure";
+/** Teammates dead at once that leave a fight not worth taking. */
+export const TEAM_DOWN = 2;
+/** Kills, and kills over deaths, from which a killer is ahead enough to say so. */
+export const FED_KILLS = 5;
+export const FED_LEAD = 4;
+/** Seconds into the game before which a lost fight is an early one. */
+export const EARLY = 5 * 60;
+
+/** The killer's score when it shows them well ahead: their kills and deaths. */
+const fed = (death: Death): [number, number] | null => {
+  const [kills, deaths] = death.killer_score ?? [0, 0];
+  return kills >= FED_KILLS && kills - deaths >= FED_LEAD ? [kills, deaths] : null;
+};
 
 /**
  * What surrounded a death, most telling first. Each is a fact the scoreboard showed at the time,
@@ -14,6 +27,9 @@ export type Cause = "outnumbered" | "unspent" | "levels" | "duel" | "structure";
  */
 export function causes(death: Death, name: (slug: string) => string): { cause: Cause; text: string }[] {
   const found: { cause: Cause; text: string }[] = [];
+  const down = death.allies_dead ?? 0;
+  if (down >= TEAM_DOWN && death.enemies >= 1)
+    found.push({ cause: "teamdown", text: `${down} of your team were dead` });
   if (death.enemies >= 2) found.push({ cause: "outnumbered", text: `${death.enemies} enemies on you` });
   if (death.killer_level !== null && death.killer && death.killer_level - death.level >= LEVEL_GAP) {
     found.push({
@@ -21,6 +37,8 @@ export function causes(death: Death, name: (slug: string) => string): { cause: C
       text: `${name(death.killer)} was ${death.killer_level - death.level} levels up`,
     });
   }
+  const ahead = fed(death);
+  if (ahead && death.killer) found.push({ cause: "fed", text: `${name(death.killer)} was ${ahead[0]}/${ahead[1]}` });
   if (death.unspent_gold >= UNSPENT_GOLD) {
     found.push({ cause: "unspent", text: `${whole(death.unspent_gold)} gold unspent` });
   }
@@ -45,6 +63,14 @@ export function verdict(death: Death, name: (slug: string) => string): Verdict |
   const killer = death.killer ? name(death.killer) : null;
   const gap = death.killer_level === null ? 0 : death.killer_level - death.level;
   const levels = (n: number) => (n === 1 ? "a level" : `${n} levels`);
+  const down = death.allies_dead ?? 0;
+  if (down >= TEAM_DOWN && death.enemies >= 1) {
+    return {
+      cause: "teamdown",
+      reason: `${down} of your team down`,
+      advice: `${down} of your team were dead. Give the ground up until they are back.`,
+    };
+  }
   if (death.enemies >= 2) {
     return {
       cause: "outnumbered",
@@ -62,6 +88,14 @@ export function verdict(death: Death, name: (slug: string) => string): Verdict |
       advice: `${killer} was level ${death.killer_level} to your ${death.level}. Farm back before you fight them.`,
     };
   }
+  const ahead = fed(death);
+  if (killer && ahead) {
+    return {
+      cause: "fed",
+      reason: `${killer} was ${ahead[0]}/${ahead[1]}`,
+      advice: `${killer} was ${ahead[0]}/${ahead[1]}. Do not meet them alone.`,
+    };
+  }
   if (death.unspent_gold >= UNSPENT_GOLD) {
     return {
       cause: "unspent",
@@ -75,7 +109,9 @@ export function verdict(death: Death, name: (slug: string) => string): Verdict |
         ? `${killer} was a level up. Wait for the level, or for help.`
         : gap <= -1
           ? `You were ${levels(-gap)} up and lost it. Check what ${killer} has built.`
-          : `Even in levels. Start it once ${killer} has used what they win with.`;
+          : death.at < EARLY
+            ? "An early fight, even in levels. Take the first waves for farm, not kills."
+            : `Even in levels. Start it once ${killer} has used what they win with.`;
     return { cause: "duel", reason: "Lost the duel", advice };
   }
   if (!death.killer && death.enemies === 0) {
@@ -103,5 +139,8 @@ export const PATTERN_TEXT: Record<Cause, (count: number) => string> = {
   unspent: (n) => `${n} deaths came with ${whole(UNSPENT_GOLD)}+ gold in your pocket. Back and spend it.`,
   levels: (n) => `${n} deaths came against a killer ${LEVEL_GAP}+ levels up. Avoid fights while behind in levels.`,
   duel: (n) => `${n} deaths were lost duels. Learn when your champion wins one.`,
+  teamdown: (n) =>
+    `${n} deaths came with ${TEAM_DOWN} or more of your team already dead. Give the ground up until they are back.`,
+  fed: (n) => `${n} deaths came to an enemy well ahead. Do not meet them alone.`,
   structure: (n) => `${n} deaths came from turrets or monsters.`,
 };

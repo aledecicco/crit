@@ -477,7 +477,13 @@ mod tests {
     #[tokio::test]
     async fn the_view_holds_the_players_numbers_deaths_and_secured_badges() {
         let store = store().await;
-        let death = DeathEvent { at: 400, killer: Some("Zed".into()), killer_level: Some(9), enemies: 2 };
+        let death = DeathEvent {
+            at: 400,
+            killer: Some("Zed".into()),
+            killer_level: Some(9),
+            enemies: 2,
+            ..DeathEvent::default()
+        };
         let mut me = history::tests::line("Ahri", 4);
         me.me = true;
         let mut game = LiveGame {

@@ -58,6 +58,33 @@ describe("verdict", () => {
     expect(of(death({ killer_level: 5 }))?.advice).toContain("You were 3 levels up and lost it.");
   });
 
+  test("reads what the scoreboard showed of the teams: teammates down, and a killer well ahead", () => {
+    // Two or more of the team dead comes before everything else.
+    expect(of(death({ enemies: 3, allies_dead: 3, killer_level: 11, level: 8 }))).toEqual({
+      cause: "teamdown",
+      reason: "3 of your team down",
+      advice: "3 of your team were dead. Give the ground up until they are back.",
+    });
+    expect(of(death({ allies_dead: 1 }))?.cause, "one down is not the reason").toBe("duel");
+    // A killer five kills up, and four over their deaths, is ahead: said before the gold and the duel.
+    expect(of(death({ killer_score: [8, 1], unspent_gold: 2100 }))).toEqual({
+      cause: "fed",
+      reason: "Wukong was 8/1",
+      advice: "Wukong was 8/1. Do not meet them alone.",
+    });
+    expect(of(death({ killer_score: [5, 4] }))?.cause).toBe("duel");
+    expect(texts(death({ enemies: 2, allies_dead: 2, killer_score: [9, 2] }))).toEqual([
+      "2 of your team were dead",
+      "2 enemies on you",
+      "Wukong was 9/2",
+    ]);
+    // An even duel before 5:00 is an early fight.
+    expect(of(death({ at: 190 }))?.advice).toBe(
+      "An early fight, even in levels. Take the first waves for farm, not kills.",
+    );
+    expect(pattern([death({ allies_dead: 2 }), death({ allies_dead: 4 })])).toEqual({ cause: "teamdown", count: 2 });
+  });
+
   test("a turret or monster is no champion, and a death nothing explains has no verdict", () => {
     expect(of(death({ killer: null, killer_level: null, enemies: 0 }))).toMatchObject({
       cause: "structure",

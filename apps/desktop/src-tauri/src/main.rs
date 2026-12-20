@@ -2708,6 +2708,7 @@ mod tests {
             level: 3,
             enemies: 1,
             unspent_gold: 0,
+            ..history::Death::default()
         };
         let killed_by = async |slug: &str| {
             let dead = LiveGame { respawn: Some(9.0), deaths: 1, ..game.clone() };

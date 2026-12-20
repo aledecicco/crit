@@ -29,6 +29,9 @@ pub struct LiveGame {
     pub items: Vec<u32>,
     /// Gold in hand, not yet spent.
     pub current_gold: u32,
+    /// The local player's armor and magic resist, in whole points.
+    pub armor: u32,
+    pub magic_resist: u32,
     /// Seconds until the local player is back, while they are dead.
     pub respawn: Option<f64>,
     /// The local player's vision score in whole points. The game counts fractions of a point.
@@ -114,7 +117,7 @@ impl Objective {
 }
 
 /// One death of the local player, as the scoreboard showed it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct DeathEvent {
     /// Whole seconds since the game started.
     pub at: u32,
@@ -124,6 +127,12 @@ pub struct DeathEvent {
     pub killer_level: Option<u8>,
     /// Enemy champions credited with the kill or an assist.
     pub enemies: u8,
+    /// Those champions, the killer first.
+    pub by: Vec<String>,
+    /// The killer's kills and deaths when this snapshot was taken.
+    pub killer_score: Option<(u16, u32)>,
+    /// The player's teammates dead when this snapshot was taken.
+    pub allies_dead: u8,
 }
 
 /// The local player's kills, as the game announced them.
@@ -330,9 +339,21 @@ struct RawActivePlayer {
     current_gold: f64,
     #[serde(default, deserialize_with = "lenient")]
     abilities: RawAbilities,
+    #[serde(default, deserialize_with = "lenient")]
+    champion_stats: RawStats,
     /// `None` when the game leaves the runes out or shapes them another way.
     #[serde(default, deserialize_with = "lenient")]
     full_runes: Option<RawRunes>,
+}
+
+/// The local player's stats as the game counts them now, items and runes included.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct RawStats {
+    #[serde(default, deserialize_with = "lenient")]
+    armor: f64,
+    #[serde(default, deserialize_with = "lenient")]
+    magic_resist: f64,
 }
 
 #[derive(Deserialize)]
@@ -596,6 +617,8 @@ pub fn read(data: &Value) -> Result<Snapshot, ParseError> {
             reason = "gold in hand is small and never negative"
         )]
         current_gold: raw.active_player.current_gold.max(0.0) as u32,
+        armor: whole(raw.active_player.champion_stats.armor.max(0.0)),
+        magic_resist: whole(raw.active_player.champion_stats.magic_resist.max(0.0)),
         respawn: me.is_dead.then_some(me.respawn_timer.max(0.0)),
         vision_score: me.scores.vision().unwrap_or_default(),
         my_deaths: my_deaths(&events, &raw.all_players, me),
@@ -716,18 +739,22 @@ fn my_deaths(events: &[RawEvent], players: &[RawPlayer], me: &RawPlayer) -> Vec<
                 if named(players, victim).is_some_and(|v| v.riot_id == me.riot_id) =>
             {
                 let killer = enemy(killer);
-                let mut credited: Vec<&str> = killer
-                    .into_iter()
-                    .chain(assisters.iter().filter_map(|a| enemy(a)))
-                    .map(|p| p.riot_id.as_str())
-                    .collect();
-                credited.sort_unstable();
-                credited.dedup();
+                // The killer first, then who helped, each once.
+                let mut credited: Vec<&RawPlayer> = Vec::new();
+                for player in killer.into_iter().chain(assisters.iter().filter_map(|a| enemy(a))) {
+                    if !credited.iter().any(|c| c.riot_id == player.riot_id) {
+                        credited.push(player);
+                    }
+                }
+                let down = players.iter().filter(|p| p.team == me.team && p.riot_id != me.riot_id && p.is_dead).count();
                 Some(DeathEvent {
                     at: whole(*time),
                     killer: killer.and_then(champion),
                     killer_level: killer.map(|k| k.level).filter(|&l| l > 0),
                     enemies: u8::try_from(credited.len()).unwrap_or(u8::MAX),
+                    by: credited.iter().filter_map(|p| champion(p)).collect(),
+                    killer_score: killer.map(|k| (k.scores.kills, k.scores.deaths)),
+                    allies_dead: u8::try_from(down).unwrap_or(u8::MAX),
                 })
             }
             _ => None,
@@ -983,7 +1010,15 @@ mod tests {
         assert_eq!(mid.current_gold, 412);
         assert_eq!(
             mid.my_deaths,
-            [DeathEvent { at: 412, killer: Some("Jax".into()), killer_level: Some(8), enemies: 2 }],
+            [DeathEvent {
+                at: 412,
+                killer: Some("Jax".into()),
+                killer_level: Some(8),
+                enemies: 2,
+                by: vec!["Jax".into(), "Akali".into()],
+                killer_score: Some((0, 1)),
+                allies_dead: 0,
+            }],
             "a kill by the player, a dragon and a malformed kill are not deaths"
         );
         assert_eq!(mid.won, None);
@@ -1013,7 +1048,15 @@ mod tests {
         assert_eq!(dead.my_deaths.len(), dead.deaths as usize);
         assert_eq!(
             dead.my_deaths.last(),
-            Some(&DeathEvent { at: 753, killer: Some("KogMaw".into()), killer_level: Some(8), enemies: 3 })
+            Some(&DeathEvent {
+                at: 753,
+                killer: Some("KogMaw".into()),
+                killer_level: Some(8),
+                enemies: 3,
+                by: vec!["KogMaw".into(), "JarvanIV".into(), "Teemo".into()],
+                killer_score: Some((4, 2)),
+                allies_dead: 0,
+            })
         );
         let opponent = dead.lane_opponent().unwrap();
         assert_eq!((opponent.champion.as_str(), opponent.level), ("JarvanIV", 8), "the enemy jungler");
