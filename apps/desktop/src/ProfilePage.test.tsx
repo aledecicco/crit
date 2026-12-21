@@ -166,6 +166,12 @@ describe("ProfilePage", () => {
     expect(lost?.getByText("Perfect KDA")).toBeTruthy();
     expect(lost?.getByText("1 d ago")).toBeTruthy();
     expect(screen.getByText("1W 1L")).toBeTruthy();
+    // Each day of play is named over its games, with that day's record.
+    expect(
+      [...(await history()).children].map((li) =>
+        li.className === "game-day" ? li.querySelector("span")?.textContent : "game",
+      ),
+    ).toEqual(["1W 0L", "game", "0W 1L", "game"]);
   });
 
   test("goes back", async () => {
@@ -182,8 +188,12 @@ describe("ProfilePage", () => {
     serve(profile);
     page();
 
-    expect(await screen.findByText("1W 0L")).toBeTruthy();
+    expect((await screen.findByRole("heading", { name: /Last 2 games/ })).textContent).toContain("1W 0L");
     expect(await tipOf(document.querySelector(".game-row.remake .result"))).toBe("Remake");
+    expect(
+      [...document.querySelectorAll(".game-day")].map((day) => day.querySelector("span")?.textContent),
+      "a day of nothing but a remake has no record",
+    ).toEqual(["1W 0L", undefined]);
   });
 
   test("says when a player is unranked or has no games", async () => {
