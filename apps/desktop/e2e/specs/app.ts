@@ -38,9 +38,11 @@ describe("Crit", () => {
 
     // Headings render in capitals, and WebDriver reads the rendered text.
     await expect($(".profile-header h2")).toHaveText("Caps #EUW", { ignoreCase: true });
-    const history = '[aria-label="Match history"] > li';
+    // The list is headed day by day: each day's name and record stands over that day's games.
+    const history = '[aria-label="Match history"] > li.game-row';
     await expect($$(history)).toBeElementsArrayOfSize(20);
-    await expect($(`${history}:first-child .kda b`)).toHaveText(/^\d+ \/ \d+ \/ \d+/);
+    await expect($(`${history} .kda b`)).toHaveText(/^\d+ \/ \d+ \/ \d+/);
+    await expect($('[aria-label="Match history"] > li.game-day:first-child')).toHaveText(/\d+W \d+L$/i);
 
     await $("button.back").click();
     await expect($("main table")).toBeDisplayed();
