@@ -3290,6 +3290,35 @@ tbody tr:hover {
   list-style: none;
   container-type: inline-size;
 }
+/* A day of play: its name and its record, a quiet line over that day's games. */
+.game-day {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 2px;
+  color: var(--dim);
+  font: 600 11px var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-name);
+  line-height: 1;
+}
+.game-day:first-child {
+  padding-top: 0;
+}
+.game-day > b {
+  font-weight: inherit;
+}
+.game-day > span {
+  font-variant-numeric: tabular-nums;
+}
+.game-day::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  margin-left: 4px;
+  background: currentColor;
+  opacity: 0.2;
+}
 .game-row {
   background: var(--bar);
 }
