@@ -41,8 +41,10 @@ describe("Crit", () => {
     // The list is headed day by day: each day's name and record stands over that day's games.
     const history = '[aria-label="Match history"] > li.game-row';
     await expect($$(history)).toBeElementsArrayOfSize(20);
-    await expect($(`${history} .kda b`)).toHaveText(/^\d+ \/ \d+ \/ \d+/);
-    await expect($('[aria-label="Match history"] > li.game-day:first-child')).toHaveText(/\d+W \d+L$/i);
+    const firstDay = '[aria-label="Match history"] > li.game-day:first-child';
+    await expect($(firstDay)).toHaveText(/\d+W \d+L$/i);
+    // The newest game stands right under the first day's header.
+    await expect($(`${firstDay} + li.game-row .kda b`)).toHaveText(/^\d+ \/ \d+ \/ \d+/);
 
     await $("button.back").click();
     await expect($("main table")).toBeDisplayed();
