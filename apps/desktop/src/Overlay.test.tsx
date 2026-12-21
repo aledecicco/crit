@@ -19,7 +19,6 @@ function midGame(): OverlayData {
     version: "16.23.1",
     champion: "Ahri",
     role: "MIDDLE",
-    time: 213,
     cs: 66,
     cs_per_minute: 7.46,
     next_skill: { ability: "Q", now: true },
@@ -34,7 +33,7 @@ function midGame(): OverlayData {
     goal: null,
     pace: null,
     clear: null,
-    respawns: [],
+    gold: null,
     level: 9,
     vision: null,
     opponent: null,
@@ -76,13 +75,13 @@ describe("Overlay", () => {
       pace: { cs: 50, typical: { low: 52, mid: 57.6, high: 63 }, standing: "behind" },
       vision: { score: 9, usual: null },
       clear: { camp: 6, at: 203.4, best: null, goal: null, over: false },
-      respawns: [{ at: 253, buff: false }],
+      gold: { earned: 5420, expected: 4980, standing: "ahead" },
       opponent: { champion: "Kindred", level: 10, cs: 60 },
     });
 
-    expect(linesOf("pace")).toEqual(["CS/min 7.5", "CS 50 8 expected 58", "Vision 9"]);
+    expect(linesOf("pace")).toEqual(["Gold 5,420 440", "CS/min 7.5", "CS 50 8 expected 58", "Vision 9"]);
     expect(linesOf("lane")).toEqual(["Level 9 1 Kindred 10", "Lane CS 66 +6 Kindred 60"]);
-    expect(linesOf("jungle")).toEqual(["First clear 3:23.4", "Next camp in 0:40", "Next buff –"]);
+    expect(linesOf("jungle")).toEqual(["First clear 3:23.4"]);
     expect(linesOf("death"), "nothing while alive").toEqual([]);
     expect(linesOf("spikes"), "nothing until a spike").toEqual([]);
     expect(linesOf("build").slice(0, 4)).toEqual([
@@ -249,22 +248,25 @@ describe("Overlay", () => {
     expect(clear()).toBeNull();
   });
 
-  test("counts down to the next cleared camp and the next buff, and says how many follow", async () => {
+  test("leads the numbers with gold earned, against the usual while there is one and coloured once lanes settle", async () => {
     show();
-    const lines = () => [...document.querySelectorAll(".respawns")].map((p) => p.textContent);
+    const gold = () => document.querySelector(".earned");
     await update(midGame());
-    expect(lines(), "no jungle widget off the jungle").toEqual([]);
-    const clear = { camp: 6, at: 203.4, best: null, goal: null, over: true };
-    await update({ ...midGame(), clear });
-    expect(lines(), "both rows hold their place").toEqual(["Next camp –", "Next buff –"]);
+    expect(gold(), "no row until the game's gold is followed").toBeNull();
 
-    const camp = (at: number) => ({ at, buff: false });
-    const buff = (at: number) => ({ at, buff: true });
-    await update({ ...midGame(), clear, respawns: [camp(253), camp(280), camp(304), camp(338), buff(391), buff(490)] });
-    expect(lines()).toEqual(["Next camp in 0:40 then 3 more", "Next buff in 2:58 then 1 more"]);
+    await update({ ...midGame(), gold: { earned: 512, expected: null, standing: null } });
+    expect(gold()?.textContent, "the first minute has no usual").toBe("Gold 512");
 
-    await update({ ...midGame(), clear, time: 400, respawns: [buff(490)] });
-    expect(lines()).toEqual(["Next camp –", "Next buff in 1:30"]);
+    await update({ ...midGame(), gold: { earned: 1180, expected: 1240, standing: null } });
+    expect(gold()?.textContent).toBe("Gold 1,180 \u221260");
+    expect(gold()?.querySelector(".gap")?.className, "no side before lanes settle").toBe("gap even");
+
+    await update({ ...midGame(), gold: { earned: 5420, expected: 6800, standing: "behind" } });
+    expect(gold()?.textContent).toBe("Gold 5,420 1,380");
+    expect(within(gold() as HTMLElement).getByLabelText("behind")).toBeTruthy();
+
+    await update({ ...midGame(), gold: { earned: 5420, expected: 5420, standing: "even" } });
+    expect(gold()?.textContent).toBe("Gold 5,420 Even");
   });
 
   test("stays faint and still until Tab holds it forward, then drags with the mouse", async () => {
@@ -406,7 +408,7 @@ describe("Overlay", () => {
     expect(linesOf("death")).toEqual(["Respawn 0:24", "Killed by Kindred", "Why Caught by 2", "On track 3 / 4 deaths"]);
     expect(linesOf("pace")).toEqual(["CS/min 7.5", "On track 3 / 4 deaths", "CS 50 8 expected 58", "Vision 9"]);
     expect(linesOf("lane")).toEqual(["Level 6 2 Kindred 8", "Lane CS 66 +6 Kindred 60"]);
-    expect(linesOf("jungle")).toEqual(["First clear 3:23.4", "Next camp –", "Next buff –"]);
+    expect(linesOf("jungle")).toEqual(["First clear 3:23.4"]);
   });
 
   test("the player's settings turn the recap off and set how faint the overlay stays", async () => {

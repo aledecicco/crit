@@ -1914,8 +1914,6 @@ export async function installPreview() {
           version: catalog.version,
           champion: "LeeSin",
           role: "JUNGLE",
-          // 3:33, ten seconds after the first clear: the first camp is back in 40 seconds.
-          time: 213,
           cs: 21,
           cs_per_minute: 5.8,
           next_skill: { ability: "Q", now: true },
@@ -1939,6 +1937,7 @@ export async function installPreview() {
             ? { goal: { kind: "deaths", max: 4 }, value: 3, pace: null, state: "on_track" }
             : { goal: { kind: "cs_at_ten", target: 70 }, value: 50, pace: 68, state: "behind" },
           pace: { cs: 50, typical: { low: 52, mid: 57.6, high: 63 }, standing: "behind" },
+          gold: { earned: 5420, expected: 4980, standing: "ahead" },
           level,
           vision: { score: 9, usual: { typical: { low: 8, mid: 11.4, high: 14 }, standing: "even" } },
           // The enemy jungler a level up; Kraken Slayer just finished and their ultimate just come.
@@ -1955,30 +1954,17 @@ export async function installPreview() {
                 killer: "Kindred",
               }
             : null,
-          // `?camp=0` to `?camp=5` shows the first clear running; by default it is done, at 3:23.4,
-          // and its camps' respawns show, as they do from eight seconds after the sixth camp.
-          ...(camp < 6
-            ? {
-                clear: {
+          // `?camp=0` to `?camp=5` shows the first clear running; by default it is done, at 3:23.4.
+          clear:
+            camp < 6
+              ? {
                   camp,
                   at: [91, 118, 145, 169.4, 190.7][camp - 1] ?? 0,
                   best: camp ? 168.9 : null,
                   goal: 205.1,
                   over: false,
-                },
-                respawns: [],
-              }
-            : {
-                clear: { camp: 6, at: 203.4, best: 205.1, goal: 205.1, over: true },
-                respawns: [
-                  { at: 253, buff: false },
-                  { at: 280, buff: false },
-                  { at: 304, buff: false },
-                  { at: 338, buff: false },
-                  { at: 391, buff: true },
-                  { at: 490, buff: true },
-                ],
-              }),
+                }
+              : { camp: 6, at: 203.4, best: 205.1, goal: 205.1, over: true },
         }),
       300,
     );

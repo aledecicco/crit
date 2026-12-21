@@ -244,7 +244,7 @@ impl AppState {
     /// What the overlay shows for a snapshot of the game, with what the game's record has `seen` of
     /// it. `None` on Summoner's Rift while the game names no role, and in a mode Crit has no build
     /// for. A mode without roles, such as ARAM, has its own build and no usual pace.
-    async fn overlay(&self, game: &LiveGame, seen: overlay::Seen) -> Result<Option<Overlay>, Error> {
+    async fn overlay(&self, game: &LiveGame, seen: &overlay::Seen) -> Result<Option<Overlay>, Error> {
         let Some(slot) = Slot::of(game.mode, game.position) else { return Ok(None) };
         let mut cached = self.overlay_build.lock().await;
         if !cached.as_ref().is_some_and(|(slug, s, ..)| *slug == game.champion && *s == slot) {
@@ -677,18 +677,17 @@ impl GameLog {
     }
 
     /// Records the moment and answers what the overlay needs of the record: where the first clear
-    /// stands against the fastest one and when its camps come back, the deaths so far, what the enemies
+    /// stands against the fastest one, the deaths so far, what the enemies
     /// got, and the usual vision score by now, of the player `owner`.
     fn follow(&self, game: &LiveGame, owner: Option<&str>) -> overlay::Seen {
-        let (clear, respawns, deaths, spiked) = {
+        let (clear, deaths, spiked) = {
             let mut tape = self.tape.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             tape.update(game);
-            (tape.clear_on_overlay(), tape.respawns(), tape.deaths().to_vec(), tape.spiked().to_vec())
+            (tape.clear_on_overlay(), tape.deaths().to_vec(), tape.spiked().to_vec())
         };
         let history = self.history();
         overlay::Seen {
             clear: clear.map(|(camps, over)| history.split(owner, &game.champion, &camps, over)),
-            respawns,
             deaths,
             spiked,
             usual_vision: game.position.and_then(|role| history.usual_vision(owner, role, game.game_time)),
@@ -847,8 +846,11 @@ async fn overlay_for(handle: &tauri::AppHandle, game: Option<LiveGame>) -> Optio
         let seen = log.follow(&game, owner);
         // The focus goal is a Summoner's Rift mark: no other mode counts for it or shows it.
         let goal = if game.mode.has_lanes() { goals.follow(&game, owner) } else { None };
-        handle.state::<AppState>().overlay(&game, seen).await.ok().flatten().map(|mut o| {
+        // The live screen follows the same snapshots and counts the gold earned.
+        let gold = handle.state::<live_view::Latest>().gold();
+        handle.state::<AppState>().overlay(&game, &seen).await.ok().flatten().map(|mut o| {
             o.goal = goal;
+            o.gold = gold;
             o
         })
     } else {
@@ -2155,8 +2157,9 @@ mod tests {
         let log = GameLog::open(path.clone());
         for name in ["early", "mid", "late", "ended"] {
             let seen = log.follow(&read(name), None);
-            let clear = clear::Split { camp: 0, at: 0.0, best: None, goal: None, over: name != "early" };
-            assert_eq!((seen.clear, seen.respawns), (Some(clear), vec![]), "{name}: a jungler's clear stays all game");
+            // The fixtures clear no camp, so past the first clear's window there is none to show.
+            let clear = clear::Split { camp: 0, at: 0.0, best: None, goal: None, over: false };
+            assert_eq!(seen.clear, (name == "early").then_some(clear), "{name}: a jungler's clear while it can run");
             assert_eq!(seen.deaths.len(), read(name).deaths as usize, "{name}: each death, as the review keeps it");
             assert_eq!(seen.usual_vision, None, "no games kept yet");
         }
@@ -2650,13 +2653,13 @@ mod tests {
             ranks: [1, 1, 1, 0],
             ..LiveGame::default()
         };
-        let overlay = state.overlay(&game, overlay::Seen::default()).await.unwrap().unwrap();
+        let overlay = state.overlay(&game, &overlay::Seen::default()).await.unwrap().unwrap();
         assert_eq!((overlay.role, overlay.pace.is_none()), (None, true));
         let ids = |items: &[overlay::BuildItem]| items.iter().map(|i| i.item.id).collect::<Vec<_>>();
         assert_eq!(ids(&overlay.items), aram.main.core_items.iter().map(|i| i.id).collect::<Vec<_>>());
         // On Summoner's Rift a game that names no role still shows nothing.
         let unplaced = LiveGame { mode: GameMode::Rift, ..game };
-        assert!(state.overlay(&unplaced, overlay::Seen::default()).await.unwrap().is_none());
+        assert!(state.overlay(&unplaced, &overlay::Seen::default()).await.unwrap().is_none());
 
         let in_aram = state.mode_stats(GameMode::Aram).await.unwrap();
         assert_eq!(in_aram.mode, GameMode::Aram);
@@ -2684,9 +2687,9 @@ mod tests {
             ..LiveGame::default()
         };
 
-        let first = state.overlay(&game, overlay::Seen::default()).await.unwrap().unwrap();
+        let first = state.overlay(&game, &overlay::Seen::default()).await.unwrap().unwrap();
         game.level = 3;
-        let later = state.overlay(&game, overlay::Seen::default()).await.unwrap().unwrap();
+        let later = state.overlay(&game, &overlay::Seen::default()).await.unwrap().unwrap();
 
         assert_eq!((first.champion.as_str(), first.role), ("Ahri", Some(Role::Middle)));
         assert_eq!(first.items, later.items);
@@ -2706,12 +2709,12 @@ mod tests {
         let killed_by = async |slug: &str| {
             let dead = LiveGame { respawn: Some(9.0), deaths: 1, ..game.clone() };
             let seen = overlay::Seen { deaths: vec![killer(slug)], ..overlay::Seen::default() };
-            state.overlay(&dead, seen).await.unwrap().unwrap().dead.unwrap().killer.unwrap()
+            state.overlay(&dead, &seen).await.unwrap().unwrap().dead.unwrap().killer.unwrap()
         };
         assert_eq!(killed_by("MonkeyKing").await, "Wukong", "named as the catalog names it");
         assert_eq!(killed_by("Unknown").await, "Unknown", "or by its id");
         game.position = None;
-        assert_eq!(state.overlay(&game, overlay::Seen::default()).await.unwrap(), None, "no build outside a role");
+        assert_eq!(state.overlay(&game, &overlay::Seen::default()).await.unwrap(), None, "no build outside a role");
     }
 
     #[tokio::test]

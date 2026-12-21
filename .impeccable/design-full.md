@@ -593,6 +593,7 @@ Six compact score bugs over the game, each a window of its own that the player d
 
 Your numbers, top to bottom:
 
+- GOLD 5,420, a blue up arrow and 440: the gold the player has earned, to the coin, and its gap to the middle of players on the champion and role at this second, from the first minute; signed and uncoloured until lanes settle at 3:00, then the arrow and colour come only outside the middle half. The row has room for the gap alone, so it names no expected figure.
 - CS/MIN 5.8.
 - The focus goal, its state as the label in the side colours: BEHIND 68 / 70 CS BY 10:00.
 - CS 50, a Rose down arrow and 8, EXPECTED 58: the player's CS against the middle of players on the champion and role at this second, from the player's first CS or the first players usually have by then; the arrow and colour come only outside the middle half.
@@ -603,10 +604,9 @@ Lane, the same two rows all game:
 - LEVEL 5, a Rose down arrow and 1, KINDRED 6: the player's level against the lane opponent's on the Tab scoreboard, all game, a blue up arrow when ahead and EVEN when level; the name gives way before the level does.
 - LANE CS 21, a Rose down arrow and 39, KINDRED 60: the player's CS against the lane opponent's. The game tells CS in tens and Crit counts on between them, so a gap under ten is signed and uncoloured. A jungler has no CS row here, only the level: the game does not tell an enemy jungler's CS.
 
-Jungle, for junglers only (the widget is absent in other roles), the same three rows all game:
+Jungle, for junglers only (the widget is absent in other roles), one row from the first second until a minute after the first clear ends; then the widget is gone for the rest of the game, and the clear is in the after-game review. It keeps no camp or buff timers: the game draws those itself.
 
-- FIRST CLEAR from the first second: 0/6 with a Dim BEST 3:25.1 (their fastest full clear) before the first camp; then the latest camp's time, 2:50.5, a blue up arrow and 1.6 s against the same camp of their fastest full clear, and a Dim 4/6; then the clear's own time, 3:23.4, with its gap, which stays for the rest of the game. A clear that ends short keeps its last camp's time and count.
-- NEXT CAMP IN 0:40 and NEXT BUFF IN 2:58: each row counts down to the soonest one back, with a Dim THEN 3 MORE while others follow, and holds a dash while none is due. A countdown starts as its camp dies; the buff row runs all game, the camp row for the first clear's camps. One number a row, never a list of clock times.
+- FIRST CLEAR from the first second: 0/6 with a Dim BEST 3:25.1 (their fastest full clear) before the first camp; then the latest camp's time, 2:50.5, a blue up arrow and 1.6 s against the same camp of their fastest full clear, and a Dim 4/6; then the clear's own time, 3:23.4, with its gap, which stays a minute. A clear that ends short keeps its last camp's time and count for that minute; one that ends before its first camp shows nothing.
 
 Power spikes, empty until one comes, then two rows a spike for 45 seconds. It is the one widget that does not rest: while a spike stands it is at full opacity whatever the resting one, framed 2px in Live Red on a ground tinted 20% Live, and each spike's first row lands on a Live Red fill that clears over 900ms, once (the rows are kept while the spike stands):
 
