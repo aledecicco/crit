@@ -2,6 +2,7 @@ import { createMemo, Errored, For, Loading, Show } from "solid-js";
 import { fetchProfile, profileIcon } from "./api";
 import { YourBadges } from "./BadgePlates";
 import { championName } from "./catalog";
+import { days } from "./days";
 import { percent } from "./format";
 import { type Detail, GameRow } from "./GameRow";
 import { type Own, profileLines } from "./gameline";
@@ -50,7 +51,8 @@ export function ProfilePage(props: Props) {
   );
   const now = () => (props.now ?? Date.now)();
   const name = (slug: string) => championName(props.catalog, slug);
-  const games = () => profileLines(profile(), props.catalog, props.own);
+  const games = createMemo(() => profileLines(profile(), props.catalog, props.own));
+  const played = createMemo(() => days(games(), now()));
   /** Remakes count for neither side. */
   const record = () => {
     const counted = games().filter((g) => !g.remake && g.won !== null);
@@ -125,18 +127,32 @@ export function ProfilePage(props: Props) {
             <ol class="game-rows" aria-label="Match history">
               <For each={games()} keyed={(g) => g.match?.id}>
                 {(g) => (
-                  <GameRow
-                    ref={(el) => {
-                      // Once the page under it has its height, the game asked for is brought into view.
-                      if (g().endedAt === props.selected)
-                        requestAnimationFrame(() => el.scrollIntoView({ block: "start" }));
-                    }}
-                    open={props.selected !== undefined && g().endedAt === props.selected}
-                    line={g()}
-                    catalog={props.catalog}
-                    now={now()}
-                    detail={{ ...props.detail, owner: props.riotId }}
-                  />
+                  <>
+                    <Show when={played().get(g())}>
+                      {(day) => (
+                        <li class="game-day">
+                          <b>{day().label}</b>
+                          <Show when={day().wins + day().losses > 0}>
+                            <span>
+                              {day().wins}W {day().losses}L
+                            </span>
+                          </Show>
+                        </li>
+                      )}
+                    </Show>
+                    <GameRow
+                      ref={(el) => {
+                        // Once the page under it has its height, the game asked for is brought into view.
+                        if (g().endedAt === props.selected)
+                          requestAnimationFrame(() => el.scrollIntoView({ block: "start" }));
+                      }}
+                      open={props.selected !== undefined && g().endedAt === props.selected}
+                      line={g()}
+                      catalog={props.catalog}
+                      now={now()}
+                      detail={{ ...props.detail, owner: props.riotId }}
+                    />
+                  </>
                 )}
               </For>
             </ol>
