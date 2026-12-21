@@ -50,6 +50,11 @@ export interface Suggestion {
    * record against the likely lane opponent, else in the role. `null` without a number.
    */
   reason: PickReason | null;
+  /**
+   * The other records the draft gives on enough games to tell, the ones that move the pick most
+   * first, whichever way: a pick is told with what speaks against it too.
+   */
+  also: PickReason[];
   /** 0 for the champion the player played most recently. */
   recency: number;
 }
@@ -115,7 +120,7 @@ export function suggest(
       const row = snapshot.rows.find((r) => r.champion === champion && r.role === role);
       if (!row || row.games < MIN_ROLE_GAMES) {
         const here = played.has(champion) || (row !== undefined && mainRole(snapshot, champion) === role);
-        return here ? [{ champion, estimate: null, games: 0, wins: 0, reason: null, recency }] : [];
+        return here ? [{ champion, estimate: null, games: 0, wins: 0, reason: null, also: [], recency }] : [];
       }
       const overall = row.wins / row.games;
       const records = matchups.get(champion);
@@ -149,10 +154,113 @@ export function suggest(
       const estimate = overall + found.reduce((sum, f) => sum + f.lift, 0);
       const best = found.filter((f) => f.told && f.lift >= REASON_EDGE).sort((a, b) => b.lift - a.lift)[0];
       const reason = best?.reason ?? inLane ?? { kind: "role", games: row.games, wins: row.wins };
-      return [{ champion, estimate, games: row.games, wins: row.wins, reason, recency }];
+      const also = found
+        .filter((f) => f.told && f.reason !== reason)
+        .sort((a, b) => Math.abs(b.lift) - Math.abs(a.lift))
+        .map((f) => f.reason);
+      return [{ champion, estimate, games: row.games, wins: row.wins, reason, also, recency }];
     })
     .sort((a, b) => (b.estimate ?? -1) - (a.estimate ?? -1) || a.recency - b.recency)
     .slice(0, SUGGESTIONS);
+}
+
+/** A record stands apart from the champion's usual win rate once it is this far from it. */
+export const APART = 0.02;
+
+/** One champion of the draft, as the player's champion fares in games with or against it. */
+export interface DraftRecord extends Versus {
+  side: "enemy" | "ally";
+  /** The likely lane opponent, told by the record in lane. */
+  lane: boolean;
+  /** Its win rate here less its usual one in the role; null while the role has too few games for one. */
+  edge: number | null;
+}
+
+/** How the champion the player shows fares in this draft. */
+export interface PickRead {
+  /** Its win rate in the role this patch; null on too few games. */
+  usual: number | null;
+  /** The enemies the draft shows, then the teammates, each in the draft's order. */
+  records: DraftRecord[];
+  /** The enemy it wins the least against, when that is under its usual win rate. */
+  hardest: ChampionId | null;
+  /** The teammate it wins the most with, when that is over its usual win rate. */
+  best: ChampionId | null;
+}
+
+/**
+ * What ranked games this patch say about the champion the player shows, against each enemy the
+ * draft shows and with each teammate: `records` are the champion's own, as the server keeps them.
+ * A record counts from `MIN_PAIR_GAMES`. The likely lane opponent is told by the record in lane.
+ */
+export function readPick(
+  select: ChampSelect,
+  role: Role,
+  snapshot: StatsSnapshot,
+  mine: ChampionId,
+  records: Matchups | null,
+): PickRead {
+  const row = snapshot.rows.find((r) => r.champion === mine && r.role === role);
+  const usual = row && row.games >= MIN_ROLE_GAMES ? row.wins / row.games : null;
+  const opponent = likelyOpponent(select, role, snapshot);
+  const told = (
+    side: "enemy" | "ally",
+    lane: boolean,
+    r: { games: number; wins: number } | undefined,
+    id: ChampionId,
+  ) =>
+    r && r.games >= MIN_PAIR_GAMES
+      ? [
+          {
+            champion: id,
+            games: r.games,
+            wins: r.wins,
+            side,
+            lane,
+            edge: usual === null ? null : r.wins / r.games - usual,
+          },
+        ]
+      : [];
+  const enemies = select.enemies.flatMap((p): DraftRecord[] => {
+    if (p.champion === null) return [];
+    const id = p.champion;
+    const inLane =
+      id === opponent
+        ? told(
+            "enemy",
+            true,
+            records?.opponents.find((m) => m.opponent === id),
+            id,
+          )
+        : [];
+    return inLane.length > 0
+      ? inLane
+      : told(
+          "enemy",
+          false,
+          records?.enemies?.find((m) => m.champion === id),
+          id,
+        );
+  });
+  const allies = select.allies.flatMap((p): DraftRecord[] => {
+    if (p.is_me || p.champion === null) return [];
+    const id = p.champion;
+    return told(
+      "ally",
+      false,
+      records?.allies?.find((m) => m.champion === id),
+      id,
+    );
+  });
+  const rate = (r: DraftRecord) => r.wins / r.games;
+  const least = enemies.toSorted((a, b) => rate(a) - rate(b))[0];
+  const most = allies.toSorted((a, b) => rate(b) - rate(a))[0];
+  return {
+    usual,
+    records: [...enemies, ...allies],
+    hardest: least && least.edge !== null && least.edge <= -REASON_EDGE ? least.champion : null,
+    best: most && most.edge !== null && most.edge >= REASON_EDGE ? most.champion : null,
+  };
 }
 
 /** A champion seen in fewer than this share of games is rarely worth a ban, however strong. */

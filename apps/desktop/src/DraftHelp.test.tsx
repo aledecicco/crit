@@ -81,7 +81,7 @@ describe("DraftHelp", () => {
     expect(within(section).getByText("Top")).toBeTruthy();
     const items = await within(section).findAllByRole("listitem");
     expect(items.map((i) => i.textContent)).toEqual(["AhriWin rate vs Wukong60.0%"]);
-    expect(asked).toEqual([{ champions: [103, 62], role: "TOP", rank: "ALL" }]);
+    expect(asked).toContainEqual({ champions: [103, 62], role: "TOP", rank: "ALL" });
 
     within(section).getByRole("button", { name: "Ahri" }).click();
     await vi.waitFor(() => expect(hovered).toEqual([{ kind: "pick", champion: 103 }]));
@@ -97,9 +97,65 @@ describe("DraftHelp", () => {
     });
     help();
     const picks = await screen.findByRole("region", { name: "Picks for you" });
+    // Under the reason, what else the draft says of the pick: here the lane, which is even.
     expect((await within(picks).findAllByRole("listitem")).map((i) => i.textContent)).toEqual([
-      "AhriWin rate with Wukong58.0%",
+      "AhriWin rate with Wukong58.0%Vs Wukong 50.0%",
     ]);
+  });
+
+  test("reads the champion the player shows against this draft, beside its usual win rate", async () => {
+    // Ahri wins 40% of 200 games into Wukong in lane, and 58% of 1,000 with the Wukong her team shows.
+    const asked = serve([], [], {
+      ...ahriIntoWukong,
+      opponents: [{ opponent: 62, games: 200, wins: 80 }],
+      allies: [{ champion: 62, games: 1000, wins: 580 }],
+    });
+    help();
+    const read = await screen.findByRole("region", { name: "Ahri in this draft" });
+    expect(asked).toContainEqual({ champions: [103], role: "TOP", rank: "ALL" });
+    expect(within(read).getByText("Wins 50.0% as Top")).toBeTruthy();
+    expect(within(read).getByText("Ahri wins least against Wukong and most with Wukong.")).toBeTruthy();
+    expect(
+      within(read)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["In games", "It wins", "To its usual"]);
+    expect(
+      within(read)
+        .getAllByRole("row")
+        .slice(1)
+        .map((r) => r.textContent),
+    ).toEqual(["Against WukongYour lane40.0%−10.0", "With Wukong58.0%+8.0"]);
+    // The far ones stand out by weight.
+    expect(read.querySelectorAll("td.more").length).toBe(2);
+  });
+
+  test("reads the pick without a usual win rate on a thin patch, and not at all without a record on enough games", async () => {
+    serve([], [], { ...ahriIntoWukong, opponents: [{ opponent: 62, games: 200, wins: 100 }] });
+    const thin = { ...snapshot, rows: [{ champion: 62, role: "TOP" as Role, games: 3000, wins: 1500 }] };
+    const first = render(() => (
+      <DraftHelp
+        select={{ ...midDraft(), enemy_bans: [999] }}
+        catalog={catalog}
+        snapshot={thin}
+        rank="ALL"
+        onOpen={() => {}}
+      />
+    ));
+    const read = await screen.findByRole("region", { name: "Ahri in this draft" });
+    expect(
+      within(read)
+        .getAllByRole("row")
+        .map((r) => r.textContent),
+    ).toEqual(["In gamesIt wins", "Against WukongYour lane50.0%"]);
+    expect(within(read).queryByText(/as Top/)).toBeNull();
+    expect(read.querySelector(".forecast-head"), "nothing stands out").toBeNull();
+    first.unmount();
+
+    serve([], [], { ...ahriIntoWukong, opponents: [{ opponent: 62, games: 40, wins: 30 }] });
+    help();
+    await screen.findByRole("region", { name: "Picks for you" });
+    expect(screen.queryByRole("region", { name: "Ahri in this draft" })).toBeNull();
   });
 
   test("suggests banning the lane opponent the planned champion wins the least against", async () => {
@@ -264,7 +320,8 @@ describe("DraftHelp", () => {
     ));
     const picks = await screen.findByRole("region", { name: "Picks for you" });
     expect((await within(picks).findAllByRole("listitem")).map((i) => i.textContent)).toEqual([
-      "WukongNo win rate yet this patch",
+      // The player's own record on the champion in the lane stands under it.
+      "WukongNo win rate yet this patchYou 1–0",
       "AhriNo win rate yet this patch",
     ]);
     const bans = screen.getByRole("list", { name: "Bans to consider" });
