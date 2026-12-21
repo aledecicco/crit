@@ -12,7 +12,7 @@ use lcu::live::{DeathEvent, Kills, LiveGame};
 use lcu::scoreboard::Teams;
 use serde::{Deserialize, Serialize};
 
-use crate::clear::{ClearTimer, Respawn, Split, full_clear};
+use crate::clear::{ClearTimer, Split, full_clear};
 use crate::goals::GoalResult;
 
 /// Shorter games are remakes and are not kept.
@@ -197,19 +197,13 @@ impl Tape {
     /// The camps the overlay races at the latest snapshot, as `ClearTimer::on_overlay` says.
     #[must_use]
     pub fn clear_on_overlay(&self) -> Option<(Vec<f64>, bool)> {
-        self.clear.jungling().then(|| (self.clear.camps(), self.clear.over()))
+        self.clear.on_overlay(self.seconds).then(|| (self.clear.camps(), self.clear.over()))
     }
 
     /// Each item an enemy got and each level their ultimate came or grew at, oldest first.
     #[must_use]
     pub fn spiked(&self) -> &[crate::spikes::Spiked] {
         self.watch.spiked()
-    }
-
-    /// When the first clear's camps come back after the latest snapshot, as `ClearTimer::respawns` says.
-    #[must_use]
-    pub fn respawns(&self) -> Vec<Respawn> {
-        self.clear.respawns(self.seconds)
     }
 
     /// Each death so far, oldest first.

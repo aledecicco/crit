@@ -375,6 +375,17 @@ impl Latest {
         *latest = view;
         due
     }
+
+    /// The gold earned at the latest moment against the usual by then, for the overlay.
+    #[must_use]
+    pub fn gold(&self) -> Option<overlay::Gold> {
+        let latest = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let view = latest.as_ref()?;
+        let track = &view.pace.gold;
+        // The usual goes as far as the benchmark does: it reaches now only when it is as long.
+        let expected = track.usual.last().filter(|_| track.usual.len() == track.you.len()).map(|p| p.value);
+        Some(overlay::Gold { earned: view.score.gold, expected, standing: track.standing })
+    }
 }
 
 #[tauri::command]
@@ -620,6 +631,16 @@ mod tests {
         assert_eq!(points(&view.pace.gold.you), [(60, 900), (120, 1_300), (180, 1_700), (181, 1_700)]);
         assert_eq!(view.pace.gold.standing, Some(Standing::Ahead), "above 1,327, the top of the middle half");
 
+        // The overlay reads the same gold: earned to the coin, against the usual by now.
+        let latest = Latest::default();
+        assert_eq!(latest.gold(), None, "no game");
+        latest.keep(Some(view.clone()));
+        let usual = view.pace.gold.usual.last().unwrap().value;
+        assert_eq!(
+            latest.gold(),
+            Some(overlay::Gold { earned: 1_700, expected: Some(usual), standing: Some(Standing::Ahead) })
+        );
+
         let early = follow_all(&games[..=8], &store).view(&games[8], &store, Some(&plan(None, Some(benchmark()))));
         assert_eq!(early.pace.cs.standing, None, "quiet until lanes settle");
         let alone = screen.view(now, &store, None);
@@ -631,6 +652,12 @@ mod tests {
         let past =
             follow_all(std::slice::from_ref(&late), &store).view(&late, &store, Some(&plan(None, Some(benchmark()))));
         assert_eq!(past.pace.cs.standing, None, "past the benchmark's last minute");
+        latest.keep(Some(past));
+        assert_eq!(
+            latest.gold(),
+            Some(overlay::Gold { earned: 0, expected: None, standing: None }),
+            "no usual past the benchmark"
+        );
         let even = Spread { low: 72.0, mid: 80.0, high: 88.0 };
         assert_eq!((standing(80, even), standing(70, even)), (Standing::Even, Standing::Behind));
     }

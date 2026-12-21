@@ -233,8 +233,6 @@ export interface Overlay {
   champion: string;
   /** The player's role; null in a mode without roles, such as ARAM. */
   role: Role | null;
-  /** Whole seconds since the game started. */
-  time: number;
   /** The player's minions and monsters. */
   cs: number;
   cs_per_minute: number;
@@ -247,8 +245,11 @@ export interface Overlay {
   goal: GoalProgress | null;
   pace: Pace | null;
   clear: ClearSplit | null;
-  /** When the first clear's camps come back, soonest first, once that clear is over. */
-  respawns: Respawn[];
+  /**
+   * The gold the player has earned, from the first minute against the middle of players on the
+   * champion and role by now while there is one to stand against, and from 3:00 where that stands.
+   */
+  gold: { earned: number; expected: number | null; standing: Pace["standing"] | null } | null;
   /** The player's level, against the lane opponent's. */
   level: number;
   /** The player's vision score, and from 3:00 their own usual by now once enough of their games say. */
@@ -286,14 +287,6 @@ export interface NextItem {
     /** The gold in hand covers the price. */
     affordable: boolean;
   }[];
-}
-
-/** When a camp the player cleared comes back. */
-export interface Respawn {
-  /** Game time in whole seconds. */
-  at: number;
-  /** Blue or red buff; any other camp otherwise. */
-  buff: boolean;
 }
 
 /**

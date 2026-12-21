@@ -22,7 +22,7 @@ pub enum Widget {
     Pace,
     /// The player's level and CS against the lane opponent's.
     Lane,
-    /// A jungler's first clear and when its camps come back.
+    /// A jungler's first clear, until a minute after it ends.
     Jungle,
     /// The skill to level, the next item and the build path.
     Build,
@@ -55,13 +55,14 @@ impl Widget {
     #[must_use]
     pub const fn height(self) -> f64 {
         match self {
-            // Four lines each (145px): CS a minute, the goal, CS and vision; a finished item and an
-            // ultimate at once, two lines each.
-            Self::Pace | Self::Spikes => 148.0,
+            // Gold, CS a minute, the goal, CS and vision: five lines (176px).
+            Self::Pace => 179.0,
+            // A finished item and an ultimate at once, two lines each: four lines (145px).
+            Self::Spikes => 148.0,
             // Level and CS against the lane opponent's: two lines (87px).
             Self::Lane => 90.0,
-            // The first clear, the next camp and the next buff: three lines (116px).
-            Self::Jungle => 119.0,
+            // The first clear: one line (44px).
+            Self::Jungle => 47.0,
             // The respawn, the killer, three causes and the goal: six lines (203px).
             Self::Death => 206.0,
             // Skill, max, next item, gold, its parts on two rows, and path (225px).
@@ -136,8 +137,6 @@ pub struct Overlay {
     pub champion: String,
     /// The player's role; `None` in a mode without roles, such as ARAM.
     pub role: Option<Role>,
-    /// Whole seconds since the game started, for the countdowns to `respawns`.
-    pub time: u32,
     /// The player's minions and monsters. As the game reports them, which is in tens.
     pub cs: u32,
     pub cs_per_minute: f64,
@@ -154,8 +153,8 @@ pub struct Overlay {
     pub pace: Option<Pace>,
     /// The jungle clear against the player's fastest, filled in by the caller.
     pub clear: Option<crate::clear::Split>,
-    /// When the jungle clear's camps come back, soonest first, filled in by the caller.
-    pub respawns: Vec<crate::clear::Respawn>,
+    /// The gold the player has earned against the usual by now, filled in by the caller.
+    pub gold: Option<Gold>,
     /// The player's level, for the lane opponent's.
     pub level: u8,
     /// The player's vision score, filled in by the caller.
@@ -172,7 +171,6 @@ pub struct Overlay {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Seen {
     pub clear: Option<crate::clear::Split>,
-    pub respawns: Vec<crate::clear::Respawn>,
     /// Each death so far, as the after-game review keeps them.
     pub deaths: Vec<Death>,
     /// What each enemy got while Crit watched, oldest first.
@@ -185,10 +183,15 @@ impl Overlay {
     /// The overlay with what the game's record has seen of the moment. `name` names a champion by
     /// its Data Dragon id.
     #[must_use]
-    pub fn seen(self, game: &LiveGame, seen: Seen, store: &BTreeMap<u32, Item>, name: impl Fn(&str) -> String) -> Self {
+    pub fn seen(
+        self,
+        game: &LiveGame,
+        seen: &Seen,
+        store: &BTreeMap<u32, Item>,
+        name: impl Fn(&str) -> String,
+    ) -> Self {
         Self {
             clear: seen.clear,
-            respawns: seen.respawns,
             vision: Some(vision(game, seen.usual_vision)),
             opponent: opponent(game, &name),
             spikes: spikes(game, &seen.spiked, store, &name),
@@ -196,6 +199,18 @@ impl Overlay {
             ..self
         }
     }
+}
+
+/// The gold the player has earned so far, as the live screen counts it: to the coin, where the
+/// game tells CS only in tens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Gold {
+    pub earned: u32,
+    /// The middle of players on the champion and role by now; `None` in the first minute, past
+    /// the benchmark's last, and without one.
+    pub expected: Option<u32>,
+    /// Where `earned` stands against the middle half of players, from when lanes settle.
+    pub standing: Option<Standing>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -438,7 +453,6 @@ pub fn derive(
         version: version.to_owned(),
         champion: champion.to_owned(),
         role: build.role,
-        time: crate::live_view::whole(game.game_time),
         cs: game.creep_score,
         cs_per_minute: game.cs_per_minute(),
         next_skill: next_skill(&main.skill_order, game.ranks, game.level, free_ranks),
@@ -447,7 +461,7 @@ pub fn derive(
         next_item,
         goal: None,
         clear: None,
-        respawns: Vec::new(),
+        gold: None,
         pace: benchmark.and_then(|b| pace(game, b)),
         level: game.level,
         vision: None,
@@ -568,8 +582,8 @@ mod tests {
             spots(1080.0),
             [
                 ("overlay-pace", 0, 224.0),
-                ("overlay-lane", 0, 380.0),
-                ("overlay-jungle", 0, 478.0),
+                ("overlay-lane", 0, 411.0),
+                ("overlay-jungle", 0, 509.0),
                 ("overlay-build", 1, 224.0),
                 ("overlay-death", 2, 224.0),
                 ("overlay-spikes", 1, 460.0),
@@ -823,7 +837,7 @@ mod tests {
         let game = live("dead");
         let mut tape = crate::history::Tape::default();
         tape.update(&game);
-        derive(&game, "16.23.1", "Viego", 0, &build, &store, None).seen(&game, seen(&tape), &store, name)
+        derive(&game, "16.23.1", "Viego", 0, &build, &store, None).seen(&game, &seen(&tape), &store, name)
     }
 
     #[tokio::test]

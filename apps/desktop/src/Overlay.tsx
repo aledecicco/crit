@@ -68,13 +68,29 @@ export function Overlay(props: { widget: Widget }) {
 }
 
 /**
- * The player's own numbers, the same rows all game: CS a minute, the focus goal when one is set,
- * CS (against the usual while there is one to stand against) and vision (against their own usual
- * once lanes settle).
+ * The player's own numbers, the same rows all game: gold earned (against the usual while there is
+ * one to stand against), CS a minute, the focus goal when one is set, CS (against the usual
+ * likewise) and vision (against their own usual once lanes settle). Gold leads: the game tells it to
+ * the coin, and CS only in tens. Its row has room for the gap alone, which says what is expected.
  */
 function Pace(props: { o: OverlayData }) {
   return (
     <>
+      <Show when={props.o.gold}>
+        {(gold) => (
+          <Line class="earned" label="Gold">
+            <b>{whole(gold().earned)}</b>
+            <Show when={gold().expected}>
+              {(expected) => (
+                <>
+                  {" "}
+                  <Gap by={gold().earned - expected()} side={gold().standing ?? "even"} />
+                </>
+              )}
+            </Show>
+          </Line>
+        )}
+      </Show>
       <Line class="cs" label="CS/min">
         <b>{props.o.cs_per_minute.toFixed(1)}</b>
       </Line>
@@ -202,73 +218,50 @@ function Lane(props: { o: OverlayData }) {
 }
 
 /**
- * The jungle, for junglers only, the same three rows all game: the first clear (each camp's time
- * as it falls, then the clear's own time, which stays), the next camp back and the next buff back,
- * a dash while none is due.
+ * The jungle, for junglers only: the first clear, each camp's time as it falls, then the clear's
+ * own time, which stays a minute. After that the widget has nothing to say and is gone.
  */
 function Jungle(props: { o: OverlayData }) {
   return (
     <Show when={props.o.clear}>
       {(split) => (
-        <>
-          <Line class="clear" label="First clear">
-            <Show
-              when={split().camp > 0}
-              fallback={
-                <Show when={!split().over} fallback={<b class="none">–</b>}>
-                  <b>0/{FULL_CLEAR}</b>
-                  <Show when={split().goal}>
-                    {(goal) => (
-                      <>
-                        {" "}
-                        <span class="dim">best {preciseClock(goal())}</span>
-                      </>
-                    )}
-                  </Show>
-                </Show>
-              }
-            >
-              <b>{preciseClock(split().at)}</b>
-              <Show when={split().best}>
-                {(best) => {
-                  const ahead = () => Math.round((best() - split().at) * 10) / 10;
-                  return (
+        <Line class="clear" label="First clear">
+          <Show
+            when={split().camp > 0}
+            fallback={
+              <Show when={!split().over} fallback={<b class="none">–</b>}>
+                <b>0/{FULL_CLEAR}</b>
+                <Show when={split().goal}>
+                  {(goal) => (
                     <>
                       {" "}
-                      <Gap by={ahead()} side={sideOf(ahead())} unit="s" />
+                      <span class="dim">best {preciseClock(goal())}</span>
                     </>
-                  );
-                }}
+                  )}
+                </Show>
               </Show>
-              <Show when={split().camp < FULL_CLEAR}>
-                {" "}
-                <span class="dim">
-                  {split().camp}/{FULL_CLEAR}
-                </span>
-              </Show>
+            }
+          >
+            <b>{preciseClock(split().at)}</b>
+            <Show when={split().best}>
+              {(best) => {
+                const ahead = () => Math.round((best() - split().at) * 10) / 10;
+                return (
+                  <>
+                    {" "}
+                    <Gap by={ahead()} side={sideOf(ahead())} unit="s" />
+                  </>
+                );
+              }}
             </Show>
-          </Line>
-          <For each={RESPAWN_LINES}>
-            {(line) => {
-              const due = () => props.o.respawns.filter((r) => r.buff === line.buff);
-              return (
-                <Line class="respawns" label={line.label}>
-                  <Show when={due()[0]} fallback={<b class="none">–</b>}>
-                    {(soonest) => (
-                      <>
-                        <b>in {clock(Math.max(0, soonest().at - props.o.time))}</b>
-                        <Show when={due().length > 1}>
-                          {" "}
-                          <span class="dim">then {due().length - 1} more</span>
-                        </Show>
-                      </>
-                    )}
-                  </Show>
-                </Line>
-              );
-            }}
-          </For>
-        </>
+            <Show when={split().camp < FULL_CLEAR}>
+              {" "}
+              <span class="dim">
+                {split().camp}/{FULL_CLEAR}
+              </span>
+            </Show>
+          </Show>
+        </Line>
       )}
     </Show>
   );
@@ -381,15 +374,6 @@ function Build(props: { o: OverlayData }) {
 const DEATH_GOALS = new Set<GoalProgress["goal"]["kind"] | undefined>(["deaths", "deaths_before_ten"]);
 
 /**
- * Small camps and buffs come back on lines of their own, a buff taking five minutes and the rest
- * 2:15. Each line counts down to the soonest and says how many follow: one number to read.
- */
-const RESPAWN_LINES = [
-  { label: "Next camp", buff: false },
-  { label: "Next buff", buff: true },
-] as const;
-
-/**
  * One line of the overlay, read in a glance: a label in the fixed first column, then a hero in Saira
  * caps, then at most a gap and a short dim detail.
  */
@@ -435,7 +419,7 @@ const sideOf = (by: number): Side => (by > 0 ? "ahead" : by < 0 ? "behind" : "ev
 function Gap(props: { by: number; side: Side; unit?: "s" }) {
   const amount = () => {
     const n = Math.abs(props.by);
-    return props.unit === "s" ? `${n.toFixed(1)} s` : `${n}`;
+    return props.unit === "s" ? `${n.toFixed(1)} s` : whole(n);
   };
   return (
     <b class={["gap", props.side]}>
