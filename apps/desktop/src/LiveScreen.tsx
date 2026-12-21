@@ -9,8 +9,9 @@ import { clock, whole } from "./format";
 import { ItemIcon } from "./GameIcons";
 import { Icon, type IconName } from "./icons";
 import { LineChart } from "./LineChart";
+import { useLean } from "./lean";
 import { type Against, against, type Entry, OBJECTIVE_ICON, timeline } from "./liveMoments";
-import { causes } from "./review";
+import { causes, verdict } from "./review";
 import { itemTip } from "./Tooltip";
 import type { LiveTrack, LiveView } from "./types";
 
@@ -36,14 +37,7 @@ export function LiveThirds(props: { view: LiveView }) {
           {s().kills} / {s().deaths} / {s().assists}
         </span>
       </span>
-      <span class="third">
-        <b>CS</b>
-        <span>{s().cs}</span>
-      </span>
-      <span class="third">
-        <b>Gold</b>
-        <span>{whole(s().gold)}</span>
-      </span>
+      {/* CS and gold stand on the pace charts under the stage, each beside what is usual: not here too. */}
       <span class="third">
         <b>Vision</b>
         <span>{s().vision}</span>
@@ -223,6 +217,7 @@ export function LiveItems(props: { view: LiveView; version: string }) {
 /** Each of the player's deaths so far, newest first, with what the scoreboard showed around it. */
 export function LiveDeaths(props: { view: LiveView; name: (slug: string) => string }) {
   const newestFirst = () => props.view.deaths.toReversed();
+  const lean = useLean();
   return (
     <Show when={props.view.deaths.length > 0}>
       <section class="live-deaths" aria-label="Deaths">
@@ -235,8 +230,13 @@ export function LiveDeaths(props: { view: LiveView; name: (slug: string) => stri
               <li>
                 <span class="time">{clock(death().at)}</span>
                 <span>{death().killer ? `Killed by ${props.name(death().killer ?? "")}` : "Executed"}</span>
+                <Show when={death().killer ? verdict(death(), props.name, { lean: lean(death()) }) : null}>
+                  {(v) => <span class="why">{v().reason}</span>}
+                </Show>
                 <ul class="causes">
-                  <For each={causes(death(), props.name)}>{(c) => <li class={c.cause}>{c.text}</li>}</For>
+                  <For each={causes(death(), props.name)} keyed={(c) => c.text}>
+                    {(c) => <li class={c().cause}>{c().text}</li>}
+                  </For>
                 </ul>
               </li>
             )}
@@ -293,11 +293,11 @@ export function LiveAgainst(props: { view: LiveView; version: string; theirs?: S
                     {(mark) => <span class="mark">{mark}</span>}
                   </For>
                   <dl>
-                    <For each={effectLines(option().effect)}>
+                    <For each={effectLines(option().effect)} keyed={(line) => line.label}>
                       {(line) => (
-                        <div class={line.kind}>
-                          <dt>{line.label}</dt>
-                          <dd>{line.text}</dd>
+                        <div class={line().kind}>
+                          <dt>{line().label}</dt>
+                          <dd>{line().text}</dd>
                         </div>
                       )}
                     </For>

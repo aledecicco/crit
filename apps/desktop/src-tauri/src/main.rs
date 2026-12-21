@@ -26,6 +26,7 @@ mod profiles;
 mod renamed;
 mod replays;
 mod settings;
+mod spikes;
 mod stats;
 mod stories;
 mod tab;
@@ -633,12 +634,41 @@ struct GameLog {
     path: std::path::PathBuf,
     history: std::sync::Mutex<history::History>,
     tape: std::sync::Mutex<history::Tape>,
+    /// The id of the game being recorded, once the client has said it, and the game time it was
+    /// last asked at. Asked while the game runs: at its end the client may not answer.
+    game_id: std::sync::Mutex<(Option<u64>, Option<f64>)>,
 }
 
 impl GameLog {
     fn open(path: std::path::PathBuf) -> Self {
         let history = history::History::load(&path);
-        Self { path, history: std::sync::Mutex::new(history), tape: std::sync::Mutex::default() }
+        Self {
+            path,
+            history: std::sync::Mutex::new(history),
+            tape: std::sync::Mutex::default(),
+            game_id: std::sync::Mutex::default(),
+        }
+    }
+
+    /// Whether to ask the client which game this is, at game time `at`: until it has said, every
+    /// `GAME_ID_EVERY` seconds.
+    fn wants_game_id(&self, at: f64) -> bool {
+        let mut known = self.game_id.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let due = known.0.is_none() && known.1.is_none_or(|asked| (at - asked).abs() >= GAME_ID_EVERY);
+        if due {
+            known.1 = Some(at);
+        }
+        due
+    }
+
+    fn keep_game_id(&self, id: Option<u64>) {
+        let mut known = self.game_id.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        known.0 = known.0.or(id);
+    }
+
+    /// The id the client gave while the game ran, forgotten for the next game.
+    fn take_game_id(&self) -> Option<u64> {
+        std::mem::take(&mut *self.game_id.lock().unwrap_or_else(std::sync::PoisonError::into_inner)).0
     }
 
     /// A panic elsewhere never loses the player's games.
@@ -647,31 +677,20 @@ impl GameLog {
     }
 
     /// Records the moment and answers what the overlay needs of the record: where the first clear
-    /// stands against the fastest one and when its camps come back, the deaths so far, what the lane
-    /// opponent just got, and the usual vision score by now, of the player `owner`.
+    /// stands against the fastest one and when its camps come back, the deaths so far, what the enemies
+    /// got, and the usual vision score by now, of the player `owner`.
     fn follow(&self, game: &LiveGame, owner: Option<&str>) -> overlay::Seen {
-        let (clear, respawns, deaths, opponent_got, opponent_ultimate, (cs, opponent_cs)) = {
+        let (clear, respawns, deaths, spiked) = {
             let mut tape = self.tape.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             tape.update(game);
-            let since = game.game_time - overlay::FINISHED_FOR;
-            (
-                tape.clear_on_overlay(),
-                tape.respawns(),
-                tape.deaths().to_vec(),
-                tape.opponent_items_since(since),
-                tape.opponent_ultimate_since(since),
-                tape.cs_now(),
-            )
+            (tape.clear_on_overlay(), tape.respawns(), tape.deaths().to_vec(), tape.spiked().to_vec())
         };
         let history = self.history();
         overlay::Seen {
             clear: clear.map(|(camps, over)| history.split(owner, &game.champion, &camps, over)),
             respawns,
             deaths,
-            opponent_got,
-            opponent_ultimate,
-            cs: Some(cs),
-            opponent_cs: game.lane_opponent().map(|_| opponent_cs),
+            spiked,
             usual_vision: game.position.and_then(|role| history.usual_vision(owner, role, game.game_time)),
         }
     }
@@ -732,6 +751,8 @@ impl GameLog {
 /// How long the client may take to show a game's end, and how often it is asked.
 const END_OF_GAME_WAIT: Duration = Duration::from_mins(3);
 const END_OF_GAME_POLL: Duration = Duration::from_secs(1);
+/// Seconds of game time between asking the client which game is running, until it has said.
+const GAME_ID_EVERY: f64 = 5.0;
 /// How long the client's match history may take to file a game that just ended, and how often it
 /// is asked; how often Crit looks for the client to fill in older games' scoreboards.
 const MATCH_HISTORY_WAIT: Duration = Duration::from_mins(10);
@@ -818,6 +839,11 @@ async fn overlay_for(handle: &tauri::AppHandle, game: Option<LiveGame>) -> Optio
     let owner = handle.state::<player::Players>().puuid();
     let owner = owner.as_deref();
     if let Some(game) = game {
+        if log.wants_game_id(game.game_time)
+            && let Ok(rest) = client_rest().await
+        {
+            log.keep_game_id(lcu::replay::current_game_id(&rest).await.ok().flatten());
+        }
         let seen = log.follow(&game, owner);
         // The focus goal is a Summoner's Rift mark: no other mode counts for it or shows it.
         let goal = if game.mode.has_lanes() { goals.follow(&game, owner) } else { None };
@@ -827,12 +853,13 @@ async fn overlay_for(handle: &tauri::AppHandle, game: Option<LiveGame>) -> Optio
         })
     } else {
         let goal = goals.finish_game(owner);
+        let during = log.take_game_id();
         let (game_id, player) = match client_rest().await {
             Ok(rest) => (
-                lcu::replay::current_game_id(&rest).await.ok().flatten(),
+                lcu::replay::current_game_id(&rest).await.ok().flatten().or(during),
                 lcu::identity::me(&rest).await.ok().flatten(),
             ),
-            Err(_) => (None, None),
+            Err(_) => (during, None),
         };
         let patch = handle.state::<AppState>().catalog().await.ok().map(|c| c.patch.as_str().to_owned());
         if let Err(e) = log.finish_game(history::Ended { at: now_millis(), game_id, patch, player, goal }) {
@@ -2674,6 +2701,7 @@ mod tests {
             level: 3,
             enemies: 1,
             unspent_gold: 0,
+            ..history::Death::default()
         };
         let killed_by = async |slug: &str| {
             let dead = LiveGame { respawn: Some(9.0), deaths: 1, ..game.clone() };

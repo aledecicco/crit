@@ -586,6 +586,10 @@ export interface LiveView {
   runes: WornRunes | null;
   /** What the build's items the player does not hold change against the enemy team as it stands. */
   against?: Against | null;
+  /** Each enemy's power spikes while Crit watched, oldest first. */
+  spikes?: EnemySpike[];
+  /** The lane opponent as the scoreboard shows them now; absent without one. */
+  opponent?: LaneOpponent | null;
 }
 
 /** A number before and after one more item. */
@@ -990,6 +994,15 @@ export interface Death {
   level: number;
   enemies: number;
   unspent_gold: number;
+  /** The enemy champions credited, the killer first, by Data Dragon id; absent in deaths kept before Crit recorded them. */
+  by?: string[];
+  /** The killer's kills and deaths at the time. */
+  killer_score?: [number, number] | null;
+  /** The player's teammates dead at the time. */
+  allies_dead?: number;
+  /** The player's armor and magic resist at the time. */
+  armor?: number | null;
+  magic_resist?: number | null;
 }
 
 /** How one click on a replay ended: the replay played or was filmed, or the client no longer has it. */
@@ -1151,4 +1164,28 @@ export interface Me {
   region?: Region | null;
   /** When the client last showed them, in milliseconds; null while it shows them now. */
   seen_at?: number | null;
+}
+
+/** The lane opponent's numbers now, as the Tab scoreboard shows them. */
+export interface LaneOpponent {
+  /** Data Dragon id. */
+  champion: string;
+  level: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  /** As the game reports it, which is in tens. */
+  cs: number;
+  /** The finished items they hold. */
+  items: Item[];
+}
+
+/** An enemy's power spike: a legendary item finished, or the level their ultimate came or grew at. */
+export interface EnemySpike {
+  at: number;
+  /** Data Dragon id. */
+  champion: string;
+  item: Item | null;
+  /** 6, 11 or 16. */
+  level: number | null;
 }

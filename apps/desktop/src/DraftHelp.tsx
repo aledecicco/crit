@@ -144,10 +144,11 @@ export function BanHelp(props: Props) {
  * Help through the draft, each part its own panel: up to three picks from the champions they play
  * until they lock one in, how the champion they show fares against and with the champions of this
  * draft, their notes against the likely lane opponent, the clock, and the shape of both teams.
+ * Champion select shows it in two parts: the `picks` over the build, the `read` under the teams.
  * A click hovers the pick in the client; locking it in stays the player's, and everything comes
  * from what champion select already shows and their own games.
  */
-export function DraftHelp(props: Props) {
+export function DraftHelp(props: Props & { part?: "picks" | "read" }) {
   const role = () => myRole(props.select);
   const locked = () => props.select.allies.find((p) => p.is_me)?.pick === "locked";
   const champion = (id: ChampionId | null) => championById(props.catalog, id);
@@ -178,30 +179,32 @@ export function DraftHelp(props: Props) {
     <Show when={role()}>
       {(r) => (
         <>
-          <Show when={!locked()}>
+          <Show when={props.part !== "read" && !locked()}>
             <Picks {...props} role={r()} missing={comp().missing} />
           </Show>
-          <Show when={mine()}>{(c) => <YourPick {...props} role={r()} mine={c()} />}</Show>
-          <Show when={opponent()}>
-            {(o) => <OpponentNotes opponent={o().slug} name={(slug) => championName(props.catalog, slug)} />}
-          </Show>
-          <Forecast
-            allies={drafted(props.select.allies)}
-            enemies={drafted(props.select.enemies)}
-            snapshot={props.snapshot}
-            catalog={props.catalog}
-          />
-          <Show when={comp().lines.length > 0 || splits().mine || splits().theirs}>
-            <section class="draft-help">
-              <h3>Team shapes</h3>
-              <Show when={splits().mine}>{(s) => <DamageSplit label="Your team's damage" split={s()} />}</Show>
-              <Show when={splits().theirs}>{(s) => <DamageSplit label="Their damage" split={s()} />}</Show>
-              <Show when={comp().lines.length > 0}>
-                <ul class="comp-read" aria-label="Team shapes">
-                  <For each={comp().lines}>{(line) => <li>{line}</li>}</For>
-                </ul>
-              </Show>
-            </section>
+          <Show when={props.part !== "picks"}>
+            <Show when={mine()}>{(c) => <YourPick {...props} role={r()} mine={c()} />}</Show>
+            <Show when={opponent()}>
+              {(o) => <OpponentNotes opponent={o().slug} name={(slug) => championName(props.catalog, slug)} />}
+            </Show>
+            <Forecast
+              allies={drafted(props.select.allies)}
+              enemies={drafted(props.select.enemies)}
+              snapshot={props.snapshot}
+              catalog={props.catalog}
+            />
+            <Show when={comp().lines.length > 0 || splits().mine || splits().theirs}>
+              <section class="draft-help">
+                <h3>Team shapes</h3>
+                <Show when={splits().mine}>{(s) => <DamageSplit label="Your team's damage" split={s()} />}</Show>
+                <Show when={splits().theirs}>{(s) => <DamageSplit label="Their damage" split={s()} />}</Show>
+                <Show when={comp().lines.length > 0}>
+                  <ul class="comp-read" aria-label="Team shapes">
+                    <For each={comp().lines}>{(line) => <li>{line}</li>}</For>
+                  </ul>
+                </Show>
+              </section>
+            </Show>
           </Show>
         </>
       )}

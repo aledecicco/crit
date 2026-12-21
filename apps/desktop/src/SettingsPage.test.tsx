@@ -47,7 +47,7 @@ test("says whose settings they are and opens on Crit as it is", () => {
   ])
     expect(pressed(group), group).toEqual(["On"]);
   expect(pressed("Visibility")).toEqual(["Normal"]);
-  expect(pressed("Champion stats rank")).toEqual(["All ranks"]);
+  expect(screen.getByRole("button", { name: "Champion stats rank: All ranks" })).toBeTruthy();
 });
 
 test("keeps each choice as it is pressed, leaving the others as they were", async () => {
@@ -63,6 +63,7 @@ test("keeps each choice as it is pressed, leaving the others as they were", asyn
   await press("Skill glow", "Off");
   await press("Death recap", "Off");
   await press("Follow the game", "Off");
+  await user.click(screen.getByRole("button", { name: /^Champion stats rank: / }));
   await press("Champion stats rank", "Emerald");
   await press("Lane", "On");
   expect(prefs()).toEqual({

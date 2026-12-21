@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { matchLine, matchOf, ownLines, profileLines, recordLine } from "./gameline";
+import { matchLine, matchOf, ownLines, profileLines, recordLine, SAME_GAME_MS } from "./gameline";
 import { caps, catalog } from "./testing/fixtures";
 import { death, game, scoreboard } from "./testing/games";
 import { events, minute, timeline } from "./testing/timelines";
@@ -136,6 +136,35 @@ describe("ownLines and profileLines", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ match: { region: "EUW1", id: "EUW1_7200000007" }, record: unnamed, queue: 450 });
     expect(matchOf(unnamed), "without a region to stand in").toBeNull();
+  });
+
+  test("a game recorded without its id is Riot's game of that champion that ended when it did, shown once", () => {
+    // Riot's ARAM game on Wukong ended two minutes before Crit recorded its end, without an id.
+    const ended = aram.started_at + aram.duration_seconds * 1000;
+    const unnamed = game({ game_id: null, champion: "MonkeyKing", ended_at: ended + 2 * 60_000 });
+    const lines = ownLines({ ...own, records: [unnamed], matches: [ahri, aram] }, catalog);
+    expect(lines.map((l) => [l.match?.id, l.record === unnamed])).toEqual([
+      ["EUW1_7200000014", false],
+      ["EUW1_7200000007", true],
+    ]);
+    expect(lines[1]?.spells.length, "with Riot's spells, items and queue").toBe(aram.summoner_spells.length);
+    expect(lines[1]).toMatchObject({ queue: 450, endedAt: unnamed.ended_at });
+
+    // Another champion, or an end too far off, is another game: both stand.
+    const other = game({ game_id: null, champion: "Ahri", ended_at: ended });
+    const late = game({ game_id: null, champion: "MonkeyKing", ended_at: ended + SAME_GAME_MS + 1 });
+    for (const record of [other, late]) {
+      const apart = ownLines({ ...own, records: [record], matches: [aram] }, catalog);
+      expect(apart.map((l) => l.record)).toContain(record);
+      expect(apart).toHaveLength(2);
+    }
+    // A game that names its match keeps it: the one without an id does not take it.
+    const namedOne = game({ game_id: 7_200_000_007, champion: "MonkeyKing", ended_at: ended });
+    const both = ownLines({ ...own, records: [unnamed, namedOne], matches: [aram] }, catalog);
+    expect(both.map((l) => [l.record === namedOne, l.match?.id ?? null])).toEqual([
+      [false, null],
+      [true, "EUW1_7200000007"],
+    ]);
   });
 
   test("list only the recorded games when Riot's record of them cannot be had", () => {

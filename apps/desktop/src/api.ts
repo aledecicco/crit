@@ -246,7 +246,7 @@ export const profileIcon = (version: string, id: number) => `${DDRAGON}/${versio
 export const runeIcon = (path: string) => `${DDRAGON}/img/${path}`;
 
 /** Data Dragon's art of a champion skin: the stage art, the portrait card and the square tile. */
-export type ArtKind = "splash" | "loading" | "tiles";
+export type ArtKind = "splash" | "centered" | "loading" | "tiles";
 /**
  * A champion's art in one skin, by its skin number; the default skin when `skin` is null. A chroma
  * has no art of its own, so Crit reads every skin as the one a chroma colours.

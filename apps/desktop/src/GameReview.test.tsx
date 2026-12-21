@@ -314,7 +314,11 @@ describe("GameHighlights", () => {
     highlights(game({ goal: met }), { badges: [penta], streak: 4 });
     const [goal, plate] = within(screen.getByRole("list", { name: "Goal and badges" })).getAllByRole("listitem");
     expect(goal?.getAttribute("aria-label")).toBe("Focus goal");
-    expect(goal?.textContent).toBe("Focus goal74Met70 CS by 10 minutes4 in a row");
+    expect(
+      goal?.textContent,
+      "a plate as the badges are: its name and number, how it went, then the goal in a sentence",
+    ).toBe("Focus goal74Met70 CS by 10 minutes4 in a row");
+    expect(goal?.className).toContain("plate");
     expect(goal?.querySelector(".call")?.className).toBe("call better");
     expect(plate?.textContent).toBe("PentaA pentakill");
     cleanup();

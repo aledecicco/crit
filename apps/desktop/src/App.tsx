@@ -1,4 +1,5 @@
 import {
+  createDeferred,
   createEffect,
   createMemo,
   createSignal,
@@ -31,7 +32,6 @@ import {
   onLiveGame,
   onLiveView,
   onSettings,
-  openLogFolder,
   profileIcon,
   queuePhase,
   saveSettings,
@@ -156,10 +156,7 @@ export function App(props: { now?: () => number }) {
   };
   const stopSelect = follow(onChampSelect, fetchChampSelect, setChampSelect);
   /** Champion select as it last stood, for the loading screen between it and the game. */
-  const [lastSelect, setLastSelect] = createSignal<ChampSelect | null>(null);
-  createEffect(champSelect, (select) => {
-    if (select) setLastSelect(select);
-  });
+  const lastSelect = createMemo<ChampSelect | null>((before) => champSelect() ?? before ?? null);
   const stopLive = follow(onLiveGame, fetchLiveGame, setLiveGame);
   const [liveView, setLiveView] = createSignal<LiveView | null>(null);
   const stopView = follow(onLiveView, fetchLiveView, setLiveView);
@@ -252,16 +249,20 @@ export function App(props: { now?: () => number }) {
   };
   // The player's profile from the Crit server adds Riot's record of their games; a made-up one says
   // nothing of them.
-  const [matches, setMatches] = createSignal<MatchView[]>([]);
-  createEffect(
-    () => ({ id: online() ? meId() : null, region: ownRegion(), played: games().length }),
-    ({ id, region }) => {
-      if (id === null) return void setMatches([]);
-      fetchProfile(region, id).then(
-        (p) => setMatches(p.mocked ? [] : p.matches),
-        () => setMatches([]),
+  // Asked again when the player or their games change, the last answer standing meanwhile: the
+  // rest of the window never waits for it.
+  const matches = createDeferred(
+    (): MatchView[] | Promise<MatchView[]> => {
+      const id = online() ? meId() : null;
+      const region = ownRegion();
+      void games().length;
+      if (id === null) return [];
+      return fetchProfile(region, id).then(
+        (p) => (p.mocked ? [] : p.matches),
+        () => [],
       );
     },
+    { loadingValue: [] },
   );
   const own = (): Own => ({
     region: ownRegion(),
@@ -434,13 +435,6 @@ export function App(props: { now?: () => number }) {
           </Errored>
         </nav>
         <div class="bug-right">
-          <Errored fallback={null}>
-            <Loading fallback={null}>
-              <Show when={stats().mocked}>
-                <span class="mock">Mock stats</span>
-              </Show>
-            </Loading>
-          </Errored>
           <PlayerSearch region={ownRegion()} onFind={(region, riotId) => go({ kind: "player", region, riotId })} />
           <Show when={!underConstruction("sign-in")}>
             <SignIn online={online()} />
@@ -681,13 +675,6 @@ export function App(props: { now?: () => number }) {
           involved in producing or managing Riot Games properties. Riot Games, and all associated properties are
           trademarks or registered trademarks of Riot Games, Inc.
         </p>
-        <button
-          type="button"
-          class="link"
-          onClick={() => void openLogFolder().catch((e) => toastFailure("Could not open the log folder.", e))}
-        >
-          Open log folder
-        </button>
       </footer>
     </div>
   );

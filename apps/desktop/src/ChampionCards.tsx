@@ -27,16 +27,18 @@ export function ChampionCards(props: {
 }) {
   return (
     <ul class="pool-cards">
-      <For each={props.champions}>
+      <For each={props.champions} keyed={(c) => c.slug}>
         {(c) => (
           <li>
-            <button type="button" class="pool-card" onClick={() => props.onOpen?.(c.slug)}>
-              <img src={championArt("loading", c.slug, ownSkin(props.favourites, c.slug))} alt="" />
-              <span class="pool-name">{championName(props.catalog, c.slug)}</span>
-              <span class="pool-games">{c.games} games</span>
-              <span class={["pool-rate", c.wins / c.games >= 0.5 ? "good" : "bad"]}>{percent(c.wins / c.games)}</span>
-              <Show when={c.note}>
-                <span class="pool-note">{c.note}</span>
+            <button type="button" class="pool-card" onClick={() => props.onOpen?.(c().slug)}>
+              <img src={championArt("centered", c().slug, ownSkin(props.favourites, c().slug))} alt="" />
+              <span class="pool-name">{championName(props.catalog, c().slug)}</span>
+              <span class="pool-games">{c().games} games</span>
+              <span class={["pool-rate", c().wins / c().games >= 0.5 ? "good" : "bad"]}>
+                {percent(c().wins / c().games)}
+              </span>
+              <Show when={c().note}>
+                <span class="pool-note">{c().note}</span>
               </Show>
             </button>
           </li>

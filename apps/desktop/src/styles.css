@@ -443,15 +443,6 @@ fieldset {
   margin-left: auto;
   padding-right: 12px;
 }
-.mock {
-  white-space: nowrap;
-  font: 700 13px var(--display);
-  text-transform: uppercase;
-  letter-spacing: var(--track-micro);
-  color: var(--ground);
-  background: #f5c84b;
-  padding: 3px 8px;
-}
 .player-search {
   position: relative;
   display: flex;
@@ -960,7 +951,9 @@ footer p {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 12%;
+  /* The centred splash: the champion in the middle of a wide picture, with no frame of its own.
+     The loading-screen art carries a dark vignette that showed as bands down a card's sides. */
+  object-position: 50% 22%;
   /* Below the card's fade (::before), which comes first in the card and would otherwise sit under the art. */
   z-index: -2;
   transition: transform 300ms var(--ease);
@@ -968,12 +961,14 @@ footer p {
 .pool-card:hover img {
   transform: scale(1.04);
 }
+/* The fade stays under the name and numbers alone, so the picture above them is left as it is. */
 .pool-card::before {
   content: "";
   position: absolute;
-  inset: 25% 0 0;
+  inset: auto 0 0;
+  height: 72px;
   z-index: -1;
-  background: linear-gradient(transparent, rgb(12 13 18 / 0.8) 55%, rgb(12 13 18 / 0.96));
+  background: linear-gradient(transparent, rgb(12 13 18 / 0.82) 60%, rgb(12 13 18 / 0.96));
 }
 .pool-name {
   grid-column: 1 / -1;
@@ -1203,6 +1198,7 @@ tbody tr:hover {
 .toolbar {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 8px;
   margin-bottom: 12px;
 }
@@ -1210,12 +1206,107 @@ tbody tr:hover {
   margin-left: auto;
   width: 220px;
 }
-.toolbar .rank-filter {
-  flex-basis: 100%;
-  flex-wrap: wrap;
+/* A picker: one choice among many, kept out of the way. Its button is a bar in two parts, what is
+   being chosen in Dim and what is chosen in Paper, with an arrow that turns over while its panel
+   is open. The panel hangs 4px under it: a Bar panel of tiles, the option for everything across
+   its top, the rest in columns, a mark over each name. The chosen tile is Paper. */
+.pick {
+  position: relative;
+  display: flex;
 }
-.rank-filter > button {
-  flex: 1 1 auto;
+.pick-tag {
+  display: flex;
+  align-items: stretch;
+  min-height: 38px;
+  padding: 0;
+  font: 700 14px / 1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-label);
+  white-space: nowrap;
+}
+.pick-caption,
+.pick-value {
+  display: flex;
+  align-items: center;
+}
+.pick-caption {
+  padding: 0 12px;
+  border-right: 1px solid var(--line);
+  font-size: 13px;
+  letter-spacing: var(--track-micro);
+  color: var(--dim);
+}
+.pick-value {
+  gap: 8px;
+  padding: 0 10px 0 14px;
+}
+.pick-value > .icon:last-child {
+  margin-left: 2px;
+  color: var(--dim);
+  transition: rotate 150ms var(--ease);
+}
+.pick-tag[aria-expanded="true"] {
+  border-color: var(--text);
+}
+.pick-tag[aria-expanded="true"] .pick-value > .icon:last-child {
+  rotate: 180deg;
+  color: var(--text);
+}
+.pick-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(var(--columns), 96px);
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  background: var(--bar);
+  animation: pick-in 140ms var(--ease);
+}
+.pick-panel.end {
+  right: 0;
+  left: auto;
+}
+@keyframes pick-in {
+  from {
+    clip-path: inset(0 0 100% 0);
+    translate: 0 -4px;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    translate: 0 0;
+  }
+}
+.pick-panel > button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 84px;
+  padding: 8px 4px;
+  border-color: transparent;
+  border-radius: 0;
+  background: var(--raise);
+  font: 700 13px / 1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-micro);
+  white-space: nowrap;
+  color: var(--dim);
+}
+.pick-panel > button:first-child {
+  grid-column: 1 / -1;
+  height: 40px;
+}
+.pick-panel > button:hover:not([aria-pressed="true"]) {
+  color: var(--text);
+}
+.pick-panel > button[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--ground);
 }
 
 /* The tier list: one bar per champion and role, stacked like a standings graphic. */
@@ -1340,51 +1431,11 @@ tbody tr:hover {
   display: grid;
   gap: 12px;
 }
-/* Summoner's Rift's draft is a desk of three parts. The lineups keep a narrow column: a row there
-   is a lane, a tile, a name and a state. The draft's help leads beside them, with the pick and
-   its build under it, until the player locks in, when the build and its imports come first. In a
-   window of the usual width or wider each part has its own column and nothing waits under anything. */
-.draft-now.desk {
-  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
-  grid-template-areas:
-    "teams help"
-    "teams build";
-}
-.draft-now.desk.locked {
-  grid-template-areas:
-    "teams build"
-    "teams help";
-}
-.desk > .champ-select {
-  grid-area: teams;
-}
-/* In the narrow column the phase goes under the heading whole, never the heading onto two lines. */
-.desk > .champ-select header {
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-.desk > .champ-select h2,
-.desk .team .state {
-  white-space: nowrap;
-}
-.draft-desk {
-  grid-area: help;
-}
-.draft-build {
-  grid-area: build;
-}
-.draft-desk:empty,
-.draft-build:empty {
-  display: none;
-}
-@media (min-width: 1080px) {
-  .draft-now.desk.with-build,
-  .draft-now.desk.with-build.locked {
-    grid-template-columns: minmax(280px, 0.75fr) minmax(0, 1.1fr) minmax(0, 1fr);
-    grid-template-rows: auto;
-    grid-template-areas: "teams help build";
-  }
+/* The draft's own column: both teams, then what the draft says of them, each part its own panel. */
+.draft-side {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
 }
 /* The pick and in-game stages run wider than they are tall, so they crop from the top of the art,
    where a splash keeps its champion's face. Their heights keep the build (and in game, the lane)
@@ -2373,20 +2424,91 @@ tbody tr:hover {
   text-transform: uppercase;
   color: var(--dim);
 }
-.lane-plan .thirds {
-  align-items: center;
-  margin: 0 0 8px;
-}
+/* The lane: both champions face to face, the player's at the left in Ally Blue, the opponent's at
+   the right in Enemy Rose; under them one bar shared out by who wins the lane, each share's figure
+   at its end; then what each usually has, as the clock's table, the better of the two in bold. */
 .lane-plan h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: 0 0 12px;
 }
-.lane-plan h3 .pick {
-  font-weight: 700;
-  text-transform: inherit;
-  letter-spacing: inherit;
+.lane-versus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lane-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font: 700 20px / 1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-name);
+  color: var(--text);
+}
+.lane-side b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lane-rate {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 12px 0 4px;
+  font: 700 22px / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.lane-rate .you {
+  color: var(--blue-ink);
+}
+.lane-rate .them {
+  color: var(--rose);
+}
+.lane-rate .bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+.lane-rate .bar .you {
+  background: var(--blue);
+}
+.lane-rate .bar .them {
+  background: var(--rose);
+}
+.lane-rate .label {
+  grid-column: 1 / -1;
+  justify-self: center;
+  font: 700 12px var(--display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.lane-usual {
+  margin-top: 12px;
+}
+.lane-usual th[scope="row"] {
+  color: var(--text);
+}
+/* What the opponent holds: their finished items, a label before them as the table heads are set. */
+.lane-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0 0;
+}
+.lane-items .label {
+  margin-right: 6px;
+  font: 400 12px var(--display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.lane-usual td.past {
+  text-decoration: line-through;
+  text-decoration-color: var(--line);
 }
 .item-times {
   width: auto;
@@ -2480,6 +2602,20 @@ tbody tr:hover {
 
 .after-now .result-stage {
   min-height: 300px;
+}
+.after-game {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+/* A wide window has room for the game and its review side by side: the one thing, the note and
+   the deaths stand beside the result and the lineups, not a screen and a half under them. */
+@media (min-width: 1500px) {
+  main > .after-now {
+    max-width: 1920px;
+    grid-template-columns: minmax(0, 1.7fr) minmax(420px, 1fr);
+    align-items: start;
+  }
 }
 .result-stage.win .stage-title {
   color: var(--blue-ink);
@@ -3369,6 +3505,17 @@ tbody tr:hover {
 .pattern {
   font-weight: 600;
 }
+/* Why, beside who: the one reason a death is put down to, as the timeline tags it. */
+.deaths .why {
+  margin-left: 10px;
+  padding: 2px 6px;
+  outline: 1px solid var(--rose);
+  outline-offset: -1px;
+  font: 700 12px var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-micro);
+  color: var(--rose);
+}
 .note-box {
   display: flex;
   flex-wrap: wrap;
@@ -3485,10 +3632,6 @@ tbody tr:hover {
   font: 700 13px / 1 var(--display);
   text-transform: uppercase;
   letter-spacing: var(--track-micro);
-}
-.profile-header .mock {
-  display: inline-block;
-  margin-top: 10px;
 }
 /* A rank panel: the queue as a Dim label, the tier as the hero, the LP with what is left to the
    next step, then the record. */
@@ -4360,31 +4503,30 @@ tbody tr:hover {
   padding: 12px 12px 10px;
   font-size: 22px;
 }
+/* One line under each head, the goal's and the badges' alike, in the same face: display caps. */
 .game-highlights .plate-body {
   padding: 8px 12px 10px;
+  font: 700 13px / 1.2 var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-micro);
 }
-/* The goal's tile lines up with the plates: its number with their titles, the goal with their text. */
-.goal-verdict {
-  grid-row: span 2;
-  grid-template-rows: subgrid;
-  gap: 0;
-  padding: 0;
+/* The goal is a plate among the badges' plates: what was aimed at and the number it reached on
+   the head, how it went on a chip in the body where a badge says how rare it is. */
+/* Its head is Raise, not Paper: Paper is for what was earned. The number takes the outcome's colour. */
+.goal-plate .plate-title {
+  background: var(--raise);
+  color: var(--text);
 }
-.goal-head,
-.goal-foot {
+.goal-plate.better .plate-count {
+  color: var(--blue-ink);
+}
+.goal-plate.worse .plate-count {
+  color: var(--rose);
+}
+.goal-score {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 12px 10px;
-}
-.goal-head {
-  justify-content: flex-end;
-}
-.goal-foot {
-  padding-top: 8px;
-}
-.goal-verdict .tile-hero strong {
-  font-size: 40px;
+  align-items: center;
+  gap: 8px;
 }
 .patch-notes > section {
   margin-top: 20px;
@@ -4499,19 +4641,9 @@ tbody tr:hover {
   opacity: 1;
   cursor: move;
 }
-/* A widget with nothing to say is not there. Held, its name stands in, so it can still be placed. */
+/* A widget with nothing to say is not there, held or not: only what shows can be moved. */
 .overlay:not(:has(> p, > ol)) {
   display: none;
-}
-.overlay.held:not(:has(> p, > ol)) {
-  display: grid;
-}
-.overlay.held:not(:has(> p, > ol))::before {
-  content: attr(aria-label);
-  font: 700 12px var(--display);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--dim);
 }
 .overlay p {
   display: flex;
@@ -4532,12 +4664,56 @@ tbody tr:hover {
   letter-spacing: var(--track-micro);
   color: var(--dim);
 }
-/* A power spike's label is Rose: a warning. */
+/* A power spike is a warning, not a number to glance at. Its widget stands at full strength
+   whatever the resting opacity, framed in Live Red on a red-tinted ground, and each spike lands on
+   a Live Red flash, once, and then holds still: nothing is in flight, so nothing keeps moving.
+   SPIKE is a Live block; the champion and what they got are set larger than a widget's own lines. */
+.overlay.alert {
+  opacity: 1;
+  gap: 4px;
+  padding: 8px;
+  /* One weight all round: the widgets' 3px top rule, carried down the sides and under. */
+  border: 3px solid var(--live);
+  background: color-mix(in srgb, var(--live) 20%, rgb(12 13 18 / 0.96));
+}
+/* The flash runs edge to edge inside the frame, not as a bar floating in the padding. */
+.overlay.alert .spike {
+  align-items: center;
+  gap: 8px;
+  margin: 0 -8px;
+  padding: 4px 8px;
+  animation: spike-in 900ms var(--ease) both;
+}
+.overlay.alert .spike:first-child {
+  margin-top: -8px;
+  padding-top: 8px;
+}
+.overlay.alert .spike:not(:first-child) {
+  margin-top: 4px;
+}
+@keyframes spike-in {
+  0%,
+  25% {
+    background: var(--live);
+  }
+  100% {
+    background: transparent;
+  }
+}
 .overlay .spike .label {
+  width: auto;
+  padding: 4px 7px;
+  background: var(--live);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+}
+.overlay .spike > b {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--rose);
+  font-size: 22px;
+  line-height: 1;
 }
 .overlay .goal.on_track .label,
 .overlay .goal.met .label {
@@ -4613,6 +4789,11 @@ tbody tr:hover {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-size: 17px;
+}
+.overlay .spike-what .label {
+  width: auto;
+  color: var(--text);
 }
 .overlay .path {
   display: flex;
@@ -4712,6 +4893,41 @@ tbody tr:hover {
   }
 }
 
+/* A wide window takes the live screen in three columns, so what moves stays in sight on one
+   screen: the timeline; the items, what they do against their five, and the deaths; the build,
+   the lane and the clock. The board gives its panels to the page's own grid; the body is the third column. */
+@media (min-width: 1280px) {
+  .game-now:has(> .live-board) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+  }
+  .game-now:has(> .live-board) > * {
+    grid-column: 1 / -1;
+  }
+  .game-now:has(> .live-board) > .live-board {
+    display: contents;
+  }
+  .game-now > .live-board > .live-pace {
+    grid-area: auto;
+    grid-column: 1 / -1;
+  }
+  .game-now > .live-board > .live-timeline {
+    grid-area: auto;
+    grid-column: 1;
+  }
+  .game-now > .live-board > .live-side {
+    grid-area: auto;
+    grid-column: 2;
+  }
+  .game-now:has(> .live-board) > .game-body {
+    grid-column: 3;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .game-now:has(> .live-board) .game-stage .stage-body {
+    min-height: 220px;
+  }
+}
+
 @media (max-width: 1180px) {
   .home-top {
     grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
@@ -4719,7 +4935,7 @@ tbody tr:hover {
   .stage-body {
     padding: 24px;
   }
-  .draft-now:not(.desk) {
+  .draft-now {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   }
 }
@@ -4817,9 +5033,6 @@ tbody tr:hover {
   .tab {
     padding: 0 7px;
   }
-  .rank-filter > button {
-    padding-inline: 6px;
-  }
   /* The predictions keep every column: the games and how far off stack under their numbers. */
   .patch-calls th,
   .patch-calls td {
@@ -4835,14 +5048,6 @@ tbody tr:hover {
   }
   .draft-center {
     order: -1;
-  }
-  .draft-now.desk {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto;
-    grid-template-areas: "help" "build" "teams";
-  }
-  .draft-now.desk.locked {
-    grid-template-areas: "build" "help" "teams";
   }
 }
 

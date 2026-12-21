@@ -94,7 +94,7 @@ describe("Overlay", () => {
     expect(within(widget("build")).getByRole("list", { name: "Build path" })).toBeTruthy();
   });
 
-  test("a widget with nothing to say is left empty, for its name to stand in while Tab is held", async () => {
+  test("a widget with nothing to say is left empty, and so is not there, held or not", async () => {
     show();
     await update(midGame());
     expect(linesOf("lane")).toEqual([]);
@@ -344,7 +344,7 @@ describe("Overlay", () => {
     expect(document.querySelector(".finished")).toBeNull();
   });
 
-  test("warns of the lane opponent's power spikes in their own widget, each named and labelled", async () => {
+  test("warns of every enemy's power spikes in their own widget, each named and labelled", async () => {
     show();
     const opponent = { champion: "Diana", level: 6, cs: 60 };
     await update({
@@ -366,8 +366,21 @@ describe("Overlay", () => {
     );
     expect(linesOf("lane"), "the lane keeps its two rows").toHaveLength(2);
 
-    await update({ ...midGame(), opponent, spikes: [{ kind: "ultimate", champion: "Diana", level: 11 }] });
-    expect(linesOf("spikes")).toEqual(["Spike Diana", "Reached Level 11 ultimate up"]);
+    // Two enemies at the same level: each has its own rows.
+    await update({
+      ...midGame(),
+      opponent,
+      spikes: [
+        { kind: "ultimate", champion: "Diana", level: 11 },
+        { kind: "ultimate", champion: "Lee Sin", level: 11 },
+      ],
+    });
+    expect(linesOf("spikes")).toEqual([
+      "Spike Diana",
+      "Reached Level 11 ultimate up",
+      "Spike Lee Sin",
+      "Reached Level 11 ultimate up",
+    ]);
   });
 
   const killed = (death: Partial<Death>, killer: string | null = "Kindred"): OverlayData["dead"] => ({
@@ -390,18 +403,10 @@ describe("Overlay", () => {
       dead: killed({}),
     });
 
-    expect(linesOf("death")).toEqual([
-      "Respawn 0:24",
-      "Killed by Kindred",
-      "Enemies 2",
-      "Level 6 2 killer 8",
-      "Unspent 1,450 gold",
-      "On track 3 / 4 deaths",
-    ]);
+    expect(linesOf("death")).toEqual(["Respawn 0:24", "Killed by Kindred", "Why Caught by 2", "On track 3 / 4 deaths"]);
     expect(linesOf("pace")).toEqual(["CS/min 7.5", "On track 3 / 4 deaths", "CS 50 8 expected 58", "Vision 9"]);
     expect(linesOf("lane")).toEqual(["Level 6 2 Kindred 8", "Lane CS 66 +6 Kindred 60"]);
     expect(linesOf("jungle")).toEqual(["First clear 3:23.4", "Next camp –", "Next buff –"]);
-    expect(document.querySelector(".levels .gap")?.className).toBe("gap behind");
   });
 
   test("the player's settings turn the recap off and set how faint the overlay stays", async () => {
@@ -427,13 +432,13 @@ describe("Overlay", () => {
 
     // A duel at even levels with the gold spent.
     await update({ ...midGame(), dead: killed({ enemies: 1, killer_level: 7, unspent_gold: 200 }) });
-    expect(recap()).toEqual(["Respawn 0:24", "Killed by Kindred", "Enemies 1"]);
+    expect(recap()).toEqual(["Respawn 0:24", "Killed by Kindred", "Why Lost the duel a level down"]);
 
     await update({
       ...midGame(),
       dead: killed({ killer: null, killer_level: null, enemies: 0, unspent_gold: 0 }, null),
     });
-    expect(recap()).toEqual(["Respawn 0:24", "Killed by Turret or monster"]);
+    expect(recap()).toEqual(["Respawn 0:24", "Killed by Turret or monster", "Why Turret or monster"]);
 
     await update({ ...midGame(), dead: null });
     expect(recap()).toEqual([]);

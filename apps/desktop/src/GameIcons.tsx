@@ -48,10 +48,10 @@ export function ItemIcon(props: IconProps & { item: TippedItem; version: string 
 export function ItemSlots(props: { items: TippedItem[]; trinket: TippedItem | null; version: string }) {
   return (
     <ul class="items" aria-label="Items">
-      <For each={props.items}>
+      <For each={props.items} keyed={false}>
         {(item) => (
           <li>
-            <ItemIcon item={item} version={props.version} size={22} />
+            <ItemIcon item={item()} version={props.version} size={22} />
           </li>
         )}
       </For>

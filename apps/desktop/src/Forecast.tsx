@@ -39,17 +39,17 @@ export function Forecast(props: Props) {
               </tr>
             </thead>
             <tbody>
-              <For each={f().phases}>
+              <For each={f().phases} keyed={false}>
                 {(phase, i) => (
-                  <tr aria-current={now() === i() ? "true" : undefined}>
+                  <tr aria-current={now() === i ? "true" : undefined}>
                     <th scope="row">
-                      {phaseLabel(phase)}
-                      <Show when={now() === i()}>
+                      {phaseLabel(phase())}
+                      <Show when={now() === i}>
                         <span class="forecast-now">Now</span>
                       </Show>
                     </th>
-                    <td class={{ more: phase.lean === "yours" }}>{percent(phase.yours)}</td>
-                    <td class={{ more: phase.lean === "theirs" }}>{percent(phase.theirs)}</td>
+                    <td class={{ more: phase().lean === "yours" }}>{percent(phase().yours)}</td>
+                    <td class={{ more: phase().lean === "theirs" }}>{percent(phase().theirs)}</td>
                   </tr>
                 )}
               </For>

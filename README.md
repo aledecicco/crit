@@ -39,7 +39,7 @@ Crit is for every League player who wants builds and imports without ads, for ra
   - Your numbers: CS per minute, your focus goal, CS against the usual for your champion and role, and vision.
   - Lane: your level and CS against your lane opponent's, as the Tab scoreboard shows them.
   - Jungle, when you jungle: your first clear timed camp by camp, and when its camps and buffs come back.
-  - Power spikes: a warning when your lane opponent finishes a legendary item or their ultimate comes or grows.
+  - Power spikes: a warning when an enemy finishes a legendary item or their ultimate comes or grows. The live timeline keeps each one.
   - Build: the next skill, the next item with its parts, and the build path.
   - Death recap, while you are dead: the respawn countdown, your killer, and what the scoreboard showed of the death.
 - A faint ring on League's own Q, W, E or R button for the skill to level, while a skill point waits.
@@ -85,7 +85,7 @@ Crit is built to stay within the [Riot Games developer policies](https://develop
 
 Crit is in early development and is applying to Riot for a production API key.
 
-Champion data is real, from Data Dragon, and so is everything Crit reads from the League client and the game. Stats, builds, profiles, Insights, How the game went and Crit's patch calls need Riot's data, which only the Crit server fetches. Until Riot grants the production key, the server is not hosted. Without it, stats, builds and profiles come from mock data, labelled **Mock stats**, and Insights, How the game went and the patch calls stay off. To see real numbers, [run Crit with your development key](#run-crit-with-your-development-key).
+Champion data is real, from Data Dragon, and so is everything Crit reads from the League client and the game. Stats, builds, profiles, Insights, How the game went and Crit's patch calls need Riot's data, which only the Crit server fetches. Until Riot grants the production key, the server is not hosted. Without it, stats, builds and profiles come from mock data, and Insights, How the game went and the patch calls stay off. To see real numbers, [run Crit with your development key](#run-crit-with-your-development-key).
 
 ## Install
 

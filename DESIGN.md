@@ -316,15 +316,19 @@ Rules:
 - (+1 more)
 Don't:
 - Don't use red on static pages, headings, chart marks, selected states or decoration.
-- Don't use dropdowns or native selects.
+- Don't use native selects or menus of text rows. A choice among many (roles, ranks, regions) is a Picker: a button naming what is chosen that opens a grid of buttons; a choice among a few stays a segmented row.
 - Don't use statistics jargon (ranges, intervals, "likely", sample sizes, "not enough games").
 - Don't mention the stats server, environment variables, or name hiding anywhere in the interface.
-- Don't add a sentence explaining why a feature is switched off.
+- Don't add a sentence explaining why a feature is switched off, or any constraint behind a number (a data source, a rule of Riot's, a rounding): show what there is and say nothing of what there is not.
+- Don't label or warn about made-up data: the mock is for building the app, and the interface never speaks of it.
 - Don't use colour stripes down the side of cards, rows or callouts.
 - Don't use gradient text.
 - Don't use glyph or emoji icons, an icon font, or a lane icon of Crit's own drawing: lanes are Riot's.
 - Don't round the buttons inside a toolbar; only its outer corners take the 2px.
 - Don't add shadows or glows to lift a surface.
+- Don't keep anything moving unless something is in flight (a search, a ready check, a point waiting on a skill): a change of state lands once and holds still.
+- Don't tell the player what to do ("farm back", "wait for your team", "buy some"): say what was so, as a fact, and leave the rest to them.
+- Don't badge the normal state: a tag or pill is for what differs from the usual (a phase, a warning, a made-up number), never for what is always true.
 - Don't round bars, panels, lower thirds, plates or broadcast buttons.
 - Don't set sentences in Saira caps or stats in Segoe.
 - Don't rely on `tabular-nums` to align Saira numbers.

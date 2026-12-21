@@ -1,11 +1,12 @@
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import { resetOverlay } from "./api";
+import { RANK_OPTIONS } from "./filters";
 import { WIDGETS } from "./Overlay";
+import { Picker } from "./Picker";
 import { riotIdText } from "./profile";
 import { toast, toastFailure } from "./Toast";
-import { titleCase } from "./tier";
-import { type Me, type OverlayRest, type Prefs, RANKS } from "./types";
+import type { Me, OverlayRest, Prefs } from "./types";
 
 const REST_LABEL: Record<OverlayRest, string> = { faint: "Faint", normal: "Normal", solid: "Solid" };
 
@@ -68,7 +69,7 @@ export function SettingsPage(props: {
     {
       key: "overlay_spikes",
       label: WIDGETS.spikes,
-      hint: "A warning when your lane opponent finishes a big item or their ultimate comes or grows.",
+      hint: "A warning when an enemy finishes a big item or their ultimate comes or grows.",
     },
     { key: "death_recap", label: WIDGETS.death, hint: "While you are dead: the respawn, who killed you and why." },
   ] as const;
@@ -129,19 +130,13 @@ export function SettingsPage(props: {
           <Switch label="Follow the game" on={props.prefs.follow_game} onChange={(on) => set("follow_game", on)} />
         </Setting>
         <Setting label="Champion stats" hint="The rank champion stats open on." wide>
-          <fieldset class="segmented" aria-label="Champion stats rank">
-            <For each={RANKS}>
-              {(r) => (
-                <button
-                  type="button"
-                  aria-pressed={props.prefs.stats_rank === r ? "true" : "false"}
-                  onClick={() => set("stats_rank", r)}
-                >
-                  {r === "ALL" ? "All ranks" : titleCase(r)}
-                </button>
-              )}
-            </For>
-          </fieldset>
+          <Picker
+            label="Champion stats rank"
+            value={props.prefs.stats_rank}
+            options={RANK_OPTIONS}
+            onPick={(r) => set("stats_rank", r)}
+            columns={5}
+          />
         </Setting>
       </section>
     </article>

@@ -37,11 +37,21 @@ function detected(games: GameRecord[]): [Role, Role] {
  * record in a sentence under it. It describes the
  * player, never the match, and never stops the click.
  */
-export function PlayButton(props: { games: GameRecord[]; now?: () => number; pollMs?: number }) {
+export function PlayButton(props: {
+  games: GameRecord[];
+  now?: () => number;
+  pollMs?: number;
+  /** Told the queue's phase each time it is read or changed here, for what stands beside the button. */
+  onPhase?: (phase: QueuePhase | null) => void;
+}) {
   const now = () => (props.now ?? Date.now)();
   const form = () => sessionForm(props.games, now());
 
-  const [phase, setPhase] = createSignal<QueuePhase | null | undefined>(undefined);
+  const [phase, setShown] = createSignal<QueuePhase | null | undefined>(undefined);
+  const setPhase = (next: QueuePhase | null) => {
+    setShown(next);
+    props.onPhase?.(next);
+  };
   /** Until when the button waits for the client after a click on Open League; 0 when it does not. */
   const [openingUntil, setOpeningUntil] = createSignal(0);
   const [error, setError] = createSignal("");

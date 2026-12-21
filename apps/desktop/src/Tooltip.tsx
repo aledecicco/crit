@@ -156,7 +156,11 @@ export const noteTip = (note: () => { name: string; text: string }) =>
     </TipCard>
   ));
 
-export const runeTip = (rune: Rune) => noteTip(() => ({ name: rune.name, text: rune.summary }));
+export const runeTip = (rune: Rune | (() => Rune)) =>
+  noteTip(() => {
+    const shown = typeof rune === "function" ? rune() : rune;
+    return { name: shown.name, text: shown.summary };
+  });
 
 /** The store's items by ID, asked for once; a failed ask is made again by the next tooltip. */
 let store: Promise<Map<number, ItemDetail>> | undefined;

@@ -217,11 +217,11 @@ function BuildBody(props: { build: BuildChoice; version: string; locked?: { rune
               <div class="tree shards">
                 <p class="tree-head">Shards</p>
                 <ul aria-label="Shards">
-                  <For each={runes().shards}>
+                  <For each={runes().shards} keyed={false}>
                     {(shard) => (
                       <li ref={runeTip(shard)}>
-                        <RuneIcon rune={shard} size={20} decorative tip={false} />
-                        {shard.name}
+                        <RuneIcon rune={shard()} size={20} decorative tip={false} />
+                        {shard().name}
                       </li>
                     )}
                   </For>
@@ -233,11 +233,11 @@ function BuildBody(props: { build: BuildChoice; version: string; locked?: { rune
             <dt>Spells</dt>
             <dd>
               <ul class="tiles" aria-label="Summoner spells">
-                <For each={props.build.summoner_spells}>
+                <For each={props.build.summoner_spells} keyed={false}>
                   {(spell) => (
-                    <li ref={spellTip(() => spell)}>
-                      <SpellIcon spell={spell} version={props.version} size={32} decorative tip={false} />
-                      {spell.name}
+                    <li ref={spellTip(spell)}>
+                      <SpellIcon spell={spell()} version={props.version} size={32} decorative tip={false} />
+                      {spell().name}
                     </li>
                   )}
                 </For>
@@ -250,11 +250,11 @@ function BuildBody(props: { build: BuildChoice; version: string; locked?: { rune
             <dt>Start</dt>
             <dd>
               <ul class="tiles" aria-label="Starting items">
-                <For each={props.build.starting_items}>
+                <For each={props.build.starting_items} keyed={false}>
                   {(item) => (
                     <li ref={itemTip(item)}>
-                      <ItemIcon item={item} version={props.version} size={32} decorative tip={false} />
-                      {item.name}
+                      <ItemIcon item={item()} version={props.version} size={32} decorative tip={false} />
+                      {item().name}
                     </li>
                   )}
                 </For>
@@ -265,14 +265,14 @@ function BuildBody(props: { build: BuildChoice; version: string; locked?: { rune
             <dt>Core</dt>
             <dd>
               <ol class="core-path" aria-label="Core items">
-                <For each={props.build.core_items}>
+                <For each={props.build.core_items} keyed={false}>
                   {(item, i) => (
                     <li ref={itemTip(item)}>
-                      <Show when={i() > 0}>
+                      <Show when={i > 0}>
                         <Icon name="right" size={14} />
                       </Show>
-                      <ItemIcon item={item} version={props.version} size={40} decorative tip={false} />
-                      {item.name}
+                      <ItemIcon item={item()} version={props.version} size={40} decorative tip={false} />
+                      {item().name}
                     </li>
                   )}
                 </For>
@@ -320,11 +320,11 @@ function RuneTree(props: { style: RuneStyleView; primary?: boolean }) {
         {props.style.name}
       </p>
       <ul aria-label={props.style.name}>
-        <For each={props.style.runes}>
+        <For each={props.style.runes} keyed={false}>
           {(rune, i) => (
-            <li class={{ keystone: keystone(i()) }} ref={runeTip(rune)}>
-              <RuneIcon rune={rune} size={keystone(i()) ? 48 : 28} decorative tip={false} />
-              {rune.name}
+            <li class={{ keystone: keystone(i) }} ref={runeTip(rune)}>
+              <RuneIcon rune={rune()} size={keystone(i) ? 48 : 28} decorative tip={false} />
+              {rune().name}
             </li>
           )}
         </For>

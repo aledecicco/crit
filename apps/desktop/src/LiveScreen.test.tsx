@@ -27,7 +27,7 @@ describe("LiveThirds", () => {
   test("sets the player's numbers now as lower thirds, the respawn countdown first while dead", () => {
     render(() => <LiveThirds view={liveView()} />);
     const thirds = () => [...screen.getByRole("region", { name: "Your numbers" }).children].map((t) => t.textContent);
-    expect(thirds()).toEqual(["K / D / A3 / 2 / 1", "CS72", "Gold4,630", "Vision11", "Level9"]);
+    expect(thirds(), "CS and gold are on the pace charts").toEqual(["K / D / A3 / 2 / 1", "Vision11", "Level9"]);
 
     cleanup();
     render(() => <LiveThirds view={liveView({ respawn: 12 })} />);
@@ -230,7 +230,7 @@ describe("LiveDeaths", () => {
     const deaths = screen.getAllByRole("listitem").filter((li) => li.parentElement?.classList.contains("deaths"));
     expect(deaths.map((d) => d.textContent)).toEqual([
       "9:00ExecutedKilled by a turret or monster",
-      "5:30Killed by Wukong2 enemies on youWukong was 2 levels up1,500 gold unspent",
+      "5:30Killed by WukongCaught by 22 enemies on youWukong was 2 levels up1,500 gold unspent",
     ]);
 
     cleanup();

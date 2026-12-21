@@ -65,6 +65,15 @@ function statsFor(rank: RankFilter, mocked = true): StatsResponse {
 
 let calls: { cmd: string; args: unknown }[];
 
+/** A picker's button, which names what it stands on: "Role: Top". */
+const picker = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}: `) });
+const picked = (label: string) => picker(label).getAttribute("aria-label");
+/** Opens the picker and presses one of its options. */
+async function pick(user: ReturnType<typeof userEvent.setup>, label: string, option: string) {
+  await user.click(picker(label));
+  await user.click(within(screen.getByRole("group", { name: label })).getByRole("button", { name: option }));
+}
+
 const NOW = new Date(2026, 0, 5, 18).getTime();
 
 const fennec: Me = {
@@ -257,7 +266,7 @@ describe("App", () => {
 
     await screen.findByRole("button", { name: "Play" });
     expect(art("Next game")).toEqual(["splash/Ahri_7.jpg"]);
-    expect(art("Your champions")).toEqual(["loading/Ahri_7.jpg", "loading/MonkeyKing_0.jpg"]);
+    expect(art("Your champions")).toEqual(["centered/Ahri_7.jpg", "centered/MonkeyKing_0.jpg"]);
 
     await expect.poll(() => calls.some((c) => c.cmd === "champ_select")).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -472,7 +481,7 @@ describe("App", () => {
     serve();
     const user = userEvent.setup();
     render(() => <App />);
-    await screen.findByText("Mock stats");
+    await screen.findByRole("button", { name: "Patch 16.23" });
     expect(screen.queryByRole("button", { name: "Sign in with Riot" })).toBeNull();
     for (const name of ["Boards", "Duels"]) {
       await user.click(tab(name));
@@ -483,12 +492,13 @@ describe("App", () => {
     expect(calls.some((c) => c.cmd === "account" || c.cmd === "duel_view")).toBe(false);
   });
 
-  test("labels mock data and keeps what needs real numbers off, until they come in", async () => {
+  test("keeps what needs real numbers off until they come in, and says nothing of made-up ones", async () => {
     openConstruction();
     serve();
     const user = userEvent.setup();
     const { unmount } = render(() => <App />);
-    await screen.findByText("Mock stats");
+    await screen.findByRole("button", { name: "Patch 16.23" });
+    expect(screen.queryByText(/mock/i)).toBeNull();
     const boards = tab("Boards") as HTMLButtonElement;
     expect(boards.disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Sign in with Riot" }) as HTMLButtonElement).disabled).toBe(true);
@@ -499,7 +509,6 @@ describe("App", () => {
     serve({ stats: (rank) => statsFor(rank, false) });
     render(() => <App />);
     await screen.findByRole("button", { name: "Patch 16.23" });
-    expect(screen.queryByText("Mock stats")).toBeNull();
     await expect.poll(() => (tab("Boards") as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole("button", { name: "Sign in with Riot" }) as HTMLButtonElement).disabled).toBe(false);
   });
@@ -510,13 +519,12 @@ describe("App", () => {
     render(() => <App />);
     await openChampions(user);
 
-    const role = within(screen.getByRole("group", { name: "Role" }));
-    expect(role.getByRole("button", { name: "All roles" }).getAttribute("aria-pressed")).toBe("true");
-    await user.click(role.getByRole("button", { name: "Top" }));
+    expect(picked("Role")).toBe("Role: All roles");
+    await pick(user, "Role", "Top");
     expect(championOrder()).toEqual(["Wukong"]);
-    expect(role.getByRole("button", { name: "Top" }).getAttribute("aria-pressed")).toBe("true");
+    expect(picked("Role")).toBe("Role: Top");
 
-    await user.click(role.getByRole("button", { name: "All roles" }));
+    await pick(user, "Role", "All roles");
     await user.type(screen.getByPlaceholderText("Find a champion"), "ah");
     expect(championOrder()).toEqual(["Ahri"]);
   });
@@ -527,18 +535,13 @@ describe("App", () => {
     render(() => <App />);
     await screen.findByRole("button", { name: "Play" });
     await openChampions(user);
-    const pressed = () =>
-      within(screen.getByRole("group", { name: "Role" }))
-        .getAllByRole("button")
-        .filter((b) => b.getAttribute("aria-pressed") === "true")
-        .map((b) => b.textContent);
-    await expect.poll(pressed).toEqual(["Top"]);
+    await expect.poll(() => picked("Role")).toBe("Role: Top");
     expect(championOrder()).toEqual(["Wukong"]);
 
-    await user.click(screen.getByRole("button", { name: "All roles" }));
+    await pick(user, "Role", "All roles");
     await user.click(profileTab());
     await openChampions(user);
-    expect(pressed()).toEqual(["All roles"]);
+    expect(picked("Role")).toBe("Role: All roles");
     expect(championOrder()).toEqual(["Ahri", "Wukong"]);
   });
 
@@ -564,10 +567,9 @@ describe("App", () => {
     render(() => <App />);
     await openChampions(user);
 
-    const ranks = within(screen.getByRole("group", { name: "Rank" }));
-    await user.click(ranks.getByRole("button", { name: "Diamond" }));
+    await pick(user, "Rank", "Diamond");
     await expect.poll(championOrder).toEqual(["Wukong", "Ahri"]);
-    expect(ranks.getByRole("button", { name: "Diamond" }).getAttribute("aria-pressed")).toBe("true");
+    expect(picked("Rank")).toBe("Rank: Diamond");
     expect(calls.filter((c) => c.cmd === "stats").map((c) => c.args)).toContainEqual({ rank: "DIAMOND" });
   });
 
@@ -583,25 +585,6 @@ describe("App", () => {
     serve();
     render(() => <App />);
     expect(screen.getByText(/isn't endorsed by Riot Games/)).toBeTruthy();
-  });
-
-  test("opens the log folder from the footer, for a bug report", async () => {
-    serve();
-    const user = userEvent.setup();
-    render(() => <App />);
-    await user.click(screen.getByRole("button", { name: "Open log folder" }));
-    expect(calls.map((c) => c.cmd)).toContain("open_log_folder");
-  });
-
-  test("says so in a plain sentence when the log folder cannot be opened", async () => {
-    serve({ failLogFolder: true });
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    const user = userEvent.setup();
-    render(() => <App />);
-    await user.click(screen.getByRole("button", { name: "Open log folder" }));
-    expect(await screen.findByText("Could not open the log folder.")).toBeTruthy();
-    expect(screen.queryByText(/no such folder/)).toBeNull();
-    expect(errors).toHaveBeenCalledWith("Could not open the log folder.", "no such folder");
   });
 
   test("a mouse wheel over the sections moves along them, and a sideways one is left alone", () => {
@@ -680,7 +663,7 @@ describe("App", () => {
   });
 
   test("cuts to champion select, stops following once the player browses away, and takes them back", async () => {
-    serve();
+    serve({ stats: (rank) => statsFor(rank, false) });
     const user = userEvent.setup();
     render(() => <App />);
     await screen.findByRole("button", { name: "Play" });
@@ -720,12 +703,12 @@ describe("App", () => {
     render(() => <App />);
 
     const numbers = await screen.findByRole("region", { name: "Your numbers" });
-    expect(numbers.textContent).toContain("CS72");
+    expect(numbers.textContent).toContain("Level9");
     expect(screen.getByRole("region", { name: "Timeline" })).toBeTruthy();
-    const score = { ...liveView().score, cs: 73 };
+    const score = { ...liveView().score, level: 10 };
     await emit("live-view", liveView({ at: 611, respawn: 9, score }));
     await expect.poll(() => screen.getByRole("region", { name: "Your numbers" }).textContent).toContain("Respawn0:09");
-    expect(screen.getByRole("region", { name: "Your numbers" }).textContent).toContain("CS73");
+    expect(screen.getByRole("region", { name: "Your numbers" }).textContent).toContain("Level10");
 
     await emit("live-view", null);
     await expect.poll(() => screen.queryByRole("region", { name: "Timeline" })).toBeNull();

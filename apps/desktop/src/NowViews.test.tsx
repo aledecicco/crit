@@ -73,7 +73,9 @@ describe("GameNow", () => {
     );
     expect((await stage.findByRole("region", { name: "Badge runs" })).textContent).toBe("Badge runsMatrix2 in a row");
     expect(await screen.findByText("Mid · 4,000 games")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "vs Wukong" })).toBeTruthy();
+    expect(
+      within(screen.getByRole("region", { name: "Lane plan" })).getByRole("button", { name: "Wukong" }),
+    ).toBeTruthy();
     expect(regions()).toEqual(["Your game", "Build", "Lane plan", "Live game"]);
   });
 
@@ -290,6 +292,7 @@ describe("DraftNow", () => {
     ));
     return asked;
   }
+
   /** The build's role buttons, in order, and which is open. */
   const tabs = async () => {
     await screen.findByRole("button", { name: "Mid" });
@@ -617,7 +620,7 @@ describe("a game off Summoner's Rift", () => {
         onOpen={() => {}}
       />
     ));
-    expect(await screen.findByText(/Riot does not allow win rates for Arena/)).toBeTruthy();
+    await screen.findByRole("region", { name: "Champion select" });
     expect(screen.queryByText("Import runes"), "Arena has no runes").toBeNull();
     cleanup();
 

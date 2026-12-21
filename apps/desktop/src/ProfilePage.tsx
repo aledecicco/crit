@@ -85,9 +85,6 @@ export function ProfilePage(props: Props) {
                 {profile().riot_id.game_name} <span class="dim">#{profile().riot_id.tag_line}</span>
               </h2>
               <p class="meta">{profile().region}</p>
-              <Show when={profile().mocked}>
-                <span class="mock">Mock profile</span>
-              </Show>
             </div>
           </header>
 

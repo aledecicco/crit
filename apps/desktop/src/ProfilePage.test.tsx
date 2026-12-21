@@ -121,7 +121,6 @@ describe("ProfilePage", () => {
     const header = screen.getByRole("heading", { name: "Caps #EUW" }).closest("header") as HTMLElement;
     expect(within(header).getByText("Level 412")).toBeTruthy();
     expect(within(header).getByText("EUW1")).toBeTruthy();
-    expect(screen.queryByText("Mock profile"), "a real profile").toBeNull();
     const solo = screen.getByRole("region", { name: "Ranked Solo/Duo" });
     expect(within(solo).getByRole("heading").textContent).toBe("Ranked Solo/Duo");
     expect(within(solo).getByText("Gold II")).toBeTruthy();
@@ -185,12 +184,6 @@ describe("ProfilePage", () => {
 
     expect(await screen.findByText("1W 0L")).toBeTruthy();
     expect(await tipOf(document.querySelector(".game-row.remake .result"))).toBe("Remake");
-  });
-
-  test("labels made-up profiles", async () => {
-    serve({ ...caps(), mocked: true });
-    page();
-    expect(await screen.findByText("Mock profile")).toBeTruthy();
   });
 
   test("says when a player is unranked or has no games", async () => {
