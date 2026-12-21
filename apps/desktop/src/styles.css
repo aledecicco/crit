@@ -4379,7 +4379,13 @@ tbody tr:hover {
   padding: 2px 0;
 }
 
-/* The in-game overlay: compact score bugs over the game, one window a widget. */
+/* The in-game overlay: compact score bugs over the game, one window a widget. Its windows and the
+   glow's never scroll, and a kept scrollbar lane would leave each page narrower than its window:
+   a widget short of its right edge, the glow's ring short of the button's. */
+.overlay-window,
+.glow-window {
+  scrollbar-gutter: auto;
+}
 .overlay-window,
 .overlay-window body {
   background: transparent;
