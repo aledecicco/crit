@@ -1,9 +1,11 @@
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
-import { fetchGroups, nameGroup } from "./api";
+import { championArt, fetchGroups, nameGroup } from "./api";
 import { championById } from "./catalog";
 import { readComp } from "./comp";
+import { plural } from "./format";
 import { ChampionIcon } from "./GameIcons";
-import { aloneText, bestPicks, groupTitle, recordText, streakText } from "./groups";
+import { aloneText, bestPicks, groupTitle, streakText, wonShare } from "./groups";
+import { LaneIcon } from "./icons";
 import { Empty, failure, Skeleton } from "./States";
 import { ROLE_LABEL } from "./tier";
 import type { Catalog, ChampionId, Group, Groups } from "./types";
@@ -12,8 +14,8 @@ const NONE: Groups = { groups: [], alone: { games: 0, wins: 0 } };
 
 /**
  * The groups the player keeps queuing with, found in their match history: each one's record
- * together, the run it is on, and what each member plays in its games. A group can be named, for all its members once the player is
- * signed in to Crit.
+ * together, the run it is on, and its members side by side, each over what they play in its games.
+ * A group can be named, for all its members once the player is signed in to Crit.
  */
 export function GroupsPage(props: { catalog: Catalog }) {
   const [named, setNamed] = createSignal(0);
@@ -122,45 +124,64 @@ function GroupCard(props: {
         </Show>
       </header>
       <p class="record">
-        {recordText(props.group.record)}
-        <Show when={streakText(props.group.streak)}>{(run) => <span class="run"> · {run()}</span>}</Show>
+        <strong class={["share", props.group.record.wins * 2 >= props.group.record.games ? "good" : "bad"]}>
+          {wonShare(props.group.record)}%
+        </strong>
+        <span class="wl">
+          {plural(props.group.record.games, "game")} · {props.group.record.wins} won ·{" "}
+          {props.group.record.games - props.group.record.wins} lost
+        </span>
+        <Show when={streakText(props.group.streak)}>
+          {(run) => <span class={["run", props.group.streak > 0 ? "good" : "bad"]}>{run()}</span>}
+        </Show>
       </p>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Player</th>
-            <th scope="col">Role</th>
-            <th scope="col">Plays, won–lost</th>
-          </tr>
-        </thead>
-        <tbody>
-          <For each={props.group.members}>
-            {(m) => (
-              <tr>
-                <th scope="row">{m.me ? "You" : m.name || "A player"}</th>
-                <td>{m.role ? ROLE_LABEL[m.role as keyof typeof ROLE_LABEL] : ""}</td>
-                <td>
-                  <ul class="plays">
-                    <For each={m.champions}>
-                      {(p) => (
-                        <li>
-                          <ChampionIcon
-                            catalog={props.catalog}
-                            slug={champion(p.champion)?.slug ?? ""}
-                            size={24}
-                            decorative
-                          />
-                          {champion(p.champion)?.name ?? `#${p.champion}`} {p.wins}–{p.games - p.wins}
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                </td>
-              </tr>
-            )}
-          </For>
-        </tbody>
-      </table>
+      <ul class="roster" aria-label="Players" style={{ "--players": props.group.members.length }}>
+        <For each={props.group.members}>
+          {(m) => (
+            <li class="member">
+              <div class="face">
+                <Show when={champion(m.champions[0]?.champion ?? 0)}>
+                  {(c) => (
+                    <img
+                      src={championArt("centered", c().slug)}
+                      alt=""
+                      loading="lazy"
+                      onError={(e) => e.currentTarget.remove()}
+                    />
+                  )}
+                </Show>
+                <Show when={m.role}>
+                  {(role) => (
+                    <span class="lane">
+                      <LaneIcon lane={role()} size={16} />
+                      {ROLE_LABEL[role()]}
+                    </span>
+                  )}
+                </Show>
+                <strong class="player">{m.me ? "You" : m.name || "A player"}</strong>
+              </div>
+              <ul class="plays">
+                <For each={m.champions}>
+                  {(p) => (
+                    <li>
+                      <ChampionIcon
+                        catalog={props.catalog}
+                        slug={champion(p.champion)?.slug ?? ""}
+                        size={28}
+                        decorative
+                      />
+                      <span class="champ">{champion(p.champion)?.name ?? `#${p.champion}`}</span>
+                      <span class="wl">
+                        {p.wins}–{p.games - p.wins}
+                      </span>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </li>
+          )}
+        </For>
+      </ul>
       <Show when={props.group.lineups.length > 0}>
         <div class="lineups">
           <h4>Played more than once</h4>
@@ -168,14 +189,15 @@ function GroupCard(props: {
             <For each={props.group.lineups}>
               {(l) => (
                 <li>
+                  <strong class="wl">
+                    {l.wins}–{l.games - l.wins}
+                  </strong>
                   <For each={l.picks}>
                     {(id) => (
-                      <ChampionIcon catalog={props.catalog} slug={champion(id)?.slug ?? ""} size={24} decorative />
+                      <ChampionIcon catalog={props.catalog} slug={champion(id)?.slug ?? ""} size={32} decorative />
                     )}
                   </For>
-                  <span>
-                    {l.picks.map((id) => champion(id)?.name ?? `#${id}`).join(", ")} {l.wins}–{l.games - l.wins}
-                  </span>
+                  <span>{l.picks.map((id) => champion(id)?.name ?? `#${id}`).join(", ")}</span>
                 </li>
               )}
             </For>
