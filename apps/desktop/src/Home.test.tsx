@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { openConstruction } from "./construction";
 import { ownLines } from "./gameline";
-import { Home, pool } from "./Home";
+import { Home } from "./Home";
 import { catalog, snapshot } from "./testing/fixtures";
 import { death, game } from "./testing/games";
 import { tipOf } from "./testing/tips";
@@ -65,21 +65,6 @@ function serve(patch: PatchNotes | Error = notes, queue = "idle") {
 const unranked: Me = { riot_id: { game_name: "Fennec", tag_line: "EUW" }, level: 31, profile_icon: 7, solo: null };
 const lines = (games: GameRecord[]) =>
   ownLines({ region: "EUW1", records: games, timelines: [], matches: [] }, catalog);
-
-describe("pool", () => {
-  test("ranks champions by games", () => {
-    const games = [
-      game({ champion: "Ahri", won: true }),
-      game({ champion: "MonkeyKing", role: "TOP", won: false }),
-      game({ champion: "MonkeyKing", role: "TOP", won: true }),
-      game({ champion: "MonkeyKing", role: null, won: null }),
-    ];
-    expect(pool(games)).toEqual([
-      { slug: "MonkeyKing", games: 3, wins: 1 },
-      { slug: "Ahri", games: 1, wins: 1 },
-    ]);
-  });
-});
 
 describe("Home", () => {
   test("shows the patch for the player's champions and links every section", async () => {

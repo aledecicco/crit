@@ -3,6 +3,7 @@ import { championArt, fetchPatchNotes } from "./api";
 import { ChampionCards } from "./ChampionCards";
 import { championName } from "./catalog";
 import { underConstruction } from "./construction";
+import { curves } from "./curves";
 import { percent, perMinute, plural } from "./format";
 import { ChampionIcon } from "./GameIcons";
 import { GameRow } from "./GameRow";
@@ -42,24 +43,6 @@ interface Props {
   onOpenPlayer: (riotId: string) => void;
   onGo: (to: Destination) => void;
   now?: () => number;
-}
-
-interface PoolEntry {
-  slug: string;
-  games: number;
-  wins: number;
-}
-
-/** The player's champions by games played, most first. */
-export function pool(games: GameRecord[]): PoolEntry[] {
-  const by = new Map<string, PoolEntry>();
-  for (const g of games) {
-    const e = by.get(g.champion) ?? { slug: g.champion, games: 0, wins: 0 };
-    e.games += 1;
-    if (g.won) e.wins += 1;
-    by.set(g.champion, e);
-  }
-  return [...by.values()].sort((a, b) => b.games - a.games);
 }
 
 /**
@@ -172,10 +155,15 @@ function PatchForYou(props: { catalog: Catalog; mine: string[]; onGo: (to: Desti
 /** The idle home: the next game first, then the player's own champions, games and the patch. */
 export function Home(props: Props) {
   const now = () => (props.now ?? Date.now)();
-  const mine = () => pool(props.games).slice(0, POOL_SIZE);
   const role = () => mainRoles(props.games)[0];
   const favourites = createMemo(() => favouriteSkins(props.games));
-  const art = () => mine()[0]?.slug ?? "Ahri";
+  /** The champions the cards show, most played first. */
+  const mine = createMemo(() =>
+    curves(props.games)
+      .slice(0, POOL_SIZE)
+      .map((c) => c.champion),
+  );
+  const art = () => mine()[0] ?? "Ahri";
   const name = (slug: string) => championName(props.catalog, slug);
   const peek = () =>
     props.rows
@@ -215,14 +203,14 @@ export function Home(props: Props) {
           <Show when={props.games[0]}>
             {(g) => <LastGame game={g()} catalog={props.catalog} now={now()} onOpenGame={props.onOpenGame} />}
           </Show>
-          <PatchForYou catalog={props.catalog} mine={mine().map((m) => m.slug)} onGo={props.onGo} />
+          <PatchForYou catalog={props.catalog} mine={mine()} onGo={props.onGo} />
         </aside>
       </div>
 
-      <Show when={mine().length > 0}>
+      <Show when={props.games.length > 0}>
         <section class="pool" aria-label="Your champions">
           <h2>Your champions</h2>
-          <ChampionCards champions={mine()} catalog={props.catalog} favourites={favourites()} onOpen={props.onOpen} />
+          <ChampionCards games={props.games} catalog={props.catalog} limit={POOL_SIZE} onOpen={props.onOpen} />
         </section>
       </Show>
 

@@ -95,17 +95,17 @@ describe("sessionForm", () => {
       form: "fresh",
       played: 0,
       losses: 0,
-      lines: [],
+      reasons: [],
     });
     const tonight = [...session(20, 18, [true]), ...history];
-    expect(sessionForm(tonight, soonAfter(tonight))).toEqual({ form: "steady", played: 1, losses: 0, lines: [] });
+    expect(sessionForm(tonight, soonAfter(tonight))).toEqual({ form: "steady", played: 1, losses: 0, reasons: [] });
   });
 
   test("says so when the player's first games go better", () => {
     const history = evenings([true, false, false, false]);
     expect(sessionForm(history, soonAfter(history) + 3 * 60 * 60_000)).toMatchObject({
       form: "fresh",
-      lines: ["You win more in your first game: 100% against 0%."],
+      reasons: [{ label: "First game of a session", rate: 1, other: 0, more: true }],
     });
   });
 
@@ -113,13 +113,13 @@ describe("sessionForm", () => {
     const history = evenings([false, true, true]);
     expect(sessionForm(history, soonAfter(history) + 3 * 60 * 60_000)).toMatchObject({
       form: "cold",
-      lines: ["You win less in your first game: 0% against 100%."],
+      reasons: [{ label: "First game of a session", rate: 0, other: 1, more: false }],
     });
     const tonight = [...session(20, 18, [false]), ...history];
     expect(sessionForm(tonight, soonAfter(tonight))).toMatchObject({
       form: "warm",
       played: 1,
-      lines: ["You win more after your first game: 100% against 0%."],
+      reasons: [{ label: "Game 2 and later", rate: 1, other: 0, more: true }],
     });
   });
 
@@ -130,12 +130,12 @@ describe("sessionForm", () => {
     expect(sessionForm(one, soonAfter(one))).toMatchObject({
       form: "cold",
       played: 1,
-      lines: ["You win less in your first 2 games: 5% against 100%."],
+      reasons: [{ label: "First 2 games of a session", other: 1, more: false }],
     });
     const two = [...session(20, 18, [true, true]), ...history];
     expect(sessionForm(two, soonAfter(two))).toMatchObject({
       form: "warm",
-      lines: ["You win more after your first 2 games: 100% against 9%."],
+      reasons: [{ label: "Game 3 and later", rate: 1, more: true }],
     });
   });
 
@@ -145,18 +145,21 @@ describe("sessionForm", () => {
       form: "tilted",
       played: 3,
       losses: 2,
-      lines: ["You win less after a loss: 0% against 50%.", "You win less from game 3 on: 0% against 50%."],
+      reasons: [
+        { label: "After a loss", rate: 0, other: 0.5, more: false },
+        { label: "Game 3 and later", rate: 0, other: 0.5, more: false },
+      ],
     });
   });
 
   test("is tired from the game where a long session costs the player", () => {
     const history = evenings([true, true, true, true, false, false]);
     const three = [...session(20, 18, [true, true, true]), ...history];
-    expect(sessionForm(three, soonAfter(three))).toMatchObject({ form: "steady", lines: [] });
+    expect(sessionForm(three, soonAfter(three))).toMatchObject({ form: "steady", reasons: [] });
     const four = [...session(20, 18, [true, true, true, true]), ...history];
     expect(sessionForm(four, soonAfter(four))).toMatchObject({
       form: "tired",
-      lines: ["You win less from game 5 on: 0% against 100%."],
+      reasons: [{ label: "Game 5 and later", rate: 0, other: 1, more: false }],
     });
   });
 
@@ -165,7 +168,7 @@ describe("sessionForm", () => {
     const history = [...late, ...evenings([true])];
     expect(sessionForm(history, new Date(2026, 0, 21, 1).getTime())).toMatchObject({
       form: "tired",
-      lines: ["You win less between midnight and 5 a.m.: 0% against 100%."],
+      reasons: [{ label: "Midnight to 5 a.m.", rate: 0, other: 1, more: false }],
     });
   });
 });

@@ -42,7 +42,7 @@ const games = (slug: string, results: boolean[]): GameRecord[] =>
   results.map((won) => game({ champion: slug, role: "MIDDLE", won }));
 
 describe("poolDoctor", () => {
-  test("names a thin, banned, one-damage-type pool and a weak link, and suggests a fix", () => {
+  test("names a banned, one-damage-type pool and a weak link, and suggests a fix", () => {
     const history = [
       ...games(
         "Ahri",
@@ -57,8 +57,7 @@ describe("poolDoctor", () => {
     expect(advice?.role).toBe("MIDDLE");
     expect(advice?.pool).toEqual(["Ahri", "Syndra"]);
     expect(advice?.notes).toEqual([
-      "You play Ahri and Syndra in Mid. With both gone you have no pick you know.",
-      "Ahri is banned in 20.0% of games. Keep a second pick ready.",
+      "Ahri is banned in 20.0% of games.",
       "All your Mid champions deal mostly magic damage.",
       "You win 25.0% on Ahri, against 75.0% on your other Mid champions.",
     ]);
@@ -87,9 +86,7 @@ describe("poolDoctor", () => {
 
   test("handles an empty pool, a physical one, and champions it does not know", () => {
     const scattered = ["Ahri", "Syndra", "Talon", "Akali", "Cassiopeia"].flatMap((slug) => games(slug, [true, false]));
-    expect(poolDoctor(scattered, catalog, { ...snapshot, total_matches: 0 })?.notes).toEqual([
-      "No champion you have played three games on in Mid.",
-    ]);
+    expect(poolDoctor(scattered, catalog, { ...snapshot, total_matches: 0 })?.notes).toEqual([]);
 
     const physical = [
       ...games("Talon", Array(6).fill(true)),

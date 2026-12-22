@@ -1,4 +1,3 @@
-import { wholePercent } from "./format";
 import type { GameRecord } from "./types";
 import { type Verdict, verdictOf } from "./verdict";
 
@@ -216,12 +215,27 @@ export interface SessionForm {
   form: Form;
   played: number;
   losses: number;
-  /** Why the form reads as it does, one sentence a reason; none when the record has nothing to tell. */
-  lines: string[];
+  /** Why the form reads as it does, from the player's own record; none when it has nothing to tell. */
+  reasons: Reason[];
 }
 
-const told = (more: boolean, when: string, s: Split) =>
-  `You win ${more ? "more" : "less"} ${when}: ${wholePercent(s.wins / s.games)} against ${wholePercent(s.otherWins / s.otherGames)}.`;
+/** One reason for the form: the situation the next game starts in, and how the player does in it. */
+export interface Reason {
+  /** The situation, as a label: "After a loss". */
+  label: string;
+  /** Their win rate in it, and in the rest of their games. */
+  rate: number;
+  other: number;
+  /** Whether they win more in it. */
+  more: boolean;
+}
+
+const told = (more: boolean, label: string, s: Split): Reason => ({
+  label,
+  rate: s.wins / s.games,
+  other: s.otherWins / s.otherGames,
+  more,
+});
 
 const rest = (s: Split): Split => ({ games: s.otherGames, wins: s.otherWins, otherGames: s.games, otherWins: s.wins });
 
@@ -236,19 +250,18 @@ export function sessionForm(newestFirst: GameRecord[], now: number): SessionForm
 
   if (bad.length > 0) {
     const form = cost("losing_streak") ? "tilted" : cost("long_session") || cost("late_night") ? "tired" : "cold";
-    return { form, ...session, lines: bad.map((t) => told(false, t.when, t)) };
+    return { form, ...session, reasons: bad.map((t) => told(false, t.label, t)) };
   }
   if (session.played === 0)
     return {
       form: "fresh",
       ...session,
-      lines: first && firstGames === "better" ? [told(true, first.when, first)] : [],
+      reasons: first && firstGames === "better" ? [told(true, first.label, first)] : [],
     };
   if (first && firstGames === "worse") {
-    const past = limits.cold === 1 ? "after your first game" : `after your first ${limits.cold} games`;
-    return { form: "warm", ...session, lines: [told(true, past, rest(first))] };
+    return { form: "warm", ...session, reasons: [told(true, `Game ${limits.cold + 1} and later`, rest(first))] };
   }
-  return { form: "steady", ...session, lines: [] };
+  return { form: "steady", ...session, reasons: [] };
 }
 
 export type DayPart = "morning" | "afternoon" | "evening" | "night";

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@solidjs/testing-library";
+import { cleanup, render, screen } from "@solidjs/testing-library";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { catalog, snapshot } from "./testing/fixtures";
 import { game } from "./testing/games";
@@ -28,14 +28,13 @@ describe("YourChampions", () => {
     expect(onOpen).toHaveBeenCalledWith("MonkeyKing");
     expect(document.querySelectorAll(".sparkline polyline")).toHaveLength(2);
     expect(screen.getByText("A new champion usually clicks for you around game 13.")).toBeTruthy();
-    const doctor = within(screen.getByRole("heading", { name: "Your Top pool" }).parentElement as HTMLElement);
     expect(
-      doctor.getByText(/is your only Top pick\. A ban on it leaves you on a champion you do not play\./),
-    ).toBeTruthy();
-    expect(doctor.queryByRole("list"), "one thing to say is a sentence").toBeNull();
+      screen.queryByRole("heading", { name: "Your Top pool" }),
+      "a one-champion pool is nothing to say",
+    ).toBeNull();
   });
 
-  test("says when the pool has no gap, and leaves supports' farm out", () => {
+  test("leaves the pool out when it has no gap, and supports' farm", () => {
     const games = [
       ...learning("Ahri", 12, 70, "UTILITY"),
       ...learning("MonkeyKing", 4, 70, "UTILITY"),
@@ -49,12 +48,12 @@ describe("YourChampions", () => {
       ],
     };
     render(() => <YourChampions games={games} catalog={wide} snapshot={{ ...snapshot, bans: [] }} />);
-    expect(screen.getByText("No gaps.")).toBeTruthy();
+    expect(document.querySelector(".pool-doctor")).toBeNull();
     expect(document.querySelectorAll(".curve .progress")).toHaveLength(0);
     expect(document.querySelector(".sparkline")).toBeNull();
   });
 
-  test("tells climbing and steady curves apart, and names a champion to try", () => {
+  test("tells climbing and steady curves apart, and names a champion that fits the pool", () => {
     const steady = Array.from({ length: 12 }, (_, i) =>
       game({ champion: "Lux", ended_at: 100 + i, won: true, cs: [...Array(9).fill(0), 70] }),
     );
@@ -78,15 +77,15 @@ describe("YourChampions", () => {
     const { unmount } = render(() => (
       <YourChampions games={games} catalog={wide} snapshot={{ ...snapshot, bans: [], rows }} />
     ));
-    expect(screen.queryByText(/^Try/)).toBeNull();
+    expect(screen.queryByText("Zed")).toBeNull();
     unmount();
 
     render(() => <YourChampions games={games} catalog={wide} snapshot={{ ...snapshot, bans: [], rows }} online />);
     expect(screen.getByText("Still climbing")).toBeTruthy();
     expect(screen.getByText("Steady from the start")).toBeTruthy();
     expect(screen.getByText(/All your Mid champions deal mostly magic damage/)).toBeTruthy();
-    expect(screen.getByText("Zed").closest("p")?.textContent).toBe(
-      "Try Zed. A mage like Ahri, deals physical damage, and wins 52.0% as Mid this patch.",
+    expect(screen.getByText("Zed").closest("li")?.textContent).toBe(
+      "ZedA mage like Ahri, deals physical damage, and wins 52.0% as Mid this patch.",
     );
   });
 });

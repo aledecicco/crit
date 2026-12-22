@@ -47,7 +47,8 @@ pub struct GameRecord {
     pub mode: GameMode,
     /// The enemy champion in the same role.
     pub opponent: Option<String>,
-    /// `None` when the game's end was not seen, as when the client closed first.
+    /// `None` when the game's end was not seen, as when the client closed first, and no scoreboard
+    /// kept since tells it.
     pub won: Option<bool>,
     pub seconds: u32,
     /// CS by the end of each minute, from minute 1.
@@ -107,6 +108,13 @@ impl GameRecord {
             Some(player) if !puuid.is_empty() => player.puuid == puuid,
             _ => champion == self.champion,
         }
+    }
+
+    /// Takes the result from the kept scoreboard, when the game's end was not seen and the
+    /// scoreboard tells how the player's team did.
+    fn settle(&mut self) {
+        let told = || self.teams.as_ref()?.iter().find(|t| t.players.iter().any(|p| p.me))?.won;
+        self.won = self.won.or_else(told);
     }
 }
 
@@ -299,10 +307,14 @@ pub struct History {
 }
 
 impl History {
-    /// A missing or unreadable file starts an empty history.
+    /// A missing or unreadable file starts an empty history. A game kept without its result takes
+    /// it from its scoreboard.
     #[must_use]
     pub fn load(path: &Path) -> Self {
-        std::fs::read(path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+        let mut history: Self =
+            std::fs::read(path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+        history.games.iter_mut().for_each(GameRecord::settle);
+        history
     }
 
     /// # Errors
@@ -333,7 +345,8 @@ impl History {
         true
     }
 
-    /// Keeps `teams` on the latest game with the client's id `game_id`, in place of any it had.
+    /// Keeps `teams` on the latest game with the client's id `game_id`, in place of any it had,
+    /// and the result they tell when the game's end was not seen.
     /// `false` when no such game is kept.
     pub fn keep_teams(&mut self, game_id: u64, teams: Teams) -> bool {
         let Some(game) = self.games.iter_mut().rev().find(|g| g.game_id == Some(game_id)) else { return false };
@@ -343,6 +356,7 @@ impl History {
             );
         }
         game.teams = Some(teams);
+        game.settle();
         true
     }
 
@@ -355,6 +369,7 @@ impl History {
             return false;
         }
         game.teams = Some(teams);
+        game.settle();
         true
     }
 
@@ -664,6 +679,39 @@ pub mod tests {
         assert!(!history.keep_teams(7, teams.clone()), "a game not kept");
         assert_eq!(history.games[0].teams, Some(teams));
         assert_eq!(history.games[1].teams, Some(Teams::default()), "the other game keeps its own");
+    }
+
+    #[test]
+    fn a_game_whose_end_was_not_seen_takes_its_result_from_the_scoreboard_kept_since() {
+        let ended = |mine: bool| -> Teams {
+            let side = |won, me| Team { won: Some(won), players: vec![Line { me, ..line("Ahri", 4) }] };
+            [side(!mine, false), side(mine, true)]
+        };
+        let unseen = |game_id: u32| GameRecord {
+            ended_at: game_id.into(),
+            game_id: Some(game_id.into()),
+            won: None,
+            ..played(20, 7)
+        };
+        let mut history = History::default();
+        history.record(unseen(1));
+        history.record(GameRecord { teams: None, ..unseen(2) });
+        history.record(GameRecord { won: Some(true), ..unseen(3) });
+        history.record(GameRecord { teams: Some(ended(true)), ..unseen(4) });
+
+        assert!(history.keep_teams(1, ended(false)));
+        assert!(history.fill_teams(2, ended(true)));
+        assert!(history.keep_teams(3, ended(false)));
+        let won: Vec<_> = history.games.iter().map(|g| g.won).collect();
+        assert_eq!(won, [Some(false), Some(true), Some(true), None], "the result the game itself showed stays");
+
+        // A game saved before the scoreboard told the result reads with it.
+        let path = std::env::temp_dir().join(format!("crit-history-{}.json", std::process::id()));
+        history.save(&path).unwrap();
+        let read = History::load(&path);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(read.games[3].won, Some(true));
+        assert_eq!(read.games[..3], history.games[..3]);
     }
 
     #[test]

@@ -12,7 +12,7 @@ import { Empty, failed, Skeleton } from "./States";
 import type { Catalog, DuelView, ProfileView, RankedEntry, Region, StatsSnapshot } from "./types";
 import { YourChampions } from "./YourChampions";
 import { YourDuels } from "./YourDuels";
-import { YourForm } from "./YourForm";
+import { YourPatterns } from "./YourPatterns";
 import { YourYear } from "./YourYear";
 
 interface Props {
@@ -26,10 +26,10 @@ interface Props {
   detail: Omit<Detail, "owner">;
   /**
    * The signed-in player's own games, when the profile is theirs: their year, badges, duels,
-   * champions and form lead the page, and the history is their games as the Games page lists them.
+   * champions and patterns lead the page, and the history is their games as the Games page lists them.
    */
   own?: Own;
-  /** Opens Insights, from the player's own form. */
+  /** Opens Insights, from the player's own patterns. */
   onInsights?: () => void;
   /** The player's own duels, for their seasons on their own profile. */
   duels?: DuelView | null;
@@ -109,7 +109,7 @@ export function ProfilePage(props: Props) {
                   online={props.detail.online}
                   onOpen={props.detail.onOpenChampion}
                 />
-                <YourForm games={own().records} now={now()} onInsights={props.onInsights} />
+                <YourPatterns games={own().records} onInsights={props.onInsights} />
               </>
             )}
           </Show>
