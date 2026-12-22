@@ -308,8 +308,13 @@ export interface ClearSplit {
 
 /** Something the Tab scoreboard just showed that makes the lane opponent stronger, with their champion's name. */
 export type Spike =
-  | { kind: "item"; champion: string; item: Item }
-  | { kind: "ultimate"; champion: string; level: number };
+  /** `early`: seconds ahead of when their champion usually has that many items; null when not early. */
+  | { kind: "item"; champion: string; item: Item; early: number | null }
+  /**
+   * `early`: seconds ahead of when their champion usually reaches that level; null when not early,
+   * and when the stats do not say. `ahead`: the player has not reached that level themself yet.
+   */
+  | { kind: "ultimate"; champion: string; level: number; early: number | null; ahead: boolean };
 
 export type Goal =
   | { kind: "cs_at_ten"; target: number }
@@ -363,6 +368,8 @@ export interface Benchmark {
   gold: Spread[];
   /** Seconds into the game when each core item was bought. */
   core_item_times: Spread[];
+  /** Seconds into the game when levels 6, 11 and 16 were reached. */
+  ultimate_times: Spread[];
 }
 
 export const REGIONS = [

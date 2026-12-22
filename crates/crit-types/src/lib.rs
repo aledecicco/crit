@@ -616,6 +616,10 @@ pub struct Benchmark {
     pub gold: Vec<Spread>,
     /// Seconds into the game when the first, second, third and fourth core items were bought.
     pub core_item_times: Vec<Spread>,
+    /// Seconds into the game when levels 6, 11 and 16 were reached: the ultimate and its ranks.
+    /// Empty from a server that does not keep them.
+    #[serde(default)]
+    pub ultimate_times: Vec<Spread>,
 }
 
 /// How a champion in one role fares against each lane opponent, and beside and against every

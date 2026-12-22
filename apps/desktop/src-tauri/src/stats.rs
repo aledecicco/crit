@@ -258,6 +258,7 @@ fn mock_benchmark(champion: ChampionId, role: Role, patch: &Patch, rank: RankFil
         cs: minutes().map(|m| spread((m - 1.5).max(0.0) * cs_rate)).collect(),
         gold: minutes().map(|m| spread(500.0 + m * gold_rate)).collect(),
         core_item_times: [11.0, 18.0, 24.0, 30.0].map(|m: f64| spread((m + jitter) * 60.0)).to_vec(),
+        ultimate_times: [7.0, 14.0, 22.0].map(|m: f64| spread((m + jitter) * 60.0)).to_vec(),
     }
 }
 

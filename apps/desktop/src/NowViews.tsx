@@ -154,15 +154,16 @@ export function DraftNow(props: {
     const all = [...new Set([...(own ? [own] : []), ...props.mainRoles.filter((r) => played.includes(r)), ...played])];
     return all.length > 0 ? all : [props.mainRoles[0] ?? "MIDDLE"];
   };
-  const pick = (slug: string, skin: number | null | undefined) => (
+  // A component, so the pick's art stands while the draft goes on around it.
+  const Pick = (pick: { slug: string; skin: number | null | undefined }) => (
     <section class="my-pick" aria-label="Your pick">
       <img
         class="stage-art"
         decoding="async"
-        src={championArt("splash", slug, ownSkin(props.favourites, slug, skin))}
+        src={championArt("splash", pick.slug, ownSkin(props.favourites, pick.slug, pick.skin))}
         alt=""
       />
-      <h2>{championName(props.catalog, slug)}</h2>
+      <h2>{championName(props.catalog, pick.slug)}</h2>
     </section>
   );
   return (
@@ -197,7 +198,7 @@ export function DraftNow(props: {
             catalog={props.catalog}
             rank={props.rank}
             roles={roles}
-            pick={pick}
+            pick={Pick}
           />
         )}
       </Show>
@@ -206,7 +207,7 @@ export function DraftNow(props: {
           <Show when={mine()}>
             {(c) => (
               <>
-                {pick(c().slug, me()?.skin)}
+                <Pick slug={c().slug} skin={me()?.skin} />
                 <ModeDraft select={props.select} catalog={props.catalog} part="bench" onOpen={props.onOpen} />
                 <Show when={hasNumbers(props.select.mode)}>
                   <BuildPanel
@@ -255,7 +256,7 @@ export function DraftNow(props: {
           <Show when={mine()}>
             {(c) => (
               <>
-                {pick(c().slug, me()?.skin)}
+                <Pick slug={c().slug} skin={me()?.skin} />
                 <BuildPanel
                   slug={c().slug}
                   version={props.catalog.version}
@@ -284,7 +285,7 @@ function DuelDraft(props: {
   catalog: Catalog;
   rank: RankFilter;
   roles: (slug: string) => Role[];
-  pick: (slug: string, skin: number | null | undefined) => JSX.Element;
+  pick: (pick: { slug: string; skin: number | null | undefined }) => JSX.Element;
 }) {
   const me = () => props.select.allies.find((p) => p.is_me);
   const shown = () => me()?.champion ?? null;
@@ -340,7 +341,7 @@ function DuelDraft(props: {
       <Show when={champion()}>
         {(c) => (
           <>
-            {props.pick(c().slug, me()?.skin)}
+            <props.pick slug={c().slug} skin={me()?.skin} />
             <Errored fallback={null}>
               <Loading fallback={null}>
                 <BuildPanel

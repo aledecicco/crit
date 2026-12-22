@@ -45,15 +45,22 @@ export function LiveGamePanel(props: Props) {
 
   const Team = (teamProps: { players: LivePlayer[]; label: string }) => (
     <ul class="team" aria-label={teamProps.label}>
-      <For each={teamProps.players}>
+      {/* A player is who they are for the whole game: their row, and the rank looked up for it, stay. */}
+      <For each={teamProps.players} keyed={(p) => (p.riot_id ? riotIdText(p.riot_id) : p.champion)}>
         {(player) => (
-          <li class={{ me: player.is_me }}>
-            <LaneMark lane={player.position} />
-            <button type="button" class="link pick" onClick={() => props.onOpen(player.champion)}>
-              <ChampionIcon catalog={props.catalog} slug={player.champion} skin={player.skin} size={32} decorative />
-              {name(player.champion)}
+          <li class={{ me: player().is_me }}>
+            <LaneMark lane={player().position} />
+            <button type="button" class="link pick" onClick={() => props.onOpen(player().champion)}>
+              <ChampionIcon
+                catalog={props.catalog}
+                slug={player().champion}
+                skin={player().skin}
+                size={32}
+                decorative
+              />
+              {name(player().champion)}
             </button>
-            <Show when={player.riot_id} fallback={<span class="dim">Bot</span>}>
+            <Show when={player().riot_id} fallback={<span class="dim">Bot</span>}>
               {(id) => (
                 <>
                   <button type="button" class="link" onClick={() => props.onOpenPlayer(riotIdText(id()))}>

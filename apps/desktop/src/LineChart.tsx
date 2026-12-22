@@ -53,14 +53,12 @@ export function LineChart(
       onPointerMove={follow}
       onPointerLeave={() => setRead(-1)}
     >
-      <For each={props.rules ?? []}>
-        {(rule, i) => (
-          <line class={rule.class} x1="0" x2={props.width} y1={drawn().rules[i()]} y2={drawn().rules[i()]} />
-        )}
+      <For each={props.rules ?? []} keyed={false}>
+        {(rule, i) => <line class={rule().class} x1="0" x2={props.width} y1={drawn().rules[i]} y2={drawn().rules[i]} />}
       </For>
       {/* Last first, so the line the pointer reads is drawn over the others. */}
-      <For each={props.lines.map((line, i) => ({ class: line.class, i })).reverse()}>
-        {(line) => <polyline class={line.class} points={drawn().lines[line.i]} />}
+      <For each={props.lines.map((line, i) => ({ class: line.class, i })).reverse()} keyed={(line) => line.i}>
+        {(line) => <polyline class={line().class} points={drawn().lines[line().i]} />}
       </For>
       <Show when={props.says && read() >= 0}>
         <line class="chart-mark" x1={drawn().xs[read()]} x2={drawn().xs[read()]} y1="0" y2={props.height} />

@@ -596,6 +596,7 @@ mod tests {
             cs: per_minute(8.0),
             gold: per_minute(400.0),
             core_item_times: vec![],
+            ultimate_times: vec![],
         }
     }
 

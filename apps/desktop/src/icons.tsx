@@ -1,4 +1,4 @@
-import { Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { tip } from "./Tooltip";
 import { ROLE_LABEL } from "./tier";
 import type { Role } from "./types";
@@ -69,6 +69,8 @@ export type IconName = keyof typeof PATHS;
 
 /** An icon is decoration beside its words; with a `label` it stands alone and is named by it. */
 export function Icon(props: { name: IconName; size?: number; label?: string }) {
+  // Drawn again only for another icon, not each time what names it is told again.
+  const name = createMemo(() => props.name);
   return (
     <svg
       class="icon"
@@ -83,7 +85,7 @@ export function Icon(props: { name: IconName; size?: number; label?: string }) {
       aria-label={props.label}
       aria-hidden={props.label ? undefined : "true"}
     >
-      {PATHS[props.name]()}
+      {PATHS[name()]()}
     </svg>
   );
 }

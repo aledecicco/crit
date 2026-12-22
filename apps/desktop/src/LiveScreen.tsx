@@ -197,11 +197,14 @@ export function LiveItems(props: { view: LiveView; version: string }) {
               </span>
               <span class="dim">{priced().gold ? `${whole(priced().gold)} gold to go` : "Gold in hand"}</span>
               <ul class="live-parts" aria-label="Its parts">
-                <For each={priced().parts}>
+                <For each={priced().parts} keyed={false}>
                   {(part) => (
-                    <li class={{ affordable: part.affordable, held: part.price === null }} ref={itemTip(part.item)}>
-                      <ItemIcon item={part.item} version={props.version} size={28} tip={false} />
-                      {part.price === null ? "Held" : whole(part.price)}
+                    <li
+                      class={{ affordable: part().affordable, held: part().price === null }}
+                      ref={itemTip(() => part().item)}
+                    >
+                      <ItemIcon item={part().item} version={props.version} size={28} tip={false} />
+                      {part().price === null ? "Held" : whole(part().price ?? 0)}
                     </li>
                   )}
                 </For>

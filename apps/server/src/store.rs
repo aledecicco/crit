@@ -561,6 +561,17 @@ impl Store {
         if cs.is_empty() {
             return None;
         }
+        // Levels are kept for later games only: each is told once half of those that have them,
+        // and never fewer than `MIN_BENCHMARK_GAMES`, reached it.
+        let levelled: Vec<&Pick> = timed.iter().copied().filter(|p| !p.ultimate_times.is_empty()).collect();
+        let reached = (levelled.len() / 2).max(MIN_BENCHMARK_GAMES);
+        let ultimate_times = (0..)
+            .map_while(|i| {
+                let mut at: Vec<f64> =
+                    levelled.iter().filter_map(|p| p.ultimate_times.get(i).map(|&t| f64::from(t))).collect();
+                (at.len() >= reached).then(|| Spread::of(&mut at)).flatten()
+            })
+            .collect();
         Some(Benchmark {
             champion,
             role,
@@ -569,6 +580,7 @@ impl Store {
             games: u32::try_from(timed.len()).unwrap_or(u32::MAX),
             gold: spreads(&|p| p.gold.iter().map(|&g| f64::from(g)).collect()),
             core_item_times: spreads(&|p| p.core_item_times.iter().map(|&t| f64::from(t)).collect()),
+            ultimate_times,
             cs,
         })
     }
@@ -1034,6 +1046,33 @@ pub mod tests {
         Store::open(&path).unwrap().mark_crawled("p", 5);
         assert!(Store::open(&path).unwrap().crawled_since("p", 5));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn benchmarks_say_when_the_ultimate_usually_comes_and_grows_once_enough_games_tell() {
+        let store = crawled().await;
+        let usual =
+            || store.benchmark(ChampionId(103), Role::Middle, &patch(), RankFilter::All).unwrap().ultimate_times;
+        assert_eq!(usual(), vec![], "one game with its levels is too few");
+
+        let ahri = game_fixture(1).await.unwrap().picks[0].clone();
+        for (id, levels) in [(10, vec![400, 800, 1300]), (11, vec![430, 850]), (12, vec![390])] {
+            let game = Game {
+                mode: GameMode::Rift,
+                id: format!("EUW1_{id}"),
+                patch: patch(),
+                seconds: 1_500,
+                day: 20_801,
+                picks: vec![Pick { ultimate_times: levels, ..ahri.clone() }],
+                bans: vec![],
+            };
+            store.insert_game(&game, RankFilter::Gold);
+        }
+        // Level 6 in four games (390, 400, 410, 430), level 11 in three (790, 800, 850), level 16 in one.
+        let told = usual();
+        assert_eq!(told.len(), 2, "{told:?}");
+        assert!((told[0].mid - 405.0).abs() < f64::EPSILON, "{:?}", told[0]);
+        assert!((told[1].mid - 800.0).abs() < f64::EPSILON, "{:?}", told[1]);
     }
 
     #[tokio::test]

@@ -113,9 +113,9 @@ export function BanHelp(props: Props) {
               <span>{ROLE_LABEL[r()]}</span>
             </span>
             <ol aria-label="Bans to consider">
-              <For each={bans()}>
+              <For each={bans()} keyed={(ban) => ban.champion}>
                 {(ban) => (
-                  <Show when={champion(ban.champion)}>
+                  <Show when={champion(ban().champion)}>
                     {(c) => (
                       <li>
                         <button
@@ -125,7 +125,7 @@ export function BanHelp(props: Props) {
                         >
                           <ChampionIcon catalog={props.catalog} slug={c().slug} size={32} decorative tip={false} />
                           <span class="name">{c().name}</span>
-                          <span class="dim">{why(ban)}</span>
+                          <span class="dim">{why(ban())}</span>
                         </button>
                       </li>
                     )}
@@ -292,9 +292,9 @@ function Picks(props: Props & { role: Role; missing: Damage | null }) {
               }
             >
               <ol class="suggestions">
-                <For each={picks()}>
+                <For each={picks()} keyed={(s) => s.champion}>
                   {(s) => (
-                    <Show when={champion(s.champion)}>
+                    <Show when={champion(s().champion)}>
                       {(c) => (
                         <li>
                           <ChampionIcon catalog={props.catalog} slug={c().slug} size={40} decorative />
@@ -307,18 +307,18 @@ function Picks(props: Props & { role: Role; missing: Damage | null }) {
                             {c().name}
                           </button>
                           <span class="why">
-                            {why(s).label}
+                            {why(s()).label}
                             <Show when={balances(c())}>
                               <span class="tag">Balances your damage</span>
                             </Show>
                           </span>
-                          <Show when={why(s).rate}>{(rate) => <b class="rate">{percent(rate())}</b>}</Show>
-                          <Show when={also(s, c()).length > 0}>
+                          <Show when={why(s()).rate}>{(rate) => <b class="rate">{percent(rate())}</b>}</Show>
+                          <Show when={also(s(), c()).length > 0}>
                             <span class="also">
-                              <For each={also(s, c())}>
+                              <For each={also(s(), c())} keyed={(more) => more.label}>
                                 {(more) => (
                                   <span>
-                                    {more.label} <b>{more.value}</b>
+                                    {more().label} <b>{more().value}</b>
                                   </span>
                                 )}
                               </For>

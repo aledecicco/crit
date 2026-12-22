@@ -331,9 +331,27 @@ fieldset {
   background: var(--bar);
   border-bottom: 1px solid var(--line);
 }
+/* The logo's block opens the bar and leads home. */
 .brand {
+  flex: none;
   height: 100%;
-  margin-right: 14px;
+  margin-right: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+}
+.brand img {
+  display: block;
+  height: 100%;
+  transition: filter 150ms;
+}
+.brand:hover img {
+  filter: brightness(1.12);
+}
+.brand:focus-visible {
+  outline-offset: -2px;
 }
 .sections {
   display: flex;
@@ -4704,6 +4722,7 @@ tbody tr:hover {
 .overlay-window,
 .overlay-window body {
   background: transparent;
+  overflow: hidden;
 }
 .overlay-window main {
   padding: 0;
@@ -4798,6 +4817,15 @@ tbody tr:hover {
   text-overflow: ellipsis;
   font-size: 22px;
   line-height: 1;
+}
+/* A spike that came early says so at the line's end, in the label's caps. */
+.overlay .spike .early {
+  flex: none;
+  margin-left: auto;
+  font: 700 12px var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-micro);
+  white-space: nowrap;
 }
 .overlay .goal.on_track .label,
 .overlay .goal.met .label {
@@ -5031,16 +5059,6 @@ tbody tr:hover {
   }
   .tab {
     padding: 0 10px;
-  }
-}
-
-@media (max-width: 1120px) {
-  /* The mark alone: the wordmark's room goes to the sections. */
-  .brand {
-    width: 55px;
-    margin-right: 6px;
-    object-fit: cover;
-    object-position: left center;
   }
 }
 

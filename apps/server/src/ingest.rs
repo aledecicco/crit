@@ -50,6 +50,10 @@ pub struct Pick {
     /// Seconds into the game each of `core_items` was bought.
     #[serde(default)]
     pub core_item_times: Vec<u32>,
+    /// Seconds into the game levels 6, 11 and 16 were reached, as far as the game went. Empty for
+    /// picks crawled before they were kept.
+    #[serde(default)]
+    pub ultimate_times: Vec<u32>,
     /// The first legendary of `core_items`: with the keystone, what a build is known by. `None`
     /// without one, and for picks crawled before it was kept.
     #[serde(default)]
@@ -207,6 +211,9 @@ struct Event {
     level_up_type: String,
     #[serde(default)]
     item_id: u32,
+    /// The level reached, of a `LEVEL_UP`.
+    #[serde(default)]
+    level: u8,
 }
 
 impl Match {
@@ -310,6 +317,11 @@ fn pick(p: &Participant, events: &[&Event], kinds: &ItemKinds, role: Role) -> Op
     let core_items = core.iter().map(|&(_, id)| id).collect();
     let first_legendary = core.iter().map(|&(_, id)| id).find(|id| kinds.legendary.contains(id));
     let core_item_times = core.iter().map(|&(time, _)| u32::try_from(time / 1000).unwrap_or(u32::MAX)).collect();
+    let ultimate_times = ULTIMATE_LEVELS
+        .iter()
+        .map_while(|&level| mine().find(|e| e.kind == "LEVEL_UP" && e.level >= level))
+        .map(|e| u32::try_from(e.timestamp / 1000).unwrap_or(u32::MAX))
+        .collect();
 
     let skills: Vec<u8> =
         mine().filter(|e| e.kind == "SKILL_LEVEL_UP" && e.level_up_type == "NORMAL").map(|e| e.skill_slot).collect();
@@ -325,6 +337,7 @@ fn pick(p: &Participant, events: &[&Event], kinds: &ItemKinds, role: Role) -> Op
         core_items,
         opponent: None,
         core_item_times,
+        ultimate_times,
         first_legendary,
         cs: Vec::new(),
         gold: Vec::new(),
@@ -344,6 +357,9 @@ fn damage(fields: &serde_json::Map<String, serde_json::Value>) -> Option<[u32; 3
         |kind: &str| fields.get(&format!("{kind}DamageDealtToChampions"))?.as_u64().and_then(|n| u32::try_from(n).ok());
     Some([of("physical")?, of("magic")?, of("true")?])
 }
+
+/// The levels a champion's ultimate comes and grows at.
+const ULTIMATE_LEVELS: [u8; 3] = [6, 11, 16];
 
 /// Pace is followed through the laning phase and mid game, where it says the most.
 pub const PACE_MINUTES: usize = 30;
@@ -435,6 +451,7 @@ pub mod tests {
                 core_items: vec![3020, 6655, 3089, 4645],
                 opponent: Some(ChampionId(61)),
                 core_item_times: vec![500, 700, 1100, 1300],
+                ultimate_times: vec![410, 790],
                 first_legendary: Some(6655),
                 cs: ahri.cs.clone(),
                 gold: ahri.gold.clone(),
@@ -446,6 +463,8 @@ pub mod tests {
         assert_eq!((ahri.cs[0], ahri.cs[9], ahri.gold[9]), (0, 59, 4500), "minions arrive after a minute and a half");
         assert_eq!(game.picks[2].cs[9], 68, "jungle camps count as CS");
         assert_eq!(game.picks[1].core_items, [3047], "everyone's purchases are their own");
+        assert_eq!(game.picks[1].ultimate_times, [455], "and their levels; none the timeline does not tell");
+        assert_eq!(game.picks[2].ultimate_times, [0u32; 0]);
         assert_eq!(game.picks[1].skill_priority, None, "one skill point says nothing");
         assert_eq!(game.bans.len(), 9, "the empty ban is left out");
 

@@ -11,6 +11,8 @@ import { Icon } from "./icons";
 import { useLean } from "./lean";
 import { verdict } from "./review";
 import { DEFAULT_PREFS, REST_OPACITY } from "./settings";
+import { share } from "./share";
+import { advance, type Queued, shownSpikes, spikeKey } from "./spikeQueue";
 import type { GoalProgress, Overlay as OverlayData, Spike } from "./types";
 import { WIDGETS, type Widget } from "./widgets";
 
@@ -27,7 +29,25 @@ export function Overlay(props: { widget: Widget }) {
   const [overlay, setOverlay] = createSignal<OverlayData | null>(null);
   const [held, setHeld] = createSignal(false);
   const [prefs, setPrefs] = createSignal(DEFAULT_PREFS);
-  const stops = [onOverlay(setOverlay), onOverlayHeld(setHeld), onSettings(setPrefs)];
+  // The spikes widget has room for two: more than that wait their turn in a queue, which moves on
+  // each time the game is told again and each second between.
+  const [queue, setQueue] = createSignal<Queued[]>([]);
+  const queued = props.widget === "spikes";
+  let standing: Spike[] = [];
+  const turn = () => setQueue((before) => share(before, advance(before, standing, Date.now())));
+  if (queued) {
+    const ticking = setInterval(turn, 1000);
+    onCleanup(() => clearInterval(ticking));
+  }
+  const stops = [
+    onOverlay((o) => {
+      setOverlay((before) => share(before, o));
+      standing = o?.spikes ?? [];
+      if (queued) turn();
+    }),
+    onOverlayHeld(setHeld),
+    onSettings(setPrefs),
+  ];
   fetchSettings().then(
     (p) => p && setPrefs(p),
     () => {},
@@ -44,7 +64,7 @@ export function Overlay(props: { widget: Widget }) {
     build: Build,
     spikes: Spikes,
     // The recap is the player's to turn off.
-    death: (p: { o: OverlayData }) => (
+    death: (p: { o: OverlayData; spikes: Spike[] }) => (
       <Show when={prefs().death_recap}>
         <Death o={p.o} />
       </Show>
@@ -55,12 +75,12 @@ export function Overlay(props: { widget: Widget }) {
     <Show when={overlay()}>
       {(o) => (
         <section
-          class={{ overlay: true, held: held(), alert: props.widget === "spikes" && o().spikes.length > 0 }}
+          class={{ overlay: true, held: held(), alert: queued && queue().length > 0 }}
           style={{ "--rest": String(REST_OPACITY[prefs().overlay_rest]) }}
           aria-label={WIDGETS[props.widget]}
           onMouseDown={drag}
         >
-          <Lines o={o()} />
+          <Lines o={o()} spikes={shownSpikes(queue())} />
         </section>
       )}
     </Show>
@@ -271,17 +291,16 @@ function Jungle(props: { o: OverlayData }) {
  * Power spikes, and only those: for a while after an enemy finishes a legendary item or reaches a
  * level their ultimate comes or grows at, the lane opponent's first, who, then what, each on a labelled line. Empty
  * the rest of the game. A spike keeps its rows while it stands, so it lands once, not each second.
+ * The widget's window has room for two: `spikes` are the ones whose turn it is (spikeQueue.ts).
  */
-function Spikes(props: { o: OverlayData }) {
+function Spikes(props: { o: OverlayData; spikes: Spike[] }) {
   return (
-    <For
-      each={props.o.spikes}
-      keyed={(spike) => `${spike.champion} ${spike.kind === "item" ? spike.item.id : `level ${spike.level}`}`}
-    >
+    <For each={props.spikes} keyed={spikeKey}>
       {(spike) => (
         <>
           <Line class="spike" label="Spike">
             <b>{spike().champion}</b>
+            <Show when={spikeEarly(spike())}>{(early) => <span class="early">{early()}</span>}</Show>
           </Line>
           <Show
             when={spikeItem(spike())}
@@ -294,7 +313,7 @@ function Spikes(props: { o: OverlayData }) {
           >
             {(item) => (
               <Line class="spike-what" label="Finished">
-                <ItemIcon item={item()} version={props.o.version} size={28} decorative tip={false} />
+                <ItemIcon item={item()} version={props.o.version} size={24} decorative tip={false} />
                 <b>{item().name}</b>
               </Line>
             )}
@@ -344,11 +363,11 @@ function Build(props: { o: OverlayData }) {
             </Line>
             <Show when={next().parts.length > 0}>
               <ol class="parts" aria-label="Its parts">
-                <For each={next().parts}>
+                <For each={next().parts} keyed={false}>
                   {(part) => (
-                    <li class={{ held: part.price === null, affordable: part.affordable }}>
-                      <ItemIcon item={part.item} version={props.o.version} size={20} />
-                      <Show when={part.price}>{(price) => <b>{whole(price())}</b>}</Show>
+                    <li class={{ held: part().price === null, affordable: part().affordable }}>
+                      <ItemIcon item={part().item} version={props.o.version} size={20} />
+                      <Show when={part().price}>{(price) => <b>{whole(price())}</b>}</Show>
                     </li>
                   )}
                 </For>
@@ -358,10 +377,10 @@ function Build(props: { o: OverlayData }) {
         )}
       </Show>
       <ol class="path" aria-label="Build path">
-        <For each={props.o.items}>
+        <For each={props.o.items} keyed={false}>
           {(entry) => (
-            <li class={{ owned: entry.owned, next: entry.item.id === nextItem() }}>
-              <ItemIcon item={entry.item} version={props.o.version} size={28} />
+            <li class={{ owned: entry().owned, next: entry().item.id === nextItem() }}>
+              <ItemIcon item={entry().item} version={props.o.version} size={28} />
             </li>
           )}
         </For>
@@ -377,6 +396,14 @@ const DEATH_GOALS = new Set<GoalProgress["goal"]["kind"] | undefined>(["deaths",
  * One line of the overlay, read in a glance: a label in the fixed first column, then a hero in Saira
  * caps, then at most a gap and a short dim detail.
  */
+/**
+ * What says a spike came early: by how long ahead of the usual, and for an ultimate without that,
+ * that the player lacks the level still.
+ */
+const spikeEarly = (spike: Spike) => {
+  if (spike.early !== null) return `${clock(spike.early)} early`;
+  return spike.kind === "ultimate" && spike.ahead ? "Before you" : null;
+};
 const spikeItem = (spike: Spike) => (spike.kind === "item" ? spike.item : null);
 const spikeLevel = (spike: Spike) => (spike.kind === "item" ? null : spike.level);
 

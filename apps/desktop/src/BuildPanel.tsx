@@ -39,7 +39,8 @@ export function BuildPanel(props: Props) {
   const [chosen, setChosen] = createSignal<Role | null>(null);
   const mode = () => props.mode ?? "rift";
   const laned = () => hasLanes(mode());
-  const role = () => (laned() ? (props.role ?? chosen() ?? (props.roles[0] as Role)) : null);
+  // A memo: the build is asked for again for another role, not each time the roles are told again.
+  const role = createMemo(() => (laned() ? (props.role ?? chosen() ?? (props.roles[0] as Role)) : null));
   const build = createMemo(() => fetchBuild(props.slug, role(), props.rank, mode()));
   // Set runes leave one build: the alternatives differ by their keystone.
   const builds = () => (props.locked ? [build()] : [build(), ...build().alternatives]);

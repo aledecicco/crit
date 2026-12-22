@@ -982,6 +982,11 @@ function benchmark(role: Role, rank: string, patch: string): Benchmark {
       { low: 720, mid: 810, high: 930 },
       { low: 1080, mid: 1200, high: 1380 },
     ],
+    ultimate_times: [
+      { low: 390, mid: 430, high: 480 },
+      { low: 780, mid: 860, high: 950 },
+      { low: 1200, mid: 1320, high: 1450 },
+    ],
   };
 }
 
@@ -1940,12 +1945,13 @@ export async function installPreview() {
           gold: { earned: 5420, expected: 4980, standing: "ahead" },
           level,
           vision: { score: 9, usual: { typical: { low: 8, mid: 11.4, high: 14 }, standing: "even" } },
-          // The enemy jungler a level up; Kraken Slayer just finished and their ultimate just come.
+          // The enemy jungler a level up; Kraken Slayer just finished, early, and their ultimate come first.
           opponent: { champion: "Kindred", level: level + (dead ? 2 : 1), cs: null },
           spikes: [
-            { kind: "item", champion: "Kindred", item: { id: 6672, name: "Kraken Slayer", gold: 3000 } },
-            { kind: "ultimate", champion: "Kindred", level: 6 },
-            { kind: "item", champion: "Zed", item: { id: 6692, name: "Eclipse", gold: 2900 } },
+            { kind: "item", champion: "Kindred", item: { id: 6672, name: "Kraken Slayer", gold: 3000 }, early: 95 },
+            { kind: "ultimate", champion: "Kindred", level: 6, early: 40, ahead: true },
+            { kind: "item", champion: "Zed", item: { id: 6692, name: "Eclipse", gold: 2900 }, early: null },
+            { kind: "ultimate", champion: "Zed", level: 6, early: null, ahead: true },
           ],
           dead: dead
             ? {

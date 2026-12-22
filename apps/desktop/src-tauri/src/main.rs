@@ -128,6 +128,9 @@ struct AppState {
     patch_notes: Mutex<HashMap<Patch, Arc<OnceCell<patch_notes::PatchNotes>>>>,
     /// The build the overlay follows, chosen once per game.
     overlay_build: Mutex<Option<OverlayPlan>>,
+    /// When a champion in a role usually spikes, for the enemies' power spikes: asked once a
+    /// champion and role, `None` where the stats have no answer.
+    usual_spikes: Mutex<HashMap<String, Option<overlay::UsualSpikes>>>,
     /// How often each badge is earned this patch, asked once a session.
     badge_rarity: OnceCell<Vec<crit_types::BadgeRarity>>,
 }
@@ -158,6 +161,7 @@ impl AppState {
             profiles: StatsSource::Mock,
             patch_notes: Mutex::default(),
             overlay_build: Mutex::default(),
+            usual_spikes: Mutex::default(),
             badge_rarity: OnceCell::new(),
         }
     }
@@ -263,10 +267,31 @@ impl AppState {
         let named = |slug: &str| {
             catalog.champions.iter().find(|c| c.slug == slug).map_or_else(|| slug.to_owned(), |c| c.name.clone())
         };
+        let seen = &overlay::Seen { usual: self.usual_spikes(game).await, ..seen.clone() };
         Ok(cached.as_ref().map(|(_, _, build, benchmark)| {
             overlay::derive(game, &catalog.version, name, free_ranks, build, store, benchmark.as_ref())
                 .seen(game, seen, store, named)
         }))
+    }
+
+    /// When each enemy's champion usually spikes, by champion: the ones the stats know.
+    async fn usual_spikes(&self, game: &LiveGame) -> std::collections::BTreeMap<String, overlay::UsualSpikes> {
+        let mut known = self.usual_spikes.lock().await;
+        let mut usual = std::collections::BTreeMap::new();
+        for line in game.enemies() {
+            let Some(role) = line.role else { continue };
+            let key = format!("{}/{}", line.champion, role.as_str());
+            if !known.contains_key(&key) {
+                let benchmark = self.benchmark(&line.champion, role, RankFilter::default()).await.ok().flatten();
+                let usual =
+                    benchmark.map(|b| overlay::UsualSpikes { items: b.core_item_times, ultimates: b.ultimate_times });
+                known.insert(key.clone(), usual);
+            }
+            if let Some(Some(times)) = known.get(&key) {
+                usual.insert(line.champion.clone(), times.clone());
+            }
+        }
+        usual
     }
 
     async fn benchmark(
@@ -691,6 +716,8 @@ impl GameLog {
             deaths,
             spiked,
             usual_vision: game.position.and_then(|role| history.usual_vision(owner, role, game.game_time)),
+            // The stats' to say: filled in where the overlay is made.
+            usual: std::collections::BTreeMap::new(),
         }
     }
 

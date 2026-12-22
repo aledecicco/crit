@@ -115,9 +115,9 @@ def write_svgs():
         (BRAND / name).write_text(text)
     (ICONS / "source.svg").write_text(files["crit-icon.svg"])
     (SITE / "favicon.svg").write_text(files["crit-icon-small.svg"])
-    # The header of the app and of the site: both are dark.
+    # The app's header takes the symbol alone; the site's, the lockup on its dark ground.
     APP.mkdir(exist_ok=True)
-    (APP / "logo.svg").write_text(files["crit-horizontal-on-dark.svg"])
+    (APP / "logo.svg").write_text(files["crit-symbol.svg"])
     (SITE / "logo.svg").write_text(files["crit-horizontal-on-dark.svg"])
 
 

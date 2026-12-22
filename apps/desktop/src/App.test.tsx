@@ -605,6 +605,28 @@ describe("App", () => {
     expect(sections.scrollLeft).toBe(40);
   });
 
+  test("the logo leads home, and the window's back and forward walk the pages the player opened", async () => {
+    serve();
+    const user = userEvent.setup();
+    render(() => <App />);
+    await openChampions(user);
+    await user.click(tab("Groups"));
+    await expect.poll(() => tab("Groups").getAttribute("aria-current")).toBe("page");
+
+    window.history.back();
+    await expect.poll(() => tab("Champions").getAttribute("aria-current")).toBe("page");
+    window.history.back();
+    await expect.poll(() => tab("Home").getAttribute("aria-current")).toBe("page");
+    window.history.forward();
+    await expect.poll(() => tab("Champions").getAttribute("aria-current")).toBe("page");
+
+    await user.click(screen.getByRole("button", { name: "Crit" }));
+    expect(await screen.findByRole("region", { name: "Play" })).toBeTruthy();
+    expect(tab("Home").getAttribute("aria-current")).toBe("page");
+    window.history.back();
+    await expect.poll(() => tab("Champions").getAttribute("aria-current")).toBe("page");
+  });
+
   test("opens a champion page from the list and comes back", async () => {
     serve();
     const user = userEvent.setup();
@@ -738,6 +760,26 @@ describe("App", () => {
     await emit("live-game", null);
     await user.click(tab("Home"));
     expect(await screen.findByRole("region", { name: "Play" })).toBeTruthy();
+  });
+
+  test("keeps each player's row, and the rank looked up for it, while the game tells its players again", async () => {
+    serve({ liveGame: loadingScreen() });
+    render(() => <App />);
+    const panel = within(await screen.findByRole("region", { name: "Live game" }));
+    expect(await panel.findAllByText("Gold II · 54 LP")).toHaveLength(2);
+    const rows = panel.getAllByRole("listitem");
+    const asked = calls.filter((c) => c.cmd === "profile").length;
+
+    await emit("live-game", loadingScreen());
+    await emit(
+      "live-game",
+      loadingScreen().map((p) => (p.is_me ? { ...p, skin: 15 } : p)),
+    );
+    await expect.poll(() => art("Your game")).toEqual(["splash/Ahri_15.jpg"]);
+    const after = panel.getAllByRole("listitem");
+    expect(after).toHaveLength(rows.length);
+    for (const [i, row] of after.entries()) expect(row, `row ${i}`).toBe(rows[i]);
+    expect(calls.filter((c) => c.cmd === "profile")).toHaveLength(asked);
   });
 
   test("reviews a game that just ended, until the player moves on to the next", async () => {
