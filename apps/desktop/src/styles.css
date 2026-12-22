@@ -5090,9 +5090,10 @@ tbody tr:hover {
   }
 }
 
-/* Groups: one Bar panel a group, its record in Paper, members in a table as the clock's. */
+/* Groups: one Bar panel a group. Its name and record across the top, then its players side by side,
+   each a card of the champion they play most here over what they play. */
 .groups .group {
-  max-width: 760px;
+  max-width: 1120px;
   margin: 16px 0;
   padding: 16px;
   background: var(--bar);
@@ -5105,51 +5106,117 @@ tbody tr:hover {
 }
 .group header h3 {
   margin: 0;
-  flex: 1;
+  font-size: 24px;
 }
 .group .record {
-  margin: 8px 0 12px;
-  font-variant-numeric: tabular-nums;
-}
-.group .run {
-  color: var(--dim);
-}
-.group table {
-  width: 100%;
-  border-collapse: collapse;
-}
-.group th,
-.group td {
-  padding: 8px 12px 8px 0;
-  text-align: left;
-  vertical-align: middle;
-  border-top: 1px solid var(--line);
-  font-weight: 400;
-}
-.group thead th {
-  border-top: 0;
-  color: var(--dim);
-  font-family: var(--display);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.group td {
-  color: var(--dim);
-}
-.group .plays {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 10px 0 14px;
+  font-family: var(--display);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: var(--track-label);
+}
+.group .share {
+  font-size: 52px;
+  line-height: 0.85;
+  letter-spacing: var(--track-display);
+}
+.group .record .wl {
+  font-size: 17px;
+}
+.group .run {
+  font-size: 17px;
+}
+.group .wl {
+  font-variant-numeric: tabular-nums;
+}
+.group .roster {
+  display: grid;
+  grid-template-columns: repeat(var(--players), minmax(0, 1fr));
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-variant-numeric: tabular-nums;
+}
+.group .member {
+  min-width: 0;
+  background: var(--raise);
+}
+/* A player's face: the art of their most played champion, their lane at the top, their name at the foot. */
+.group .face {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 176px;
+  padding: 10px 12px;
+  overflow: hidden;
+  isolation: isolate;
+  font-family: var(--display);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.group .face img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+}
+.group .face::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(rgb(12 13 18 / 0.7), transparent 30%, transparent 55%, rgb(12 13 18 / 0.94));
+}
+.group .lane {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  letter-spacing: var(--track-micro);
+}
+.group .player {
+  margin-top: auto;
+  overflow: hidden;
+  font-size: 24px;
+  line-height: 1.05;
+  letter-spacing: var(--track-name);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group .plays {
+  margin: 0;
+  padding: 4px 12px 6px;
+  list-style: none;
 }
 .group .plays li {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  min-height: 40px;
+  font: 700 17px var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-label);
+}
+.group .plays li + li {
+  border-top: 1px solid var(--line);
+}
+.group .champ {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group .plays .wl {
+  color: var(--dim);
 }
 .group h4 {
   margin: 16px 0 8px;
@@ -5170,18 +5237,35 @@ tbody tr:hover {
 .group .lineups li {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   color: var(--dim);
-  font-variant-numeric: tabular-nums;
+}
+.group .lineups .wl {
+  min-width: 52px;
+  color: var(--text);
+  font: 700 20px var(--display);
 }
 .group .lineups span {
-  margin-left: 8px;
+  margin-left: 10px;
 }
 .group .best {
   margin: 16px 0 0;
 }
 .group .shape {
   color: var(--dim);
+}
+/* Five stay side by side in the narrowest window: their cards give up padding for it. */
+@media (max-width: 900px) {
+  .group .face {
+    padding: 8px;
+  }
+  .group .plays {
+    padding: 4px 8px 6px;
+  }
+  .group .plays li {
+    gap: 6px;
+    font-size: 15px;
+  }
 }
 
 /* Duels. A challenge takes the whole window: two sides, a cut between them, a minute running out. */

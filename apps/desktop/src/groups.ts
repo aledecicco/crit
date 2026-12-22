@@ -11,12 +11,6 @@ export const wonShare = (r: GroupRecord) => (r.games === 0 ? null : Math.round((
 export const groupTitle = (g: Group) =>
   g.name ?? `With ${list(g.members.filter((m) => !m.me).map((m) => m.name || "a player"))}`;
 
-/** "14 games together: 9 won, 5 lost (64%)". */
-export function recordText(r: GroupRecord): string {
-  const games = plural(r.games, "game");
-  return `${games} together: ${r.wins} won, ${r.games - r.wins} lost (${wonShare(r)}%)`;
-}
-
 /** The run a group is on, told from two games up: "3 wins in a row". */
 export function streakText(streak: number): string | null {
   const n = Math.abs(streak);

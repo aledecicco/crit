@@ -24,8 +24,14 @@ const found = (name: string | null): Groups => ({
   alone: { games: 10, wins: 4 },
 });
 
+/** Each player of a group as their card reads: the lane, the name, and what they play with its won–lost. */
+const players = (card: HTMLElement) =>
+  [...card.querySelectorAll(".member")].map((m) =>
+    [".lane", ".player", ".plays"].map((part) => m.querySelector(part)?.textContent?.trim() ?? ""),
+  );
+
 describe("GroupsPage", () => {
-  it("shows each group's record, run and what its members play, and names it", async () => {
+  it("shows each group's record, run and its players side by side over what they play, and names it", async () => {
     const user = userEvent.setup();
     let name: string | null = null;
     mockIPC((cmd, args) => {
@@ -37,17 +43,20 @@ describe("GroupsPage", () => {
       }
       throw new Error(`unexpected ${cmd}`);
     });
-    const { getByRole, getByText, getAllByRole, getByLabelText } = render(() => <GroupsPage catalog={catalog} />);
+    const { getByRole, getByText, getByLabelText } = render(() => <GroupsPage catalog={catalog} />);
     const card = await waitFor(() => getByRole("region", { name: "With Mako" }));
     expect(getByText("On your own: 10 games, 40% won.")).toBeTruthy();
-    expect(card.querySelector(".record")?.textContent).toBe("5 games together: 3 won, 2 lost (60%) · 2 wins in a row");
-    const rows = getAllByRole("row").map((r) => [...r.children].map((c) => c.textContent?.trim()));
-    expect(rows.slice(1)).toEqual([
-      ["You", "Mid", "Ahri 3–2"],
-      ["Mako", "Top", "Wukong 3–1"],
+    expect(card.querySelector(".record")?.textContent).toBe("60%5 games · 3 won · 2 lost2 wins in a row");
+    expect(players(card)).toEqual([
+      ["Mid", "You", "Ahri3–2"],
+      ["Top", "Mako", "Wukong3–1"],
+    ]);
+    expect([...card.querySelectorAll(".face img")].map((i) => i.getAttribute("src")?.split("/").pop())).toEqual([
+      "Ahri_0.jpg",
+      "MonkeyKing_0.jpg",
     ]);
 
-    expect(card.querySelector(".lineups")?.textContent).toBe("Played more than onceAhri, Wukong 2–1");
+    expect(card.querySelector(".lineups")?.textContent).toBe("Played more than once2–1Ahri, Wukong");
     expect(card.querySelector(".best")?.textContent).toBe("Best here: your Ahri 3–2, Mako's Wukong 3–1.");
 
     await user.click(getByRole("button", { name: "Name it" }));
@@ -84,13 +93,13 @@ describe("GroupsPage", () => {
     group.lineups = [{ picks: [9999, 62], games: 3, wins: 1 }];
     group.streak = 0;
     mockIPC(() => bare);
-    const { findAllByRole, container } = render(() => <GroupsPage catalog={catalog} />);
-    const rows = (await findAllByRole("row")).map((r) => [...r.children].map((cell) => cell.textContent?.trim()));
-    expect(rows.slice(1)).toEqual([
-      ["A player", "", "#9999 1–3"],
-      ["Mako", "Top", ""],
+    const { findByRole, container } = render(() => <GroupsPage catalog={catalog} />);
+    expect(players(await findByRole("region"))).toEqual([
+      ["", "A player", "#99991–3"],
+      ["Top", "Mako", ""],
     ]);
-    expect(container.textContent).toContain("#9999, Wukong 1–2");
+    expect(container.querySelector(".face img")).toBeNull();
+    expect(container.textContent).toContain("1–2#9999, Wukong");
   });
 
   it("shows no groups when the match history cannot be read", async () => {

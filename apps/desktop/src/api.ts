@@ -252,7 +252,8 @@ export type ArtKind = "splash" | "centered" | "loading" | "tiles";
  * has no art of its own, so Crit reads every skin as the one a chroma colours.
  */
 export const championArt = (kind: ArtKind, slug: string, skin: number | null = null) =>
-  `${DDRAGON}/img/champion/${kind}/${slug}_${skin ?? 0}.jpg`;
+  // Riot files Fiddlesticks' art alone under another spelling of its name.
+  `${DDRAGON}/img/champion/${kind}/${slug === "Fiddlesticks" ? "FiddleSticks" : slug}_${skin ?? 0}.jpg`;
 
 /** The player's kills in each clip of a game, in the order the clips are filmed. */
 export const fetchClipKills = (gameId: number) => invoke<number[]>("clip_kills", { gameId });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aloneText, bestPicks, groupTitle, recordText, streakText, wonShare } from "./groups";
+import { aloneText, bestPicks, groupTitle, streakText, wonShare } from "./groups";
 import type { Group } from "./types";
 
 const member = (name: string, me = false): Group["members"][number] => ({ name, me, role: null, champions: [] });
@@ -20,9 +20,8 @@ describe("groups", () => {
     expect(groupTitle(group(null, ["Mako", "Juniper", "Pidge"]))).toBe("With Mako, Juniper and Pidge");
   });
 
-  it("tells a record in games, wins, losses and a share", () => {
-    expect(recordText({ games: 14, wins: 9 })).toBe("14 games together: 9 won, 5 lost (64%)");
-    expect(recordText({ games: 1, wins: 0 })).toBe("1 game together: 0 won, 1 lost (0%)");
+  it("tells the share of games won", () => {
+    expect(wonShare({ games: 14, wins: 9 })).toBe(64);
     expect(wonShare({ games: 0, wins: 0 })).toBeNull();
   });
 
