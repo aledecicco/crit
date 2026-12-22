@@ -50,7 +50,8 @@ const mostPlayed = <T>(values: T[]): T | null => {
  */
 export function curves(newestFirst: GameRecord[]): Curve[] {
   const byChampion = new Map<string, GameRecord[]>();
-  for (const g of [...newestFirst].reverse()) byChampion.set(g.champion, [...(byChampion.get(g.champion) ?? []), g]);
+  // Each champion's games oldest first; of two played as often, the one played last stays ahead.
+  for (const g of newestFirst) byChampion.set(g.champion, [g, ...(byChampion.get(g.champion) ?? [])]);
   return [...byChampion]
     .map(([champion, games]) => {
       const role = mostPlayed(games.flatMap((g) => (g.role ? [g.role] : [])));

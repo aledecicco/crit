@@ -754,18 +754,36 @@ footer p {
 .session:is(.cold, .tilted, .tired) .pips li.on {
   background: var(--rose);
 }
-/* Why the form reads as it does, from the player's own games: rose-framed when they do worse. */
-.form-lines {
+/* Why the form reads as it does, from the player's own games: each reason a smaller lower third
+   under the form's, the rate in the side colour of which way it goes, the rate otherwise beside it. */
+.form-reasons {
+  display: grid;
+  gap: 4px;
   margin: 0;
-  padding: 8px 12px;
+  padding: 0;
   list-style: none;
-  max-width: 60ch;
-  background: rgb(12 13 18 / 0.85);
-  border: 1px solid var(--blue);
-  font-size: 13px;
 }
-.form-lines:is(.cold, .tilted, .tired) {
-  border-color: var(--rose);
+.form-reasons li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.form-reasons .third {
+  font-size: 14px;
+}
+.form-reasons .third > span:first-child {
+  color: var(--dim);
+  letter-spacing: var(--track-label);
+}
+.form-reasons .third .rate {
+  margin-left: 1px;
+  font-variant-numeric: tabular-nums;
+}
+.form-reasons .more .rate {
+  color: var(--blue-ink);
+}
+.form-reasons .less .rate {
+  color: var(--rose);
 }
 .stage .meta {
   margin: 0;
@@ -935,7 +953,7 @@ footer p {
   column-gap: 8px;
   row-gap: 4px;
   width: 100%;
-  height: 136px;
+  height: 168px;
   padding: 10px 12px;
   border: 0;
   overflow: hidden;
@@ -1005,9 +1023,6 @@ footer p {
 .pool-note .sparkline {
   flex: none;
   width: 72px;
-}
-.your-champions .pool-card {
-  height: 168px;
 }
 .your-champions > p {
   margin: 0;
@@ -4120,10 +4135,32 @@ tbody tr:hover {
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }
+/* The pool's read: each thing said a panel, the champion that fits it the last, the row filled. */
+.pool-doctor ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pool-doctor li {
+  padding: 12px 14px;
+  background: var(--bar);
+}
 .pool-doctor .suggestion {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 10px;
+}
+.pool-doctor .suggestion img {
+  flex: none;
+}
+.pool-doctor .suggestion strong {
+  display: block;
+  font: 700 18px / 1.1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-name);
 }
 
 .insights section {
@@ -4324,16 +4361,33 @@ tbody tr:hover {
   color: var(--ground);
   white-space: nowrap;
 }
-/* Your form: the form read as Play wears it, the player's patterns grouped by which way they go,
-   then the way to Insights. */
-.your-form .form-lines {
-  margin-top: 8px;
+/* Your patterns: the way to Insights at the title's end, then the verdicts as one row that fills
+   the page, however many there are. */
+.your-patterns > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
 }
-.your-form > .link {
+.your-patterns .link {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-top: 12px;
+}
+.your-patterns .verdicts {
+  display: flex;
+  flex-wrap: wrap;
+}
+.your-patterns .verdict-tile {
+  flex: 1 1 150px;
+}
+/* A label that runs to two lines leaves the numbers of the row on one line. */
+.your-patterns .tile-label:first-child {
+  min-height: 2.2em;
+}
+.your-patterns .tile-hero {
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
 /* Verdicts: a finding with its win rate as the hero, called better or worse in the side colours. */
 .verdicts {
@@ -4660,8 +4714,9 @@ tbody tr:hover {
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   padding: 8px 10px;
-  background: rgb(12 13 18 / 0.86);
-  border-top: 3px solid var(--live);
+  background: rgb(12 13 18 / 0.94);
+  /* Paper, as a lower third's block: Live Red is kept for the spike, which is a warning. */
+  border-top: 3px solid var(--text);
   font-size: 13px;
   /* Faint over the game until Tab holds it forward: how faint is the player's setting. */
   opacity: var(--rest, 0.55);
@@ -5091,7 +5146,8 @@ tbody tr:hover {
 }
 
 /* Groups: one Bar panel a group. Its name and record across the top, then its players side by side,
-   each a card of the champion they play most here over what they play. */
+   each a card of the champion they play most here over what they play. The faces stand as one
+   band cut on the diagonal, a thin seam of the panel between each two, from two players to five. */
 .groups .group {
   max-width: 1120px;
   margin: 16px 0;
@@ -5141,9 +5197,13 @@ tbody tr:hover {
   padding: 0;
   list-style: none;
 }
+.group .roster {
+  --cut: 36px;
+  --seam: 4px;
+}
 .group .member {
   min-width: 0;
-  background: var(--raise);
+  background: linear-gradient(transparent 176px, var(--raise) 0);
 }
 /* A player's face: the art of their most played champion, their lane at the top, their name at the foot. */
 .group .face {
@@ -5158,6 +5218,27 @@ tbody tr:hover {
   font-family: var(--display);
   font-weight: 700;
   text-transform: uppercase;
+  /* Each face leans into the next one's column and is cut where the next begins: its right edge
+     runs down the same diagonal as the next face's left, a seam short of it. */
+  margin-right: calc(-1 * (var(--cut) + 4px));
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--seam)) 0, calc(100% - var(--cut) - var(--seam)) 100%, 0 100%);
+}
+.group .member:first-child .face {
+  clip-path: polygon(0 0, calc(100% - var(--seam)) 0, calc(100% - var(--cut) - var(--seam)) 100%, 0 100%);
+}
+.group .member:last-child .face {
+  margin-right: 0;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%);
+}
+.group .member:only-child .face {
+  clip-path: none;
+}
+/* The lane clears the cut corner at the top left, the name the one at the bottom right. */
+.group .member:not(:first-child) .lane {
+  padding-left: var(--cut);
+}
+.group .member:not(:last-child) .player {
+  padding-right: calc(var(--cut) + var(--seam));
 }
 .group .face img {
   position: absolute;
@@ -5254,8 +5335,19 @@ tbody tr:hover {
 .group .shape {
   color: var(--dim);
 }
+/* Five side by side set what they play a size down, so a long champion name still reads whole. */
+.group .roster:has(> :nth-child(5)) .plays {
+  padding: 4px 8px 6px;
+}
+.group .roster:has(> :nth-child(5)) .plays li {
+  gap: 6px;
+  font-size: 15px;
+}
 /* Five stay side by side in the narrowest window: their cards give up padding for it. */
 @media (max-width: 900px) {
+  .group .roster {
+    --cut: 24px;
+  }
   .group .face {
     padding: 8px;
   }

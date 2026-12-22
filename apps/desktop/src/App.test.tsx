@@ -83,6 +83,14 @@ const fennec: Me = {
   solo: { tier: "EMERALD", division: 2, league_points: 64, wins: 88, losses: 79 },
 };
 
+/** Ten sessions of a win then three losses, a day apart, newest first: enough to show a pattern. */
+const patterned = () =>
+  Array.from({ length: 10 }, (_, d) =>
+    [true, false, false, false]
+      .map((won, i) => game({ ended_at: NOW - (d * 24 + 3) * 3_600_000 + i * 1_800_000, seconds: 1_800, won }))
+      .reverse(),
+  ).flat();
+
 function serve(
   handlers: {
     stats?: (rank: RankFilter) => StatsResponse;
@@ -396,7 +404,7 @@ describe("App", () => {
   });
 
   test("opens the player's own profile from their icon at the right of the bar, a figure in its place without one", async () => {
-    serve({ games: [game({ ended_at: NOW - 3 * 3_600_000 })] });
+    serve({ games: patterned() });
     const user = userEvent.setup();
     const { unmount } = render(() => <App now={() => NOW} />);
     const face = () => profileTab().querySelector("img");
@@ -410,7 +418,7 @@ describe("App", () => {
     expect(profileTab().getAttribute("aria-current")).toBe("page");
     expect(screen.queryByRole("region", { name: "Your duels" }), "duels are under construction").toBeNull();
     await user.click(
-      within(screen.getByRole("region", { name: "Your form" })).getByRole("button", { name: "All insights" }),
+      within(screen.getByRole("region", { name: "Your patterns" })).getByRole("button", { name: "All insights" }),
     );
     expect(tab("Insights").getAttribute("aria-current")).toBe("page");
     unmount();
@@ -424,7 +432,7 @@ describe("App", () => {
 
   test("shows the player's duel seasons on their own profile, wherever it opens from", async () => {
     openConstruction();
-    serve({ games: [game({ ended_at: NOW - 3_600_000 })] });
+    serve({ games: patterned() });
     const user = userEvent.setup();
     render(() => <App now={() => NOW} />);
     await expect.poll(() => calls.some((c) => c.cmd === "duel_view")).toBe(true);

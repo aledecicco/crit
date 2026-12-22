@@ -385,7 +385,7 @@ describe("ProfilePage", () => {
         .getAllByRole("region")
         .map((r) => r.getAttribute("aria-label"))
         .filter((name) => name?.startsWith("Your ")),
-    ).toEqual(["Your year", "Your badges", "Your duels", "Your champions", "Your form"]);
+    ).toEqual(["Your year", "Your badges", "Your duels", "Your champions"]);
     // Their recorded games, then their game Crit did not record, newest first, as on the Games page.
     const rows = [...(await history()).querySelectorAll(":scope > .game-row")] as HTMLElement[];
     expect(rows).toHaveLength(records.length + 1);
@@ -413,7 +413,7 @@ describe("ProfilePage", () => {
     expect(screen.queryByRole("region", { name: "Your year" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Your duels" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Your champions" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "Your form" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Your patterns" })).toBeNull();
   });
 
   test("leaves Your duels off the player's own profile without their duels", async () => {
@@ -421,7 +421,7 @@ describe("ProfilePage", () => {
     page({
       own: { region: "EUW1", records: [game({ ended_at: Date.now() - 1_800_000 })], timelines: [], matches: [] },
     });
-    expect(await screen.findByRole("region", { name: "Your form" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Your champions" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Your duels" })).toBeNull();
   });
 

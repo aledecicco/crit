@@ -152,7 +152,8 @@ describe("PlayButton", () => {
     ));
     expect((await screen.findByText("Tilted")).className, "a form word, not a game count").toBe("form");
     expect(screen.getByText("Game 4 this session").className).toBe("session-game");
-    expect(screen.getByText("You win less after a loss: 0% against 50%.")).toBeTruthy();
+    expect(screen.getByText("After a loss").closest("li")?.textContent).toBe("After a loss0%50% otherwise");
+    expect(screen.getByText("After a loss").closest("li")?.className).toBe("less");
     expect(document.querySelector(".session")?.className).toBe("session tilted");
     await waitFor(async () => expect((await button()).className).toBe("play-button idle tilted"));
     expect(((await button()) as HTMLButtonElement).disabled, "a warning, never a block").toBe(false);

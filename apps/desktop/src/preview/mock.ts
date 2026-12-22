@@ -488,7 +488,7 @@ const SESSIONS = [
 const SESSION_HOURS = [10, 14, 19, 21];
 
 /**
- * Older games in sessions of six, one session a day from four days back, for Your form and
+ * Older games in sessions of six, one session a day from four days back, for Your patterns and
  * Insights: wins farm well and die late, losses farm less and die early.
  */
 function history(now: number): GameRecord[] {

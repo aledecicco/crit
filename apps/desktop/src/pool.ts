@@ -7,8 +7,6 @@ import type { Catalog, ChampionSummary, GameRecord, Role, StatsSnapshot } from "
 export const MIN_ROLE_GAMES = 10;
 /** Games on a champion, in the main role, that make it part of the pool. */
 export const POOL_GAMES = 3;
-/** A pool smaller than this is one ban away from trouble. */
-export const DEPTH = 3;
 /** Ban rate from which a pool champion needs a backup. */
 export const BAN_RATE = 0.15;
 /** Games on a champion before its result is compared with the rest of the pool. */
@@ -62,21 +60,10 @@ export function poolDoctor(newestFirst: GameRecord[], catalog: Catalog, snapshot
   const label = ROLE_LABEL[role];
   const notes: string[] = [];
 
-  // A thin pool is said by what it costs: the champions by name, and what a ban on them leaves.
-  const [first, second] = champions;
-  if (pool.length < DEPTH) {
-    notes.push(
-      first && second
-        ? `You play ${first.name} and ${second.name} in ${label}. With both gone you have no pick you know.`
-        : first
-          ? `${first.name} is your only ${label} pick. A ban on it leaves you on a champion you do not play.`
-          : `No champion you have played three games on in ${label}.`,
-    );
-  }
   for (const c of champions) {
     const banned = snapshot.bans.find(([id]) => id === c.id)?.[1] ?? 0;
     const rate = snapshot.total_matches > 0 ? banned / snapshot.total_matches : 0;
-    if (rate >= BAN_RATE) notes.push(`${c.name} is banned in ${percent(rate)} of games. Keep a second pick ready.`);
+    if (rate >= BAN_RATE) notes.push(`${c.name} is banned in ${percent(rate)} of games.`);
   }
   const allMagic = champions.length >= 2 && champions.every(magical);
   const allPhysical = champions.length >= 2 && champions.every((c) => !magical(c));
