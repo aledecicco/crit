@@ -177,6 +177,9 @@ pub struct Seen {
     pub spiked: Vec<Spiked>,
     /// The player's own vision score by this moment in their games in the role, once enough say.
     pub usual_vision: Option<Spread>,
+    /// When each enemy's champion usually spikes, by Data Dragon's champion id: the ones the
+    /// stats know.
+    pub usual: BTreeMap<String, UsualSpikes>,
 }
 
 impl Overlay {
@@ -194,7 +197,7 @@ impl Overlay {
             clear: seen.clear,
             vision: Some(vision(game, seen.usual_vision)),
             opponent: opponent(game, &name),
-            spikes: spikes(game, &seen.spiked, store, &name),
+            spikes: spikes(game, &seen.spiked, &seen.usual, store, &name),
             dead: dead(game, &seen.deaths, &name),
             ..self
         }
@@ -243,14 +246,39 @@ pub struct Opponent {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Spike {
-    /// They finished a legendary item.
+    /// They finished one of their first legendary items.
     Item {
         /// Their champion's name.
         champion: String,
-        item: Item,
+        item: Box<Item>,
+        /// Seconds ahead of when their champion usually has that many items, when it came earlier
+        /// than for three in four of its players.
+        early: Option<f64>,
     },
     /// Their ultimate came, or grew a rank.
-    Ultimate { champion: String, level: u8 },
+    Ultimate {
+        champion: String,
+        level: u8,
+        /// Seconds ahead of when their champion usually reaches that level, when it came earlier
+        /// than for three in four of its players.
+        early: Option<f64>,
+        /// The player has not reached that level themself yet.
+        ahead: bool,
+    },
+}
+
+/// When an enemy's champion usually spikes, in seconds into the game, as far as the stats know.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct UsualSpikes {
+    /// Its first, second and third item.
+    pub items: Vec<Spread>,
+    /// Levels 6, 11 and 16.
+    pub ultimates: Vec<Spread>,
+}
+
+/// How far ahead of `usual` something came `at`, when that is before its low end.
+fn early(at: f64, usual: Option<&Spread>) -> Option<f64> {
+    usual.filter(|u| at <= u.low).map(|u| u.mid - at)
 }
 
 /// The player waiting to respawn, and the death they are waiting out.
@@ -268,6 +296,8 @@ pub struct Dead {
 pub const FINISHED_FOR: f64 = 45.0;
 /// Seconds it warns of any other enemy's: shorter, since five of them spike five times as often.
 pub const OTHERS_FOR: f64 = 20.0;
+/// How many of an enemy's legendary items are a power spike: a fourth changes little.
+pub const SPIKE_ITEMS: usize = 3;
 /// Gold from which an item that builds into nothing is a legendary. Data Dragon marks no rarity.
 /// Every legendary costs 2,200 or more (support items are the cheapest), and no other finished
 /// item more than 1,500 (Mejai's Soulstealer). Recipe depth would not do: Infinity Edge and
@@ -287,11 +317,14 @@ fn opponent(game: &LiveGame, name: impl Fn(&str) -> String) -> Option<Opponent> 
 }
 
 /// The enemies' power spikes that still stand, the lane opponent's first and then top to support:
-/// for each, the latest legendary they got and still hold, then the level their ultimate came or
-/// grew at. The lane opponent's stand `FINISHED_FOR` seconds, the others' `OTHERS_FOR`.
+/// for each, the latest legendary they got and still hold, while it is one of their first
+/// `SPIKE_ITEMS`, then the level their ultimate came or grew at. The lane opponent's stand
+/// `FINISHED_FOR` seconds, the others' `OTHERS_FOR`. An item or an ultimate is early when it came
+/// before the low end of `usual` for it; an ultimate is ahead until the player has the level too.
 fn spikes(
     game: &LiveGame,
     spiked: &[Spiked],
+    usual: &BTreeMap<String, UsualSpikes>,
     store: &BTreeMap<u32, Item>,
     name: impl Fn(&str) -> String,
 ) -> Vec<Spike> {
@@ -306,18 +339,37 @@ fn spikes(
                 .iter()
                 .rev()
                 .filter(|s| s.champion == line.champion && s.at >= game.game_time - stands)
-                .map(|s| s.what)
+                .map(|s| (s.at, s.what))
         };
-        let item = recent().find_map(|what| match what {
-            What::Item(id) if line.items.contains(&id) => store.get(&id).filter(|i| legendary(i)),
-            _ => None,
-        });
-        let level = recent().find_map(|what| match what {
-            What::Ultimate(level) => Some(level),
+        // The legendaries they hold: the latest is their first, second or third, or no spike.
+        let held = line.items.iter().filter(|id| store.get(id).is_some_and(legendary)).count();
+        let item = recent()
+            .find_map(|(at, what)| match what {
+                What::Item(id) if line.items.contains(&id) => {
+                    store.get(&id).filter(|i| legendary(i)).map(|item| (at, item))
+                }
+                _ => None,
+            })
+            .filter(|_| held <= SPIKE_ITEMS);
+        let level = recent().find_map(|(at, what)| match what {
+            What::Ultimate(level) => Some((at, level)),
             What::Item(_) => None,
         });
-        standing.extend(item.map(|item| Spike::Item { champion: name(&line.champion), item: item.clone() }));
-        standing.extend(level.map(|level| Spike::Ultimate { champion: name(&line.champion), level }));
+        let usual = usual.get(&line.champion);
+        standing.extend(item.map(|(at, item)| {
+            let usually = usual.and_then(|u| u.items.get(held.checked_sub(1)?));
+            Spike::Item { champion: name(&line.champion), item: Box::new(item.clone()), early: early(at, usually) }
+        }));
+        standing.extend(level.map(|(at, level)| {
+            let rank = crate::spikes::ULTIMATE_LEVELS.iter().position(|&l| l == level);
+            let usually = usual.and_then(|u| u.ultimates.get(rank?));
+            Spike::Ultimate {
+                champion: name(&line.champion),
+                level,
+                early: early(at, usually),
+                ahead: game.level < level,
+            }
+        }));
     }
     standing
 }
@@ -685,6 +737,7 @@ mod tests {
             cs: (1..=20).map(|m| spread(f64::from(m) * 7.0)).collect(),
             gold: vec![],
             core_item_times: vec![],
+            ultimate_times: vec![],
         }
     }
 
@@ -888,7 +941,7 @@ mod tests {
         let (_, spikes) =
             seen(vec![jarvan(What::Item(6698)), jarvan(What::Item(1036)), jarvan(What::Ultimate(6))]).await;
         assert!(
-            matches!(&spikes[..], [Spike::Item { champion, item }, Spike::Ultimate { level: 6, .. }]
+            matches!(&spikes[..], [Spike::Item { champion, item, early: None }, Spike::Ultimate { level: 6, .. }]
                 if champion == "Jarvan IV" && item.name == "Profane Hydra"),
             "{spikes:?}"
         );
@@ -899,7 +952,7 @@ mod tests {
         let told: Vec<_> = spikes
             .iter()
             .map(|s| match s {
-                Spike::Ultimate { champion, level } => (champion.as_str(), *level),
+                Spike::Ultimate { champion, level, .. } => (champion.as_str(), *level),
                 Spike::Item { .. } => unreachable!(),
             })
             .collect();
@@ -907,9 +960,71 @@ mod tests {
         // Half a minute on, the lane opponent's still stands and another enemy's is over.
         let (_, spikes) = seen(vec![("KogMaw", 30.0, What::Ultimate(11)), ("JarvanIV", 30.0, What::Ultimate(6))]).await;
         assert!(
-            matches!(&spikes[..], [Spike::Ultimate { champion, level: 6 }] if champion == "Jarvan IV"),
+            matches!(&spikes[..], [Spike::Ultimate { champion, level: 6, .. }] if champion == "Jarvan IV"),
             "{spikes:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_spike_is_one_of_the_first_three_items_and_says_when_it_came_early() {
+        let store = ddragon::tests::game_data().await.items;
+        // Profane Hydra, Infinity Edge, Black Cleaver and Death's Dance: legendaries all.
+        let four = [6698, 3031, 3071, 6333];
+        assert!(four.iter().all(|id| store.get(id).is_some_and(legendary)));
+        let holding = |items: &[u32]| {
+            let mut game = LiveGame { level: 5, ..live("dead") };
+            for team in &mut game.teams {
+                for line in team.players.iter_mut().filter(|line| line.champion == "JarvanIV") {
+                    line.items = [0; 7];
+                    line.items[..items.len()].copy_from_slice(items);
+                }
+            }
+            game
+        };
+        let told = |game: &LiveGame, got: What, usual: &[f64]| {
+            let spiked = [Spiked { champion: "JarvanIV".into(), at: game.game_time, what: got }];
+            let spread = |&mid: &f64| Spread { low: mid - 60.0, mid, high: mid + 60.0 };
+            // The same times stand for the items and for the ultimate's levels.
+            let times: Vec<Spread> = usual.iter().map(spread).collect();
+            let usual = UsualSpikes { items: times.clone(), ultimates: times };
+            spikes(game, &spiked, &BTreeMap::from([("JarvanIV".to_owned(), usual)]), &store, name)
+        };
+        let third = holding(&four[..3]);
+        let now = third.game_time;
+        // On time for a third item: a spike, and not an early one. Without the usual, the same.
+        for usual in [&[0.0, 0.0, now][..], &[]] {
+            let spikes = told(&third, What::Item(3071), usual);
+            assert!(
+                matches!(&spikes[..], [Spike::Item { item, early: None, .. }] if item.name == "Black Cleaver"),
+                "{spikes:?}"
+            );
+        }
+        // Two minutes ahead of the usual third item, which is before most have it.
+        let spikes = told(&third, What::Item(3071), &[0.0, 0.0, now + 120.0]);
+        assert!(
+            matches!(&spikes[..], [Spike::Item { early: Some(by), .. }] if (by - 120.0).abs() < 0.01),
+            "{spikes:?}"
+        );
+        // The same item as their second is read against the usual second.
+        let spikes = told(&holding(&four[1..3]), What::Item(3071), &[0.0, now + 90.0, 0.0]);
+        assert!(matches!(&spikes[..], [Spike::Item { early: Some(by), .. }] if (by - 90.0).abs() < 0.01), "{spikes:?}");
+        assert_eq!(told(&holding(&four), What::Item(6333), &[]), vec![], "a fourth item is no spike");
+        // An ultimate is ahead until the player has the level too.
+        let ahead = |game: &LiveGame| match &told(game, What::Ultimate(6), &[])[..] {
+            [Spike::Ultimate { level: 6, ahead, .. }] => *ahead,
+            other => panic!("{other:?}"),
+        };
+        assert!(ahead(&third));
+        assert!(!ahead(&LiveGame { level: 6, ..third.clone() }));
+        // And early when it came before most of their champion have that level: 11 is the second.
+        let early = |level: u8, usual: &[f64]| match &told(&third, What::Ultimate(level), usual)[..] {
+            [Spike::Ultimate { early, .. }] => *early,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(early(11, &[0.0, now, 0.0]), None, "on time");
+        assert_eq!(early(11, &[]), None, "the stats do not say");
+        assert!(early(11, &[0.0, now + 75.0, 0.0]).is_some_and(|by| (by - 75.0).abs() < 0.01));
+        assert!(early(6, &[now + 60.0]).is_some_and(|by| (by - 60.0).abs() < 0.01));
     }
 
     #[tokio::test]

@@ -62,6 +62,7 @@ import { SettingsPage } from "./SettingsPage";
 import { SignIn } from "./SignIn";
 import { Empty, failed } from "./States";
 import { DEFAULT_PREFS } from "./settings";
+import { share } from "./share";
 import { favouriteSkins } from "./skins";
 import { TierList } from "./TierList";
 import { toastFailure } from "./Toast";
@@ -129,7 +130,26 @@ export function App(props: { now?: () => number }) {
       ? { kind: asked as Destination }
       : { kind: "now" },
   );
-  const [back, setBack] = createSignal<View>({ kind: "now" });
+  // Each page the player opens is an entry in the window's history, so its back and forward
+  // (the mouse's side buttons, Alt with an arrow) walk the pages they went through.
+  const [at, setAt] = createSignal(0);
+  window.history.replaceState({ view: untrack(view), at: 0 }, "");
+  const same = (a: View, b: View) => JSON.stringify(a) === JSON.stringify(b);
+  const show = (next: View) => {
+    if (same(next, untrack(view))) return;
+    setAt((n) => n + 1);
+    window.history.pushState({ view: next, at: untrack(at) }, "");
+    setView(next);
+  };
+  const walked = (e: PopStateEvent) => {
+    const to = e.state as { view?: View; at?: number } | null;
+    if (!to?.view) return;
+    browse(to.view);
+    setAt(to.at ?? 0);
+    setView(to.view);
+  };
+  window.addEventListener("popstate", walked);
+  onCleanup(() => window.removeEventListener("popstate", walked));
   /** Set when the player browses away during a live phase; Crit stops cutting to the phase until they return. */
   const [paused, setPaused] = createSignal(false);
 
@@ -137,11 +157,14 @@ export function App(props: { now?: () => number }) {
   const [liveGame, setLiveGame] = createSignal<LivePlayer[] | null>(null);
   // Listen before reading the current state, so no change between the two is missed, and let an
   // event that lands first win over the older answer to the read.
+  // The client tells its whole state again on each change: what did not change stays the object
+  // it was, so the screens redraw only what did.
   const follow = <T,>(
     listen: (cb: (v: T) => void) => Promise<() => void>,
     read: () => Promise<T>,
-    set: (v: T) => void,
+    take: (keep: (before: T) => T) => void,
   ) => {
+    const set = (v: T) => take((before) => share(before, v));
     let heard = false;
     return listen((v) => {
       heard = true;
@@ -163,7 +186,9 @@ export function App(props: { now?: () => number }) {
   // The player's duels, as the app sees them every few seconds: a challenge shows wherever they are.
   const [duels, setDuels] = createSignal<DuelView | null>(null);
   const stopDuels = underConstruction("duels") ? Promise.resolve(() => {}) : follow(onDuels, fetchDuelView, setDuels);
-  const stopSettings = follow(onSettings, fetchSettings, (p: Prefs | null) => p && setPrefs(p));
+  const stopSettings = follow(onSettings, fetchSettings, (keep: (before: Prefs | null) => Prefs | null) =>
+    setPrefs((before) => keep(before) ?? before),
+  );
   const change = (next: Prefs) => {
     setPrefs(next);
     void saveSettings(next).catch(() => {});
@@ -175,9 +200,9 @@ export function App(props: { now?: () => number }) {
   const loadGames = () =>
     void fetchGames().then(
       (all) => {
-        setGames(all);
+        setGames((before) => share(before, all));
         fetchTimelines().then(
-          (t) => setTimelines(t.games),
+          (t) => setTimelines((before) => share(before, t.games)),
           () => setTimelines([]),
         );
       },
@@ -189,7 +214,7 @@ export function App(props: { now?: () => number }) {
   const [history, setHistory] = createSignal<MatchView[]>([]);
   const readHistory = () =>
     void fetchMatchHistory().then(
-      (found) => found && setHistory(found),
+      (found) => found && setHistory((before) => share(before, found)),
       () => {},
     );
   const stopGames = onGames(() => {
@@ -233,7 +258,7 @@ export function App(props: { now?: () => number }) {
   const [me, setMe] = createSignal<Me | null | undefined>(undefined);
   const readMe = () =>
     void fetchMe().then(
-      (m) => setMe(m),
+      (m) => setMe((before) => share(before, m)),
       () => setMe(null),
     );
   readMe();
@@ -287,7 +312,7 @@ export function App(props: { now?: () => number }) {
   const [queue, setQueue] = createSignal<QueuePhase | null>(null);
   const readQueue = () =>
     void queuePhase().then(
-      (q) => setQueue(q),
+      (q) => setQueue((before) => share(before, q)),
       () => setQueue(null),
     );
   readQueue();
@@ -325,17 +350,21 @@ export function App(props: { now?: () => number }) {
       // A new champion select starts a new game: follow it again even if the player browsed away last time.
       if (next === "draft") setPaused(false);
       else if (browsing) return;
-      setView({ kind: "now" });
+      show({ kind: "now" });
     },
   );
 
-  const go = (next: View) => {
+  /** Browsing away during a live phase stops Crit cutting to it; the Now tab follows it again. */
+  function browse(next: View) {
     if (next.kind === "now") setPaused(false);
-    else if (phase() !== "home") setPaused(true);
-    setBack(view());
-    setView(next);
+    else if (untrack(phase) !== "home") setPaused(true);
+  }
+  const go = (next: View) => {
+    browse(next);
+    show(next);
   };
-  const goBack = () => go(back().kind === view().kind ? { kind: "now" } : back());
+  /** A page's own Back is the window's: the page before it, or home when it was the first. */
+  const goBack = () => (at() > 0 ? window.history.back() : go({ kind: "now" }));
   const openChampion = (slug: string) => go({ kind: "champion", slug });
   /** Opens a player on the player's own region, as for the players of their game. */
   const openPlayer = (id: string) =>
@@ -385,7 +414,9 @@ export function App(props: { now?: () => number }) {
     <div class="app">
       <UpdateBanner />
       <header class="bug">
-        <img class="brand" src="/logo.svg" alt="Crit" />
+        <button type="button" class="brand" onClick={() => go({ kind: "now" })}>
+          <img src="/logo.svg" alt="Crit" />
+        </button>
         <nav
           class="sections"
           aria-label="Sections"

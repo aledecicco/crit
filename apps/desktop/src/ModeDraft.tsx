@@ -130,20 +130,20 @@ export function ModeDraft(props: {
               </Show>
             </header>
             <ol class="suggestions">
-              <For each={bench()}>
+              <For each={bench()} keyed={(r) => r.champion.id}>
                 {(r) => (
                   <li>
-                    <ChampionIcon catalog={props.catalog} slug={r.champion.slug} size={40} tip={false} />
-                    <button type="button" class="name" onClick={() => props.onOpen(r.champion.slug)}>
-                      {r.champion.name}
+                    <ChampionIcon catalog={props.catalog} slug={r().champion.slug} size={40} tip={false} />
+                    <button type="button" class="name" onClick={() => props.onOpen(r().champion.slug)}>
+                      {r().champion.name}
                     </button>
                     <span class="why">
-                      {r.rate !== null ? `Win rate in ${mode()}` : known() ? "Too few games this patch" : ""}
-                      <Show when={better(r)}>
+                      {r().rate !== null ? `Win rate in ${mode()}` : known() ? "Too few games this patch" : ""}
+                      <Show when={better(r())}>
                         <span class="tag">Wins more than {mine()?.name}</span>
                       </Show>
                     </span>
-                    <Show when={r.rate}>{(won) => <b class="rate">{percent(won())}</b>}</Show>
+                    <Show when={r().rate}>{(won) => <b class="rate">{percent(won())}</b>}</Show>
                   </li>
                 )}
               </For>

@@ -25,7 +25,7 @@ export function GameBuild(props: {
 }) {
   const mode = () => props.mode ?? "rift";
   /** The build's role on Summoner's Rift, the middle lane's while the game names none. */
-  const role = () => (hasLanes(mode()) ? (props.position ?? "MIDDLE") : null);
+  const role = createMemo(() => (hasLanes(mode()) ? (props.position ?? "MIDDLE") : null));
   const build = createMemo(() => fetchBuild(props.slug, role(), props.rank, mode()));
   const where = () => {
     const r = role();

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use lcu::live::LiveGame;
 
 /// The levels at which a champion's ultimate comes and grows.
-const ULTIMATE_LEVELS: [u8; 3] = [6, 11, 16];
+pub const ULTIMATE_LEVELS: [u8; 3] = [6, 11, 16];
 
 /// What an enemy got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

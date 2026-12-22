@@ -23,6 +23,7 @@ function benchmark(minutes: number): Benchmark {
     cs: Array.from({ length: minutes }, (_, i) => spread((i + 1) * 7)),
     gold: Array.from({ length: minutes }, (_, i) => spread(500 + (i + 1) * 400)),
     core_item_times: [spread(660), spread(1080), spread(1440), spread(1800)],
+    ultimate_times: [],
   };
 }
 

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Overlay, WIDGETS, type Widget } from "./Overlay";
 import { DEFAULT_PREFS } from "./settings";
 import type { Death, Overlay as OverlayData } from "./types";
@@ -347,14 +347,16 @@ describe("Overlay", () => {
   });
 
   test("warns of every enemy's power spikes in their own widget, each named and labelled", async () => {
+    let now = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
     show();
     const opponent = { champion: "Diana", level: 6, cs: 60 };
     await update({
       ...midGame(),
       opponent,
       spikes: [
-        { kind: "item", champion: "Diana", item: { id: 3115, name: "Nashor's Tooth", gold: 2900 } },
-        { kind: "ultimate", champion: "Diana", level: 6 },
+        { kind: "item", champion: "Diana", item: { id: 3115, name: "Nashor's Tooth", gold: 2900 }, early: null },
+        { kind: "ultimate", champion: "Diana", level: 6, early: null, ahead: false },
       ],
     });
     expect(linesOf("spikes")).toEqual([
@@ -368,19 +370,74 @@ describe("Overlay", () => {
     );
     expect(linesOf("lane"), "the lane keeps its two rows").toHaveLength(2);
 
-    // Two enemies at the same level: each has its own rows.
+    // An item ahead of when their champion usually has it, and an ultimate before the player's own.
     await update({
       ...midGame(),
       opponent,
       spikes: [
-        { kind: "ultimate", champion: "Diana", level: 11 },
-        { kind: "ultimate", champion: "Lee Sin", level: 11 },
+        { kind: "item", champion: "Diana", item: { id: 3115, name: "Nashor's Tooth", gold: 2900 }, early: 95.4 },
+        { kind: "ultimate", champion: "Diana", level: 6, early: null, ahead: true },
+      ],
+    });
+    expect(linesOf("spikes")).toEqual([
+      "Spike Diana1:35 early",
+      "Finished Nashor's Tooth",
+      "Spike DianaBefore you",
+      "Reached Level 6 ultimate",
+    ]);
+    // An ultimate ahead of when their champion usually has it says by how long.
+    await update({
+      ...midGame(),
+      opponent,
+      spikes: [{ kind: "ultimate", champion: "Diana", level: 6, early: 40, ahead: true }],
+    });
+    expect(linesOf("spikes").slice(-2)).toEqual(["Spike Diana0:40 early", "Reached Level 6 ultimate"]);
+
+    // Two enemies at the same level, once the first spikes have had their turn: each has its own rows.
+    now += 10_000;
+    await update({
+      ...midGame(),
+      opponent,
+      spikes: [
+        { kind: "ultimate", champion: "Diana", level: 11, early: null, ahead: false },
+        { kind: "ultimate", champion: "Lee Sin", level: 11, early: null, ahead: false },
       ],
     });
     expect(linesOf("spikes")).toEqual([
       "Spike Diana",
       "Reached Level 11 ultimate up",
       "Spike Lee Sin",
+      "Reached Level 11 ultimate up",
+    ]);
+
+    // More than its window has room for: the two showing keep their place, the rest wait their turn.
+    now += 3000;
+    await update({
+      ...midGame(),
+      opponent,
+      spikes: [
+        { kind: "item", champion: "Diana", item: { id: 3115, name: "Nashor's Tooth", gold: 2900 }, early: null },
+        { kind: "ultimate", champion: "Diana", level: 11, early: null, ahead: false },
+        { kind: "ultimate", champion: "Lee Sin", level: 11, early: null, ahead: false },
+        { kind: "ultimate", champion: "Jinx", level: 11, early: null, ahead: false },
+      ],
+    });
+    expect(linesOf("spikes")).toEqual([
+      "Spike Diana",
+      "Reached Level 11 ultimate up",
+      "Spike Lee Sin",
+      "Reached Level 11 ultimate up",
+    ]);
+    now += 3000;
+    await update({
+      ...midGame(),
+      opponent,
+      spikes: [{ kind: "ultimate", champion: "Diana", level: 11, early: null, ahead: false }],
+    });
+    expect(linesOf("spikes"), "the ones waiting are shown though they stand no more").toEqual([
+      "Spike Diana",
+      "Finished Nashor's Tooth",
+      "Spike Jinx",
       "Reached Level 11 ultimate up",
     ]);
   });

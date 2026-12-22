@@ -57,14 +57,15 @@ export function Forecast(props: Props) {
           </table>
           <Show when={f().swings.length > 0}>
             <ul class="forecast-swings" aria-label="Who the clock matters to">
-              <For each={f().swings}>
+              <For each={f().swings} keyed={(swing) => `${swing.side}-${swing.champion}`}>
                 {(swing) => (
                   <li>
                     <b>
-                      {swing.side === "yours" ? "Your" : "Their"} {name(swing.champion)}
+                      {swing().side === "yours" ? "Your" : "Their"} {name(swing().champion)}
                     </b>{" "}
-                    wins {percent(swing.best.rate)} of {gamesOf(f().phases[swing.best.phase] ?? { from: 0, to: 20 })},{" "}
-                    {percent(swing.worst.rate)} of {gamesOf(f().phases[swing.worst.phase] ?? { from: 0, to: 20 })}.
+                    wins {percent(swing().best.rate)} of{" "}
+                    {gamesOf(f().phases[swing().best.phase] ?? { from: 0, to: 20 })}, {percent(swing().worst.rate)} of{" "}
+                    {gamesOf(f().phases[swing().worst.phase] ?? { from: 0, to: 20 })}.
                   </li>
                 )}
               </For>

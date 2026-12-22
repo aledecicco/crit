@@ -14,6 +14,7 @@ const benchmark: Benchmark = {
   cs: Array.from({ length: 30 }, (_, i) => spread((i + 1) * 7)),
   gold: [],
   core_item_times: [],
+  ultimate_times: [],
 };
 const farming = (perMinute: (minute: number) => number) => Array.from({ length: 30 }, (_, i) => perMinute(i + 1));
 
