@@ -116,6 +116,9 @@ const TICK_MS = 30_000;
 /** How often the client's queue state is read: fast enough to answer a match found in time. */
 const QUEUE_MS = 1500;
 
+/** Where the window keeps which game's review last came up, by its `ended_at`. */
+const REVIEWED_KEY = "crit.reviewed";
+
 export function App(props: { now?: () => number }) {
   // What the player set about the app, for their account; Crit's defaults until it answers.
   const [prefs, setPrefs] = createSignal<Prefs>(DEFAULT_PREFS);
@@ -307,7 +310,9 @@ export function App(props: { now?: () => number }) {
     region === ownRegion() && riotId.toLowerCase() === meId()?.toLowerCase();
   const rows = createMemo(() => tierRows(catalog(), stats().snapshot));
 
-  const [movedOnFrom, setMovedOnFrom] = createSignal<number | null>(null);
+  // The game the player moved on from: by Next game, or by closing Crit after its review came up,
+  // so a game is reviewed on the Now tab in one run of Crit only.
+  const [movedOnFrom, setMovedOnFrom] = createSignal<number | null>(Number(localStorage.getItem(REVIEWED_KEY)) || null);
   // The client's own queue state: a match found to answer, and a game loading before it answers.
   const [queue, setQueue] = createSignal<QueuePhase | null>(null);
   const readQueue = () =>
@@ -338,6 +343,13 @@ export function App(props: { now?: () => number }) {
     },
   );
   const phase = createMemo(() => livePhase(champSelect(), liveGame(), queue(), games()[0], clock(), movedOnFrom()));
+
+  createEffect(
+    () => (phase() === "after" ? games()[0]?.ended_at : undefined),
+    (reviewed) => {
+      if (reviewed !== undefined) localStorage.setItem(REVIEWED_KEY, String(reviewed));
+    },
+  );
 
   let previous: LivePhase = "home";
   createEffect(
