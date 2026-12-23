@@ -21,8 +21,6 @@ const SHORTEST_GAME: f64 = 5.0 * 60.0;
 const MINUTES: usize = 60;
 /// Games kept on disk, newest last.
 const KEPT: usize = 500;
-/// Characters kept of a note: a line, not an essay.
-const NOTE_LENGTH: usize = 280;
 /// The player's usual vision score comes from their latest games in the role.
 const USUAL_GAMES: usize = 10;
 /// Games in the role that must reach a moment before their vision score there is the player's usual.
@@ -58,7 +56,7 @@ pub struct GameRecord {
     #[serde(default)]
     pub vision: Vec<u32>,
     pub deaths: Vec<Death>,
-    /// The player's own line about the game, for the next time they meet this opponent.
+    /// A line the player wrote about the game, from when Crit kept one: no longer written or shown.
     #[serde(default)]
     pub note: Option<String>,
     /// The patch the game was played on, e.g. `16.23`. `None` for games recorded before Crit kept it.
@@ -95,6 +93,10 @@ pub struct GameRecord {
     /// longer keeps.
     #[serde(default)]
     pub gold_lead: Option<Vec<i32>>,
+    /// The game's players by the numbers `team_kills` names them with, from the client's match
+    /// history: with it, a kill says who was in it. `None` until the history has filed the game.
+    #[serde(default)]
+    pub cast: Option<Vec<lcu::match_history::Cast>>,
     /// The badges the game itself proved as it was played (`crit_types::badges::PROVABLE`), in the
     /// order badges show. `None` for games recorded before Crit read them.
     #[serde(default)]
@@ -114,10 +116,12 @@ impl GameRecord {
             && self.teams.as_ref().is_none_or(|teams| teams.iter().flat_map(|t| &t.players).all(|p| p.gold.is_none()))
     }
 
-    /// Whether the client's match history could still give the game its gold, minute by minute.
+    /// Whether the client's match history could still give the game its gold, its kills or its
+    /// kill feed, minute by minute.
     #[must_use]
     pub fn wants_gold(&self) -> bool {
-        self.game_id.is_some() && self.gold_lead.is_none()
+        self.game_id.is_some()
+            && (self.gold_lead.is_none() || self.team_kills.is_none() || self.feed.is_none() || self.cast.is_none())
     }
 
     /// Whether a scoreboard's line read from elsewhere is the player's own: by PUUID, or by
@@ -311,6 +315,7 @@ impl Tape {
             feed: Some(self.feed),
             team_kills: Some(self.team_kills),
             gold_lead: None,
+            cast: None,
             badges: Some(badges::proven(&Feats { won: self.won == Some(true), seconds, ..self.feats })),
             goal: ended.goal,
         })
@@ -368,15 +373,6 @@ impl History {
         self.games.drain(..excess);
     }
 
-    /// Keeps `note` on the game that ended at `ended_at`; an empty note removes it. `false` when no
-    /// such game is kept.
-    pub fn annotate(&mut self, ended_at: i64, note: &str) -> bool {
-        let Some(game) = self.games.iter_mut().find(|g| g.ended_at == ended_at) else { return false };
-        let note = note.trim();
-        game.note = (!note.is_empty()).then(|| note.chars().take(NOTE_LENGTH).collect());
-        true
-    }
-
     /// Keeps `teams` on the latest game with the client's id `game_id`, in place of any it had,
     /// and the result they tell when the game's end was not seen.
     /// `false` when no such game is kept.
@@ -405,12 +401,23 @@ impl History {
         true
     }
 
-    /// Keeps the gold between the teams, minute by minute, on the latest game with the client's id
-    /// `game_id`. `false` when no such game is kept.
-    pub fn fill_gold(&mut self, game_id: u64, lead: Vec<i32>) -> bool {
+    /// Keeps what the client's match history told of the latest game with its id `game_id`: the
+    /// gold between the teams, its players with every kill by their numbers (in place of the kills
+    /// the game showed, which name players by other numbers and no place), and the kill feed of a
+    /// game recorded before Crit kept it, never in place of the one the game showed, which knows
+    /// its steals. `false` when nothing was kept.
+    pub fn fill_gold(&mut self, game_id: u64, told: lcu::match_history::Told) -> bool {
         let Some(game) = self.games.iter_mut().rev().find(|g| g.game_id == Some(game_id)) else { return false };
-        game.gold_lead = Some(lead);
-        true
+        let before = (game.gold_lead.is_some(), game.team_kills.is_some(), game.feed.is_some(), game.cast.is_some());
+        if game.gold_lead.is_none() {
+            game.gold_lead = told.gold_lead;
+        }
+        if game.cast.is_none() {
+            game.team_kills = Some(told.team_kills);
+            game.cast = Some(told.cast);
+        }
+        game.feed.get_or_insert(told.feed);
+        before != (game.gold_lead.is_some(), true, true, true)
     }
 
     /// The games of the player `owner`, oldest first: the ones recorded on their account, and the
@@ -862,19 +869,6 @@ pub mod tests {
         tape.update(&snapshot(200.0, 10, vec![]));
         assert_eq!(tape.finish(Ended { at: 1, ..Ended::default() }), None);
         assert_eq!(Tape::default().finish(Ended { at: 1, ..Ended::default() }), None);
-    }
-
-    #[test]
-    fn notes_are_kept_trimmed_and_removed_when_emptied() {
-        let mut history = History::default();
-        history.record(played(20, 7));
-        assert!(history.annotate(1_000, "  Syndra outranges me: farm under tower until 6  "));
-        assert_eq!(history.games[0].note.as_deref(), Some("Syndra outranges me: farm under tower until 6"));
-        assert!(history.annotate(1_000, &"x".repeat(400)));
-        assert_eq!(history.games[0].note.as_ref().map(String::len), Some(NOTE_LENGTH));
-        assert!(history.annotate(1_000, " "));
-        assert_eq!(history.games[0].note, None);
-        assert!(!history.annotate(5, "no such game"));
     }
 
     #[test]

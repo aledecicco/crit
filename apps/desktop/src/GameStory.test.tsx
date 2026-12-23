@@ -40,7 +40,7 @@ describe("GameStory", () => {
     );
     // The game's moments are the review's one timeline: the story lists none of its own.
     expect(section.querySelector("ol:not(.gold-times)")).toBeNull();
-    expect([...section.querySelectorAll(".pin.turned")].map((pin) => pin.textContent)).toEqual([
+    expect([...section.querySelectorAll(".pin.turned .flag")].map((pin) => pin.textContent)).toEqual([
       "Fight 3–0 · Double kill +2.1K",
       "Fight 3–1 · Baron −3.3K",
     ]);
@@ -48,7 +48,7 @@ describe("GameStory", () => {
     // The gold between the teams stands over the moments, its turning points shaded and Baron marked.
     const graph = section.querySelector(".story-summary + .gold-graph") as HTMLElement;
     expect(graph.querySelectorAll(".turn").length).toBe(2);
-    expect([...graph.querySelectorAll(".gold-marks")].map((row) => row.textContent)).toEqual([
+    expect([...graph.querySelectorAll(".pin .sr-only")].map((row) => row.textContent)).toEqual([
       "7:00 · Your team won a fight, 3 kills for none. You got a double kill.",
       "21:00 · The enemy won a fight, 3 kills for 1, and took Baron.",
     ]);
@@ -98,7 +98,7 @@ describe("GameStory", () => {
     };
     const { getByRole } = render(() => <GameStory game={seen} name={name} online />);
     const section = await waitFor(() => getByRole("region", { name: "How the game went" }));
-    expect(section.querySelectorAll(".gold-marks")[1]?.textContent).toBe(
+    expect(section.querySelectorAll(".pin .sr-only")[1]?.textContent).toBe(
       "21:00 · The enemy won a fight, 3 kills for 1, and stole Baron.",
     );
   });

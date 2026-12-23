@@ -8,11 +8,12 @@
 
 use std::cmp::Reverse;
 
-use crit_types::{ChampionId, MatchSummary, Region, RiotId, Role};
+use crit_types::{ChampionId, MatchSummary, Region, RiotId, Role, TeamKill};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::import::{Error, Rest};
+use crate::live::{Moment, Objective};
 use crate::scoreboard::{self, Line, Team, Teams};
 
 /// Where the client answers game `game_id` of its match history.
@@ -302,6 +303,44 @@ struct RawFrame {
     timestamp: u64,
     #[serde(default)]
     participant_frames: std::collections::HashMap<String, RawParticipantFrame>,
+    #[serde(default)]
+    events: Vec<RawEvent>,
+}
+
+/// Something that happened in a game, as Riot's record of it tells: a champion killed, a
+/// building destroyed or an epic monster taken. Anything else is read and left out.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawEvent {
+    #[serde(rename = "type", default)]
+    kind: String,
+    /// Milliseconds since the game started.
+    #[serde(default)]
+    timestamp: u64,
+    /// The participant who did it; 0 when no champion did.
+    #[serde(default)]
+    killer_id: u32,
+    #[serde(default)]
+    victim_id: u32,
+    #[serde(default)]
+    assisting_participant_ids: Vec<u32>,
+    /// Of a building, the team that lost it.
+    #[serde(default)]
+    team_id: u16,
+    #[serde(default)]
+    building_type: String,
+    #[serde(default)]
+    monster_type: String,
+    #[serde(default)]
+    monster_sub_type: String,
+    #[serde(default)]
+    position: Option<RawPosition>,
+}
+
+#[derive(Deserialize)]
+struct RawPosition {
+    x: i32,
+    y: i32,
 }
 
 #[derive(Deserialize)]
@@ -335,6 +374,155 @@ pub fn gold_lead(game: &Value, minutes: &Value, me: impl Fn(&str, ChampionId) ->
         })
         .collect();
     (!lead.is_empty()).then_some(lead)
+}
+
+/// One of a game's ten players, by the number the game's kills know them by.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cast {
+    pub id: u8,
+    /// Their champion, by Data Dragon id.
+    pub champion: String,
+    /// On the player's team.
+    pub ours: bool,
+    /// The player themself.
+    pub me: bool,
+}
+
+/// What the client's match history tells of a game minute by minute, as a recorded game keeps it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Told {
+    /// Everyone in the game whose champion is known, by the numbers `team_kills` names them with.
+    pub cast: Vec<Cast>,
+    /// The player's team's gold minus the enemy's at each minute, then at the end.
+    pub gold_lead: Option<Vec<i32>>,
+    /// Every champion killed, with who was in each kill and where.
+    pub team_kills: Vec<TeamKill>,
+    /// The player's takedowns and every objective, as the running game's kill feed tells them.
+    /// It says of no monster that it was stolen: Riot's record does not.
+    pub feed: Vec<Moment>,
+}
+
+/// Seconds between two voidgrubs one team took as one camp.
+const VOIDGRUBS_TOGETHER: u32 = 30;
+
+/// How long after one of the player's kills the next still counts toward a multikill, in milliseconds.
+const MULTIKILL_GAP: u64 = 10_000;
+
+fn monster(kind: &str, element: &str) -> Option<Objective> {
+    Some(match (kind, element) {
+        ("BARON_NASHOR", _) => Objective::Baron,
+        ("RIFTHERALD", _) => Objective::Herald,
+        ("HORDE", _) => Objective::Voidgrub,
+        ("DRAGON", "AIR_DRAGON") => Objective::CloudDragon,
+        ("DRAGON", "FIRE_DRAGON") => Objective::InfernalDragon,
+        ("DRAGON", "WATER_DRAGON") => Objective::OceanDragon,
+        ("DRAGON", "EARTH_DRAGON") => Objective::MountainDragon,
+        ("DRAGON", "HEXTECH_DRAGON") => Objective::HextechDragon,
+        ("DRAGON", "CHEMTECH_DRAGON") => Objective::ChemtechDragon,
+        ("DRAGON", "ELDER_DRAGON") => Objective::ElderDragon,
+        ("DRAGON", _) => Objective::Dragon,
+        _ => return None,
+    })
+}
+
+/// A game from the `minutes` the client's match history answers for it: its gold, every kill and
+/// the kill feed from the player's side. `me(puuid, champion)` picks out the player and `slug`
+/// names a champion. `None` for a game of another shape or one the player is not in.
+#[must_use]
+pub fn told(
+    game: &Value,
+    minutes: &Value,
+    me: impl Fn(&str, ChampionId) -> bool,
+    slug: impl Fn(ChampionId) -> Option<String>,
+) -> Option<Told> {
+    let raw = Raw::deserialize(game).ok()?;
+    let frames = RawMinutes::deserialize(minutes).ok()?.frames;
+    let puuid = |id: u32| {
+        raw.participant_identities.iter().find(|i| i.participant_id == id).map_or("", |i| i.player.puuid.as_str())
+    };
+    let player = raw.participants.iter().find(|p| me(puuid(p.participant_id), ChampionId(p.champion_id)))?;
+    let (mine, team) = (player.participant_id, player.team_id);
+    let of = |id: u32| raw.participants.iter().find(|p| p.participant_id == id);
+    let seconds = |at: u64| u32::try_from(at / 1000).unwrap_or(u32::MAX);
+    let mut events: Vec<&RawEvent> = frames.iter().flat_map(|f| &f.events).collect();
+    events.sort_by_key(|e| e.timestamp);
+
+    let (mut team_kills, mut feed) = (Vec::new(), Vec::new());
+    // The player's kills so far that each fell within the gap of the one before.
+    let mut run: (u64, u8) = (0, 0);
+    for e in events {
+        match e.kind.as_str() {
+            "CHAMPION_KILL" => {
+                let Some(victim) = of(e.victim_id) else { continue };
+                let who: Vec<u32> = [e.victim_id]
+                    .into_iter()
+                    .chain((e.killer_id > 0).then_some(e.killer_id))
+                    .chain(e.assisting_participant_ids.iter().copied())
+                    .collect();
+                team_kills.push(TeamKill {
+                    at: e.timestamp,
+                    ours: victim.team_id != team,
+                    mine: who.contains(&mine),
+                    who: who.iter().filter_map(|&id| u8::try_from(id).ok()).collect(),
+                    spot: e.position.as_ref().map(|p| [p.x, p.y]),
+                });
+                let Some(name) = slug(ChampionId(victim.champion_id)) else { continue };
+                if e.killer_id == mine {
+                    run = if run.1 > 0 && run.1 < 5 && e.timestamp - run.0 <= MULTIKILL_GAP {
+                        (e.timestamp, run.1 + 1)
+                    } else {
+                        (e.timestamp, 1)
+                    };
+                    feed.push(Moment::Kill { at: seconds(e.timestamp), victim: name, streak: run.1, ace: false });
+                } else if e.assisting_participant_ids.contains(&mine) {
+                    feed.push(Moment::Assist { at: seconds(e.timestamp), victim: name });
+                }
+            }
+            "BUILDING_KILL" => {
+                let objective =
+                    if e.building_type == "INHIBITOR_BUILDING" { Objective::Inhibitor } else { Objective::Tower };
+                feed.push(Moment::Objective {
+                    at: seconds(e.timestamp),
+                    objective,
+                    ours: e.team_id != team,
+                    stolen: false,
+                    count: 1,
+                });
+            }
+            "ELITE_MONSTER_KILL" => {
+                let (Some(objective), Some(killer)) = (monster(&e.monster_type, &e.monster_sub_type), of(e.killer_id))
+                else {
+                    continue;
+                };
+                let (at, ours) = (seconds(e.timestamp), killer.team_id == team);
+                // Voidgrubs one team took together are one line, as the running game's feed has them.
+                if let Some(Moment::Objective { at: last, objective: Objective::Voidgrub, ours: theirs, count, .. }) =
+                    feed.last_mut()
+                    && objective == Objective::Voidgrub
+                    && *theirs == ours
+                    && at - *last <= VOIDGRUBS_TOGETHER
+                {
+                    (*last, *count) = (at, *count + 1);
+                    continue;
+                }
+                feed.push(Moment::Objective { at, objective, ours, stolen: false, count: 1 });
+            }
+            _ => {}
+        }
+    }
+    let cast = raw
+        .participants
+        .iter()
+        .filter_map(|p| {
+            Some(Cast {
+                id: u8::try_from(p.participant_id).ok()?,
+                champion: slug(ChampionId(p.champion_id))?,
+                ours: p.team_id == team,
+                me: p.participant_id == mine,
+            })
+        })
+        .collect();
+    Some(Told { cast, gold_lead: gold_lead(game, minutes, me), team_kills, feed })
 }
 
 /// The signed-in player's latest games as the client's match history lists them.
@@ -761,6 +949,62 @@ mod tests {
         assert_eq!(gold_lead(&game, &minutes, |_, _| false), None, "the player is not in it");
         assert_eq!(gold_lead(&game, &json!({ "frames": [frame(0, [500, 500])] }), |_, _| true), None);
         assert_eq!(gold_lead(&game, &json!({}), |_, _| true), None);
+    }
+
+    #[test]
+    fn reads_a_games_kills_and_objectives_from_its_minutes() {
+        let game = json!({
+            "participants": [participant(1, 100, 412, "BOTTOM", "DUO_SUPPORT"), participant(6, 200, 222, "BOTTOM", "DUO_CARRY")],
+            "participantIdentities": [identity(1, "puuid-support", "Support"), identity(6, "puuid-rekkles", "Rekkles")]
+        });
+        let kill = |at: u64, killer: u32, victim: u32| {
+            json!({ "type": "CHAMPION_KILL", "timestamp": at, "killerId": killer, "victimId": victim,
+                "assistingParticipantIds": [], "position": { "x": 10, "y": 20 } })
+        };
+        let minutes = json!({ "frames": [
+            { "timestamp": 0, "events": [{ "type": "ITEM_PURCHASED", "timestamp": 5, "participantId": 1 }] },
+            { "timestamp": 60_000, "events": [
+                kill(30_000, 1, 6), kill(36_000, 1, 6), kill(50_000, 0, 1),
+                { "type": "CHAMPION_KILL", "timestamp": 55_000, "killerId": 6, "victimId": 1, "assistingParticipantIds": [] },
+                { "type": "BUILDING_KILL", "timestamp": 58_000, "teamId": 200, "buildingType": "TOWER_BUILDING" },
+                { "type": "BUILDING_KILL", "timestamp": 59_000, "teamId": 100, "buildingType": "INHIBITOR_BUILDING" },
+                { "type": "ELITE_MONSTER_KILL", "timestamp": 59_500, "killerId": 6, "monsterType": "DRAGON", "monsterSubType": "FIRE_DRAGON" },
+                { "type": "ELITE_MONSTER_KILL", "timestamp": 59_600, "killerId": 1, "monsterType": "HORDE" },
+                { "type": "ELITE_MONSTER_KILL", "timestamp": 59_650, "killerId": 1, "monsterType": "HORDE" },
+                { "type": "ELITE_MONSTER_KILL", "timestamp": 59_700, "killerId": 0, "monsterType": "BARON_NASHOR" },
+                { "type": "ELITE_MONSTER_KILL", "timestamp": 59_800, "killerId": 1, "monsterType": "SOMETHING_NEW" }
+            ] }
+        ] });
+        let slug = |id: ChampionId| (id == ChampionId(222)).then(|| "Jinx".to_owned());
+        let told = told(&game, &minutes, |puuid, _| puuid == "puuid-support", slug).unwrap();
+        assert_eq!(told.gold_lead, None, "minutes that count no gold");
+        assert_eq!(
+            told.cast,
+            [Cast { id: 6, champion: "Jinx".into(), ours: false, me: false }],
+            "a champion with a name"
+        );
+        assert_eq!(
+            told.team_kills,
+            [
+                TeamKill { at: 30_000, ours: true, mine: true, who: vec![6, 1], spot: Some([10, 20]) },
+                TeamKill { at: 36_000, ours: true, mine: true, who: vec![6, 1], spot: Some([10, 20]) },
+                TeamKill { at: 50_000, ours: false, mine: true, who: vec![1], spot: Some([10, 20]) },
+                TeamKill { at: 55_000, ours: false, mine: true, who: vec![1, 6], spot: None },
+            ]
+        );
+        let taken = |at, objective, ours| Moment::Objective { at, objective, ours, stolen: false, count: 1 };
+        assert_eq!(
+            told.feed,
+            [
+                Moment::Kill { at: 30, victim: "Jinx".into(), streak: 1, ace: false },
+                Moment::Kill { at: 36, victim: "Jinx".into(), streak: 2, ace: false },
+                taken(58, Objective::Tower, true),
+                taken(59, Objective::Inhibitor, false),
+                taken(59, Objective::InfernalDragon, false),
+                Moment::Objective { at: 59, objective: Objective::Voidgrub, ours: true, stolen: false, count: 2 },
+            ]
+        );
+        assert!(super::told(&game, &minutes, |_, _| false, slug).is_none(), "the player is not in it");
     }
 
     #[tokio::test]

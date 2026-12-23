@@ -1,8 +1,8 @@
-import { FIGHT_GAP, fights, winner } from "./fights";
+import { FIGHT_GAP, fightKills, fights, winner } from "./fights";
 import { hasLanes } from "./modes";
 import { verdict } from "./review";
 import { SOUL_DRAGONS } from "./story";
-import type { GameMode, GameRecord, Item, LiveTrack, LiveView, Moment, Objective, TeamKill } from "./types";
+import type { Cast, GameMode, GameRecord, Item, LiveTrack, LiveView, Moment, Objective, TeamKill } from "./types";
 
 /** Whose moment a line of the timeline is: the player's side, the enemy's, an item, or a fight neither side won. */
 export type Tone = "ours" | "theirs" | "item" | "even";
@@ -25,6 +25,56 @@ export interface Entry {
   text: string;
   /** Short calls beside the words: a multikill, an ace, a steal. */
   calls: string[];
+  /** Who else was in it, once the game's players are known: "With Ahri and Jinx", "Lee Sin's kill, with Jinx". */
+  company?: string;
+  /** Who fought on each side of a fight, the player's team first, each by champion, and whether they died in it. */
+  sides?: [Fighter[], Fighter[]];
+}
+
+/** One champion in a fight. */
+export interface Fighter {
+  name: string;
+  died: boolean;
+  me: boolean;
+}
+
+/** "Ahri", "Ahri and Jinx", "Ahri, Jinx and Sona". */
+const named = (names: string[]) =>
+  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+/** How far apart the kill feed, in whole seconds, and the record of the same kill can be, in milliseconds. */
+const SAME_KILL = 1_500;
+
+/**
+ * Who else was in one of the player's takedowns: the kill of `victim` nearest `at` seconds that
+ * the player was in. Nothing without the game's players, or when no kill matches.
+ */
+function company(m: Moment, kills: TeamKill[], cast: Cast[], name: (slug: string) => string): string | undefined {
+  if (m.kind === "objective") return undefined;
+  const of = (id: number | undefined) => cast.find((c) => c.id === id);
+  const kill = kills.find(
+    (k) => k.ours && k.mine && Math.abs(k.at - m.at * 1000) <= SAME_KILL && of(k.who[0])?.champion === m.victim,
+  );
+  if (!kill) return undefined;
+  // The one killed first, then who killed them, then who helped.
+  const [, killer, ...helpers] = kill.who.map(of);
+  const others = [killer, ...helpers].flatMap((c) => (c && !c.me && c.ours ? [name(c.champion)] : []));
+  if (m.kind === "kill") return others.length > 0 ? `With ${named(others)}` : "Alone";
+  if (!killer || killer.me || !killer.ours) return undefined;
+  const rest = others.filter((other) => other !== name(killer.champion));
+  return `${name(killer.champion)}'s kill${rest.length > 0 ? `, with ${named(rest)}` : ""}`;
+}
+
+/** Who fought in the fight these kills made, by side: everyone in a kill, and who of them died. */
+function sides(kills: TeamKill[], cast: Cast[], name: (slug: string) => string): [Fighter[], Fighter[]] | undefined {
+  const died = new Set(kills.map((k) => k.who[0]));
+  const there = new Set(kills.flatMap((k) => k.who));
+  const side = (ours: boolean) =>
+    cast
+      .filter((c) => c.ours === ours && there.has(c.id))
+      .map((c) => ({ name: name(c.champion), died: died.has(c.id), me: c.me }));
+  const found: [Fighter[], Fighter[]] = [side(true), side(false)];
+  return found[0].length + found[1].length > 0 ? found : undefined;
 }
 
 const MULTIKILL: Record<number, string> = { 2: "Double kill", 3: "Triple kill", 4: "Quadra kill", 5: "Pentakill" };
@@ -119,17 +169,25 @@ const FOUGHT = { ours: "Won a fight", theirs: "Lost a fight", even: "Fight" } as
  * next kill, so its line comes that long after it ends. A game without lanes is one long fight and
  * gets none.
  */
-function fought(kills: TeamKill[], mode: GameMode | undefined, until: number): Entry[] {
+function fought(
+  kills: TeamKill[],
+  mode: GameMode | undefined,
+  until: number,
+  told?: { cast: Cast[]; name: (slug: string) => string },
+): Entry[] {
   if (!hasLanes(mode)) return [];
+  const groups = fightKills(kills);
   return fights(kills)
-    .filter((fight) => fight.end + FIGHT_GAP < until * 1000)
-    .map((fight) => ({
+    .map((fight, i) => ({ fight, group: groups[i] ?? [] }))
+    .filter(({ fight }) => fight.end + FIGHT_GAP < until * 1000)
+    .map(({ fight, group }) => ({
       key: `fight ${fight.at}`,
       at: Math.floor(fight.end / 1000),
       tone: winner(fight),
       mark: { kind: "fight" },
       text: `${FOUGHT[winner(fight)]} ${fight.ours} for ${fight.theirs}`,
       calls: [],
+      sides: told ? sides(group, told.cast, told.name) : undefined,
     }));
 }
 
@@ -179,17 +237,43 @@ export function timeline(view: LiveView, name: (slug: string) => string): Entry[
     .map(({ e }) => e);
 }
 
+/** Seconds between two voidgrubs one team took as one camp. */
+const GRUBS_TOGETHER = 30;
+
+/** The feed with the voidgrubs one team took one after another as one line, counted. */
+function grubsTogether(feed: Moment[]): Moment[] {
+  const out: Moment[] = [];
+  for (const m of feed) {
+    const last = out.at(-1);
+    const same =
+      m.kind === "objective" &&
+      m.objective === "voidgrub" &&
+      last?.kind === "objective" &&
+      last.objective === "voidgrub" &&
+      last.ours === m.ours &&
+      m.at - last.at <= GRUBS_TOGETHER;
+    if (same) out[out.length - 1] = { ...last, at: m.at, count: last.count + m.count };
+    else out.push(m);
+  }
+  return out;
+}
+
 /**
  * What a finished game kept of its timeline beside the player's deaths, oldest first: their kills
- * and assists, every objective with the side that took it, and each fight. Empty for a game
+ * and assists with who else was in each, every objective with the side that took it, and each
+ * fight with who fought in it and who died, once the game's players are known. Empty for a game
  * recorded before Crit kept its kill feed.
  */
 export function kept(game: GameRecord, name: (slug: string) => string): Entry[] {
-  const feed = game.feed ?? [];
+  const feed = grubsTogether(game.feed ?? []);
   const given = souls(feed);
+  const [kills, cast] = [game.team_kills ?? [], game.cast];
   return [
-    ...feed.map((m) => fromFeed(m, name, given.has(m))),
-    ...fought(game.team_kills ?? [], game.mode, Number.POSITIVE_INFINITY),
+    ...feed.map((m) => ({
+      ...fromFeed(m, name, given.has(m)),
+      company: cast ? company(m, kills, cast, name) : undefined,
+    })),
+    ...fought(kills, game.mode, Number.POSITIVE_INFINITY, cast ? { cast, name } : undefined),
   ].toSorted((a, b) => a.at - b.at);
 }
 

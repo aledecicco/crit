@@ -412,21 +412,25 @@ impl AppState {
         Ok(lcu::match_history::teams(&found, slug, me))
     }
 
-    /// The gold between the teams at each minute of game `game_id` from the client's match history,
-    /// `me(puuid, champion)` picking out the player. `None` when the history does not have the
-    /// game or its minutes.
+    /// What the client's match history tells of game `game_id` minute by minute: its gold, its
+    /// kills and its kill feed, `me(puuid, champion)` picking out the player. `None` when the
+    /// history does not have the game or its minutes.
     async fn history_gold(
         &self,
         rest: &Rest,
         game_id: u64,
         me: impl Fn(&str, &str) -> bool,
-    ) -> Result<Option<Vec<i32>>, Error> {
+    ) -> Result<Option<lcu::match_history::Told>, Error> {
         let Some(found) = lcu::match_history::game(rest, game_id).await? else { return Ok(None) };
         let Some(minutes) = lcu::match_history::timeline(rest, game_id).await? else { return Ok(None) };
         let catalog = self.catalog().await?;
-        Ok(lcu::match_history::gold_lead(&found, &minutes, |puuid, id| {
-            catalog.champions.iter().find(|c| c.id == id).is_some_and(|c| me(puuid, &c.slug))
-        }))
+        let slug = |id| catalog.champions.iter().find(|c| c.id == id).map(|c| c.slug.clone());
+        Ok(lcu::match_history::told(
+            &found,
+            &minutes,
+            |puuid, id| slug(id).is_some_and(|champion| me(puuid, &champion)),
+            slug,
+        ))
     }
 
     /// The signed-in player's latest games from the client's match history, newest first, each
@@ -1131,17 +1135,6 @@ async fn sign_out(
         state.profiles.sign_out(&state.http, &token).await?;
     }
     accounts.clear()?;
-    Ok(())
-}
-
-/// Keeps the player's note on one of their games.
-#[tauri::command]
-#[expect(clippy::needless_pass_by_value, reason = "Tauri passes command state by value")]
-fn set_note(log: tauri::State<'_, GameLog>, ended_at: i64, note: String) -> Result<(), Error> {
-    let mut history = log.history();
-    if history.annotate(ended_at, &note) {
-        history.save(&log.path)?;
-    }
     Ok(())
 }
 
@@ -2312,7 +2305,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             open_league,
             accept_match,
             decline_match,
-            set_note,
             submit_game,
             boards,
             badge_boards,

@@ -91,7 +91,12 @@ function settle(plot: HTMLElement) {
  * A game known only from what it showed as it was played has the rows alone, over its length.
  * Nothing for a game with neither.
  */
-export function GoldGraph(props: { timeline: PlayerTimeline; swings: Swing[] }) {
+export function GoldGraph(props: {
+  timeline: PlayerTimeline;
+  swings: Swing[];
+  /** Told the second of the game a mark stands at, when the player picks it: its marks are then buttons. */
+  onPick?: (at: number) => void;
+}) {
   const graph = createMemo(() => goldGraph(props.timeline));
   const paint = createUniqueId();
   return (
@@ -139,12 +144,31 @@ export function GoldGraph(props: { timeline: PlayerTimeline; swings: Swing[] }) 
           Array.from({ length: Math.floor(g().end / 60 / EVERY) }, (_, i) => (i + 1) * EVERY * 60).filter(
             (at) => g().end - at >= 60,
           );
+        /** What makes a mark a button, when the player can pick one. */
+        const picks = (mark: Mark) =>
+          props.onPick
+            ? {
+                role: "button" as const,
+                tabindex: 0,
+                onClick: () => props.onPick?.(mark.at),
+                onKeyDown: (e: KeyboardEvent) => {
+                  if (e.key !== "Enter" && e.key !== " ") return;
+                  e.preventDefault();
+                  props.onPick?.(mark.at);
+                },
+              }
+            : {};
         const Row = (row: { label: string; marks: Mark[] }) => (
           <Show when={row.marks.length > 0}>
             <ul class="gold-marks" aria-label={row.label}>
               <For each={row.marks}>
                 {(mark) => (
-                  <li class={mark.side} style={{ left: across(mark.at) }} ref={tip(() => mark.text)}>
+                  <li
+                    class={[mark.side, { pickable: props.onPick !== undefined }]}
+                    style={{ left: across(mark.at) }}
+                    ref={tip(() => mark.text)}
+                    {...picks(mark)}
+                  >
                     <span class="sr-only">{mark.text}</span>
                     <For each={mark.glyphs}>{(glyph) => <Icon name={glyph} size={16} />}</For>
                   </li>
@@ -193,14 +217,16 @@ export function GoldGraph(props: { timeline: PlayerTimeline; swings: Swing[] }) 
                 <For each={pins(g())}>
                   {(pin) => (
                     <span
-                      class={["pin", pin.mark.side, { turned: pin.turned }]}
+                      class={["pin", pin.mark.side, { turned: pin.turned, pickable: props.onPick !== undefined }]}
                       style={{ left: across(pin.mark.at), top: down(pin.lead) }}
                       data-weight={Math.abs(pin.change)}
                       data-flag={pin.mark.side === "theirs" ? "below" : "above"}
                       ref={tip(() => pin.mark.text)}
+                      {...picks(pin.mark)}
                     >
+                      <span class="sr-only">{pin.mark.text}</span>
                       <Show when={pin.turned}>
-                        <span class="flag">
+                        <span class="flag" aria-hidden="true">
                           {pin.mark.label} <b>{moved(pin.change)}</b>
                         </span>
                       </Show>
@@ -211,8 +237,11 @@ export function GoldGraph(props: { timeline: PlayerTimeline; swings: Swing[] }) 
                 <Peak side="enemy" sign={-1} />
               </div>
             </Show>
-            <Row label="Your team" marks={g().marks.filter((mark) => mark.side !== "theirs")} />
-            <Row label="The enemy" marks={g().marks.filter((mark) => mark.side === "theirs")} />
+            {/* With the gold drawn, every mark is a point on its line; without it the marks stand in rows of their own. */}
+            <Show when={g().lead.length === 0}>
+              <Row label="Your team" marks={g().marks.filter((mark) => mark.side !== "theirs")} />
+              <Row label="The enemy" marks={g().marks.filter((mark) => mark.side === "theirs")} />
+            </Show>
             <ol class="gold-times" aria-hidden="true">
               <For each={times()}>{(at) => <li style={{ left: across(at) }}>{clock(at)}</li>}</For>
             </ol>

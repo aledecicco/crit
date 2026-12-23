@@ -32,7 +32,17 @@ function together(a: TeamKill, b: TeamKill): boolean {
  * parts of the map stay two; `FIGHT_KILLS` kills or more are a fight. The running game says who was
  * in a kill but not where, so there only the players join kills.
  */
-export function fights(kills: readonly TeamKill[]): Fight[] {
+export const fights = (kills: readonly TeamKill[]): Fight[] =>
+  fightKills(kills).map((group) => ({
+    at: group[0]?.at ?? 0,
+    end: group.at(-1)?.at ?? 0,
+    ours: group.filter((kill) => kill.ours).length,
+    theirs: group.filter((kill) => !kill.ours).length,
+    mine: group.some((kill) => kill.mine),
+  }));
+
+/** The kills of each of the game's fights, in the order `fights` gives them. */
+export function fightKills(kills: readonly TeamKill[]): TeamKill[][] {
   const groups: TeamKill[][] = [];
   for (const kill of [...kills].sort((a, b) => a.at - b.at)) {
     const joined = groups.filter(
@@ -43,16 +53,7 @@ export function fights(kills: readonly TeamKill[]): Fight[] {
     for (const old of joined) groups.splice(groups.indexOf(old), 1);
     groups.push(group);
   }
-  return groups
-    .filter((group) => group.length >= FIGHT_KILLS)
-    .map((group) => ({
-      at: group[0]?.at ?? 0,
-      end: group.at(-1)?.at ?? 0,
-      ours: group.filter((kill) => kill.ours).length,
-      theirs: group.filter((kill) => !kill.ours).length,
-      mine: group.some((kill) => kill.mine),
-    }))
-    .sort((a, b) => a.at - b.at);
+  return groups.filter((group) => group.length >= FIGHT_KILLS).sort((a, b) => (a[0]?.at ?? 0) - (b[0]?.at ?? 0));
 }
 
 /** Who a fight went to; `even` when each side lost as many. */

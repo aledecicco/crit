@@ -965,6 +965,8 @@ export interface GameRecord {
   team_kills: TeamKill[] | null;
   /** The player's team's gold minus the enemy's each minute, then at the end, from the client's match history; null until it has filed the game. */
   gold_lead: number[] | null;
+  /** The game's players by the numbers its kills name them with, from the client's match history; null until it has filed the game. */
+  cast: Cast[] | null;
   badges: Badge[] | null;
   /** How the focus goal went; null without a goal, in a game too short to count, or one recorded before Crit kept it. */
   goal: GoalResult | null;
@@ -1071,6 +1073,14 @@ export type TimelineEvent =
   | { kind: "monster"; at: number; monster: string; ours: boolean; dragon?: string | null; stolen?: boolean }
   /** A tower, or an inhibitor; timelines kept before the two were told apart say neither. */
   | { kind: "building"; at: number; ours: boolean; inhibitor?: boolean };
+
+/** One of a game's ten players, by the number the game's kills know them by; the champion by Data Dragon id. */
+export interface Cast {
+  id: number;
+  champion: string;
+  ours: boolean;
+  me: boolean;
+}
 
 /** One champion killed in a game, as the running game's kill feed and Riot's record both tell it. */
 export interface TeamKill {

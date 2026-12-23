@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import type { Channel } from "@tauri-apps/api/core";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { type Rarity, rarities } from "./badges";
 import { championName } from "./catalog";
 import { openConstruction } from "./construction";
@@ -177,18 +177,6 @@ describe("GameReview", () => {
     expect(await screen.findByText("Could not jump.")).toBeTruthy();
   });
 
-  test("keeps a note for the next time against the same opponent", async () => {
-    const { notes } = serve();
-    const onChange = vi.fn();
-    review(game(), { onChange });
-    const box = await screen.findByLabelText("A line for next time against Wukong");
-    fireEvent.input(box, { target: { value: "Dodge his E, then trade" } });
-    fireEvent.submit(box.closest("form") as HTMLFormElement);
-    expect(await screen.findByText("Note saved.")).toBeTruthy();
-    expect(notes).toEqual([{ endedAt: 1_700_000_000_000, note: "Dodge his E, then trade" }]);
-    expect(onChange).toHaveBeenCalledOnce();
-  });
-
   test("offers the game's one thing as the next focus goal", async () => {
     const { goals } = serve();
     review(game({ deaths: [death({ at: 190 }), death({ at: 560 })] }), { online: true });
@@ -213,17 +201,43 @@ describe("GameReview", () => {
     expect(screen.queryByRole("button", { name: /Watch from/ })).toBeNull();
   });
 
-  test("shows a jungler's clear, camp by camp, to the tenth", async () => {
+  test("goes from a mark on the gold chart to its line of the timeline, and says who fought", async () => {
     serve();
-    review(game({ champion: "MonkeyKing", role: "JUNGLE", first_clear: [103.3, 124.9, 141.1, 170, 181.6, 192.4] }));
+    const kill = (at: number, ours: boolean, who: number[]) => ({ at, ours, mine: who.includes(1), who, spot: null });
+    review(
+      game({
+        seconds: 1200,
+        gold_lead: Array.from({ length: 20 }, (_, i) => (i >= 10 ? 2_000 : 0)),
+        cast: [
+          { id: 1, champion: "Ahri", ours: true, me: true },
+          { id: 2, champion: "Jinx", ours: true, me: false },
+          { id: 6, champion: "Zed", ours: false, me: false },
+          { id: 7, champion: "MonkeyKing", ours: false, me: false },
+        ],
+        team_kills: [kill(600_000, true, [6, 1, 2]), kill(603_000, false, [2, 7]), kill(606_000, true, [7, 1])],
+        feed: [
+          { kind: "kill", at: 600, victim: "Zed", streak: 1, ace: false },
+          { kind: "kill", at: 606, victim: "MonkeyKing", streak: 2, ace: false },
+        ],
+        deaths: [death({ at: 300 })],
+      }),
+    );
     const shown = await screen.findByRole("region", { name: "Game review" });
-    const camps = within(shown).getByRole("list", { name: "First clear" });
-    expect(
-      within(camps)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
-    ).toEqual(["11:43.3", "22:04.9", "32:21.1", "42:50.0", "53:01.6", "63:12.4"]);
-    expect(shown.querySelector(".clear-splits .third")?.textContent).toBe("Full clear3:12.4");
+    const lines = () => [...shown.querySelectorAll(".deaths > li")];
+    expect(lines().map((li) => li.querySelector(".company")?.textContent)).toContain("With Jinx");
+    const fight = lines().find((li) => li.querySelector(".sides"));
+    expect([...(fight?.querySelectorAll(".sides > span") ?? [])].map((side) => side.textContent)).toEqual([
+      "AhriJinx",
+      "ZedWukong",
+    ]);
+    expect([...(fight?.querySelectorAll(".sides .died") ?? [])].map((el) => el.textContent)).toEqual([
+      "Jinx",
+      "Zed",
+      "Wukong",
+    ]);
+    expect(shown.querySelector(".deaths > .picked")).toBeNull();
+    fireEvent.click(await waitFor(() => shown.querySelector(".pin") as HTMLElement));
+    await waitFor(() => expect(shown.querySelector(".deaths > .picked")).toBe(fight));
   });
 
   test("leaves the badges to the game's highlights", async () => {

@@ -44,33 +44,23 @@ it("draws the gold between the teams with each team's marks and reads a minute u
   ]);
   // Each mark is a point on the line; the ones the gold moved most around are written there.
   const points = [...container.querySelectorAll<HTMLElement>(".pin")];
-  expect(points.map((p) => [p.className, p.style.left, p.textContent])).toEqual([
-    ["pin ours turned", "20%", "Fight 3–0 +1.9K"],
-    ["pin theirs turned", "50%", "Dragon −2.3K"],
-    ["pin even", "66.66666666666666%", ""],
+  expect(
+    points.map((p) => [
+      p.className,
+      p.style.left,
+      p.querySelector(".sr-only")?.textContent,
+      p.querySelector(".flag")?.textContent ?? "",
+    ]),
+  ).toEqual([
+    ["pin ours turned", "20%", "2:00 · Your team won a fight, 3 kills for none.", "Fight 3–0 +1.9K"],
+    ["pin theirs turned", "50%", "5:00 · The enemy took a dragon.", "Dragon −2.3K"],
+    ["pin even", "66.66666666666666%", "6:40 · A fight, 2 kills each.", ""],
   ]);
+  // With the gold drawn the marks stand on its line, in no rows of their own.
+  expect(container.querySelector(".gold-marks")).toBeNull();
   const turn = container.querySelector(".turn") as HTMLElement;
   expect([turn.style.left, turn.style.right]).toEqual(["10%", "calc(100% - 30%)"]);
 
-  const rows = [...container.querySelectorAll(".gold-marks")].map((row) => [
-    row.getAttribute("aria-label"),
-    [...row.querySelectorAll("li")].map((li) => [
-      li.className,
-      li.style.left,
-      li.textContent,
-      li.querySelectorAll("svg").length,
-    ]),
-  ]);
-  expect(rows).toEqual([
-    [
-      "Your team",
-      [
-        ["ours", "20%", "2:00 · Your team won a fight, 3 kills for none.", 1],
-        ["even", `${(400 / 600) * 100}%`, "6:40 · A fight, 2 kills each.", 1],
-      ],
-    ],
-    ["The enemy", [["theirs", "50%", "5:00 · The enemy took a dragon.", 1]]],
-  ]);
   expect([...container.querySelectorAll(".gold-times li")].map((li) => li.textContent)).toEqual(["5:00"]);
 
   (chart as unknown as SVGSVGElement).getBoundingClientRect = () => ({ left: 0, width: 600 }) as DOMRect;

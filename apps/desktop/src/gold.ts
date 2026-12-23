@@ -81,20 +81,25 @@ export function pins(g: GoldGraph): Pin[] {
 /** "a dragon" as Dragon, "the Infernal Soul" as Infernal Soul. */
 const bare = (name: string) => name.replace(/^(an?|the) /, "").replace(/^./, (c) => c.toUpperCase());
 
+/** Things a label names before it counts the rest. */
+const NAMED = 3;
+
+/** A mark in a few words: each kind of thing once, counted ("3 Towers"), the first few named and the rest counted. */
 function label(parts: Part[]): string {
-  return parts
-    .map((part) => {
-      if (part.glyph === "fight") {
-        const [won, lost] = [
-          Math.max(part.fight.ours, part.fight.theirs),
-          Math.min(part.fight.ours, part.fight.theirs),
-        ];
-        return `Fight ${won}–${lost}`;
-      }
-      if (part.glyph === "sword") return `${bare(MULTIKILL[part.kills] ?? "")} kill`;
-      return part.stolen ? `Stole ${bare(part.name)}` : bare(part.name);
-    })
-    .join(" · ");
+  const said = parts.map((part) => {
+    if (part.glyph === "fight") {
+      const [won, lost] = [Math.max(part.fight.ours, part.fight.theirs), Math.min(part.fight.ours, part.fight.theirs)];
+      return `Fight ${won}–${lost}`;
+    }
+    if (part.glyph === "sword") return `${bare(MULTIKILL[part.kills] ?? "")} kill`;
+    return part.stolen ? `Stole ${bare(part.name)}` : bare(part.name);
+  });
+  const counted = [...new Set(said)].map((one) => {
+    const times = said.filter((other) => other === one).length;
+    return times > 1 ? `${times} ${one}s` : one;
+  });
+  const rest = counted.length - NAMED;
+  return [...counted.slice(0, NAMED), ...(rest > 0 ? [`+${rest}`] : [])].join(" · ");
 }
 
 export interface GoldGraph {

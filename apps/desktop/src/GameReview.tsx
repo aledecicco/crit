@@ -1,9 +1,8 @@
 import { createDeferred, createSignal, For, Show } from "solid-js";
-import { fetchClipKills, fetchTimelines, makeClips, readClip, saveStory, setNote, submitGame } from "./api";
+import { fetchClipKills, fetchTimelines, makeClips, readClip, saveStory, submitGame } from "./api";
 import { BadgePlate } from "./BadgePlates";
 import type { Rarity } from "./badges";
 import { SUBMITTED_TEXT } from "./boards";
-import { fullClear, preciseClock } from "./clear";
 import { underConstruction } from "./construction";
 import { type Fight, fights, lostAfter } from "./fights";
 import { clock } from "./format";
@@ -73,6 +72,36 @@ export function GameReview(props: {
     await watchFrom(gameId, at, (text) => setOpened({ at, text }));
     setWatching(false);
   };
+  /** The line of the timeline a click on the chart asked for, by its time. */
+  const [picked, setPicked] = createSignal<string | null>(null);
+  /** What tells one line of the timeline from the others, two of one second included. */
+  const keyOf = (line: { death: Death } | { moment: Entry }) =>
+    "moment" in line ? `moment ${line.moment.key}` : `death ${line.death.at}`;
+  let listed: HTMLOListElement | undefined;
+  /**
+   * Goes to what the chart marks at `at` seconds: the fight or objective at or just after it,
+   * else whatever the timeline has nearest.
+   */
+  const pick = (at: number) => {
+    const all = lines();
+    const marked = all.find(
+      (line) =>
+        "moment" in line &&
+        line.at >= at - 1 &&
+        line.at <= at + 90 &&
+        (line.moment.mark.kind === "fight" || line.moment.mark.kind === "objective"),
+    );
+    const nearest = all.toSorted((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at))[0];
+    const found = marked ?? nearest;
+    if (!found) return;
+    const key = keyOf(found);
+    setPicked(key);
+    queueMicrotask(() =>
+      [...(listed?.children ?? [])]
+        .find((li) => (li as HTMLElement).dataset.line === key)
+        ?.scrollIntoView?.({ block: "center", behavior: "smooth" }),
+    );
+  };
   /** The game in order: each death, and between them what went the player's way and what else was lost. */
   const lines = (): ({ at: number; death: Death } | { at: number; moment: Entry })[] =>
     [
@@ -120,33 +149,11 @@ export function GameReview(props: {
         <Show when={props.game.opponent}>{(o) => <span class="dim"> vs {props.name(o())}</span>}</Show>{" "}
         <Result won={props.game.won} /> <span class="dim">· {clock(props.game.seconds)}</span>
       </h3>
-      <Show when={props.game.first_clear.length > 0}>
-        <div class="clear-splits">
-          <ol aria-label="First clear">
-            <For each={props.game.first_clear}>
-              {(t, i) => (
-                <li>
-                  <b>{i() + 1}</b>
-                  <span>{preciseClock(t)}</span>
-                </li>
-              )}
-            </For>
-          </ol>
-          <Show when={fullClear(props.game.first_clear)}>
-            {(t) => (
-              <span class="third">
-                <b>Full clear</b>
-                <span>{preciseClock(t())}</span>
-              </span>
-            )}
-          </Show>
-        </div>
-      </Show>
       <Show when={!underConstruction("boards") && laned() && props.game.game_id !== null && props.game.player}>
         <GameBoards endedAt={props.game.ended_at} online={props.online} />
       </Show>
       <Show when={laned()}>
-        <GameStory game={props.game} name={props.name} online={props.online} />
+        <GameStory game={props.game} name={props.name} online={props.online} onPick={pick} />
         <OneThing game={props.game} name={props.name(props.game.champion)} online={props.online} />
       </Show>
       <Show when={!laned()}>
@@ -161,22 +168,37 @@ export function GameReview(props: {
           )
         }
       </Show>
-      <Show when={props.game.opponent}>
-        {(opponent) => <NoteBox game={props.game} opponent={props.name(opponent())} onSaved={props.onChange} />}
-      </Show>
       <Show when={props.game.deaths.length === 0}>
         <p>No deaths.</p>
       </Show>
       <Show when={lines().length > 0}>
         <Show when={laned() && repeated()}>{(p) => <p class="pattern">{PATTERN_TEXT[p().cause](p().count)}</p>}</Show>
-        <ol class="deaths" aria-label="Timeline">
+        <ol class="deaths" aria-label="Timeline" ref={listed}>
           <For each={lines()}>
             {(line) =>
               "moment" in line ? (
-                <li class={["moment", line.moment.tone]}>
+                <li class={["moment", line.moment.tone, { picked: picked() === keyOf(line) }]} data-line={keyOf(line)}>
                   <span class="time">{clock(line.at)}</span>
                   <span class="what">{line.moment.text}</span>
                   <For each={line.moment.calls}>{(call) => <span class="call">{call}</span>}</For>
+                  <Show when={line.moment.company}>{(company) => <span class="company">{company()}</span>}</Show>
+                  <Show when={line.moment.sides}>
+                    {(sides) => (
+                      <span class="sides">
+                        <For each={sides()}>
+                          {(side, i) => (
+                            <span class={i() === 0 ? "ours" : "theirs"}>
+                              <For each={side}>
+                                {(fighter) => (
+                                  <span class={{ died: fighter.died, me: fighter.me }}>{fighter.name}</span>
+                                )}
+                              </For>
+                            </span>
+                          )}
+                        </For>
+                      </span>
+                    )}
+                  </Show>
                   <Show when={props.game.game_id !== null}>
                     <button type="button" class="link" disabled={watching()} onClick={() => void watch(line.at)}>
                       Watch from {clock(Math.max(0, line.at - LEAD))}
@@ -200,7 +222,7 @@ export function GameReview(props: {
 
   function deathLine(death: Death) {
     return (
-      <li>
+      <li class={{ picked: picked() === keyOf({ death }) }} data-line={keyOf({ death })}>
         <span class="time">{clock(death.at)}</span>
         <span>{death.killer ? `Killed by ${props.name(death.killer)}` : "Executed"}</span>
         <Show
@@ -345,29 +367,5 @@ function StoryButton(props: { clip: string; gameId: number; index: number; champ
         </span>
       </Show>
     </>
-  );
-}
-
-/** One line for the next time the player meets this opponent, shown again in champion select. */
-function NoteBox(props: { game: GameRecord; opponent: string; onSaved: () => void }) {
-  const save = async (e: SubmitEvent) => {
-    e.preventDefault();
-    const note = new FormData(e.currentTarget as HTMLFormElement).get("note");
-    try {
-      await setNote(props.game.ended_at, String(note ?? ""));
-      toast("Note saved.");
-      props.onSaved();
-    } catch (err) {
-      toastFailure("Could not save the note.", err);
-    }
-  };
-  return (
-    <form class="note-box" onSubmit={(e) => void save(e)}>
-      <label>
-        A line for next time against {props.opponent}
-        <textarea name="note" rows="2" maxlength="280" value={props.game.note ?? ""} />
-      </label>
-      <button type="submit">Save note</button>
-    </form>
   );
 }

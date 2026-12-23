@@ -16,7 +16,13 @@ import type { GameRecord, Timelines } from "./types";
  * played tells its fights and objectives, with no gold and no lane; without the stats server the
  * gold is drawn from those too, for any game.
  */
-export function GameStory(props: { game: GameRecord; name: (slug: string) => string; online?: boolean }) {
+export function GameStory(props: {
+  game: GameRecord;
+  name: (slug: string) => string;
+  online?: boolean;
+  /** Told the second of the game a mark on the chart stands at, when the player picks it. */
+  onPick?: (at: number) => void;
+}) {
   const data = createMemo(() =>
     props.online ? fetchTimelines().catch((): Timelines | null => null) : Promise.resolve(null),
   );
@@ -40,7 +46,7 @@ export function GameStory(props: { game: GameRecord; name: (slug: string) => str
           <section class="game-story" aria-label="How the game went">
             <h4>How the game went</h4>
             <Show when={f().top}>{(top) => <p class="story-summary">{top()}</p>}</Show>
-            <GoldGraph timeline={f().timeline} swings={f().told.swings} />
+            <GoldGraph timeline={f().timeline} swings={f().told.swings} onPick={props.onPick} />
             <Show when={f().told.lane}>
               {(lane) => (
                 <p class={["story-lane", lane().verdict]}>

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { FIGHT_GAP } from "./fights";
-import { against, timeline } from "./liveMoments";
+import { against, kept, timeline } from "./liveMoments";
 import { liveView } from "./testing/fixtures";
+import { game } from "./testing/games";
 import { kills } from "./testing/timelines";
 import type { LiveTrack, Objective } from "./types";
 
@@ -184,5 +185,67 @@ describe("against", () => {
       ),
     ).toEqual({ you: 10, usual: null, standing: "behind" });
     expect(against(track([], []))).toBeNull();
+  });
+});
+
+describe("kept, with the game's players", () => {
+  const cast = [
+    { id: 1, champion: "LeeSin", ours: true, me: true },
+    { id: 2, champion: "Ahri", ours: true, me: false },
+    { id: 3, champion: "Jinx", ours: true, me: false },
+    { id: 6, champion: "Zed", ours: false, me: false },
+    { id: 7, champion: "Gwen", ours: false, me: false },
+  ];
+  const kill = (at: number, ours: boolean, who: number[]) => ({ at, ours, mine: who.includes(1), who, spot: null });
+
+  test("says who else was in each of the player's takedowns and who fought in each fight", () => {
+    const lines = kept(
+      game({
+        cast,
+        team_kills: [
+          kill(100_000, true, [6, 1]),
+          kill(300_200, true, [7, 2, 1, 3]),
+          kill(600_000, true, [6, 1, 2]),
+          kill(604_000, false, [2, 7]),
+          kill(609_000, true, [7, 3, 1]),
+        ],
+        feed: [
+          { kind: "kill", at: 100, victim: "Zed", streak: 1, ace: false },
+          { kind: "assist", at: 300, victim: "Gwen" },
+          { kind: "kill", at: 600, victim: "Zed", streak: 1, ace: false },
+          { kind: "assist", at: 609, victim: "Gwen" },
+          { kind: "assist", at: 900, victim: "Gwen" },
+        ],
+      }),
+      (slug) => slug,
+    );
+    expect(lines.map((line) => [line.at, line.text, line.company])).toEqual([
+      [100, "Killed Zed", "Alone"],
+      [300, "Assist on Gwen", "Ahri's kill, with Jinx"],
+      [600, "Killed Zed", "With Ahri"],
+      [609, "Assist on Gwen", "Jinx's kill"],
+      [609, "Won a fight 2 for 1", undefined],
+      // A takedown the game's kills do not hold says no more than it did.
+      [900, "Assist on Gwen", undefined],
+    ]);
+    expect(lines.find((line) => line.sides)?.sides).toEqual([
+      [
+        { name: "LeeSin", died: false, me: true },
+        { name: "Ahri", died: true, me: false },
+        { name: "Jinx", died: false, me: false },
+      ],
+      [
+        { name: "Zed", died: true, me: false },
+        { name: "Gwen", died: true, me: false },
+      ],
+    ]);
+  });
+
+  test("says neither without the game's players", () => {
+    const lines = kept(
+      game({ team_kills: kills(600, [true, true, true]), feed: [{ kind: "assist", at: 600, victim: "Gwen" }] }),
+      (slug) => slug,
+    );
+    expect(lines.every((line) => line.company === undefined && line.sides === undefined)).toBe(true);
   });
 });

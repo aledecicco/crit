@@ -1815,6 +1815,45 @@ tbody tr:hover {
 .feed .theirs .what {
   color: var(--rose);
 }
+/* Who else was in it, after the words. */
+.deaths .company {
+  color: var(--dim);
+}
+/* Who fought, a side each: the player's team in blue, the enemy in rose, the dead struck through. */
+.deaths .sides {
+  /* Under the line, so Watch from stays on it. */
+  order: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  flex-basis: 100%;
+  font-size: 13px;
+}
+.deaths .sides > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  color: var(--blue-ink);
+}
+.deaths .sides > .theirs {
+  color: var(--rose);
+}
+.deaths .sides > .theirs::before {
+  content: "vs";
+  color: var(--dim);
+}
+.deaths .sides .died {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+.deaths .sides .me {
+  font-weight: 700;
+}
+/* The line a mark on the chart led to. */
+.deaths > li.picked {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
 .feed .call,
 .deaths .call {
   flex: none;
@@ -2775,14 +2814,15 @@ tbody tr:hover {
   width: 100%;
   height: 220px;
 }
-/* What happened, on the line where it happened: a point in its side's color. */
+/* What happened, on the line where it happened: a small point in its side's color, quiet until
+   it is one that turned the game. */
 .gold-plot .pin {
   position: absolute;
-  width: 7px;
-  height: 7px;
-  margin: -3.5px 0 0 -3.5px;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
   background: var(--blue);
-  outline: 2px solid var(--raise);
+  opacity: 0.75;
 }
 .gold-plot .pin.theirs {
   background: var(--rose);
@@ -2790,44 +2830,46 @@ tbody tr:hover {
 .gold-plot .pin.even {
   background: var(--dim);
 }
-/* One that turned the game: larger, with a rule to its words. */
-.gold-plot .pin.turned {
-  width: 11px;
-  height: 11px;
-  margin: -5.5px 0 0 -5.5px;
-  z-index: 1;
+.gold-plot .pin:hover,
+.gold-plot .pin:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
 }
-/* The rule from the point to its words: as long as the words stand off, on the side they stand. */
+/* One that turned the game: larger, ringed in the panel so it sits on the line, with a hairline
+   to its words. */
+.gold-plot .pin.turned {
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  z-index: 1;
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--raise);
+}
 .gold-plot .pin.turned::before {
   content: "";
   position: absolute;
-  left: 5px;
-  bottom: 100%;
+  left: 4px;
+  bottom: calc(100% + 2px);
   width: 1px;
-  height: var(--stem, 12px);
-  background: var(--blue);
-}
-.gold-plot .pin.turned.theirs::before {
-  background: var(--rose);
-}
-.gold-plot .pin.turned.even::before {
-  background: var(--dim);
+  height: calc(var(--stem, 12px) - 2px);
+  background: color-mix(in srgb, var(--text) 35%, transparent);
 }
 .gold-plot .pin[data-flag="below"]::before {
-  top: 100%;
+  top: calc(100% + 2px);
   bottom: auto;
 }
+/* The words: what it was in Paper, how far the gold moved in the side's color, on the panel's own
+   ground so the line never runs through them. */
 .gold-plot .flag {
   position: absolute;
   left: 50%;
   bottom: calc(100% + 12px);
   transform: translateX(-50%);
-  padding: 2px 6px;
-  background: var(--ground);
-  border: 0 solid var(--blue);
-  border-bottom-width: 2px;
+  padding: 1px 5px;
+  background: color-mix(in srgb, var(--raise) 88%, transparent);
   color: var(--text);
-  font: 700 12px / 1.3 var(--display);
+  font: 700 12px / 1.4 var(--display);
   letter-spacing: var(--track-micro);
   text-transform: uppercase;
   white-space: nowrap;
@@ -2838,20 +2880,12 @@ tbody tr:hover {
   color: var(--blue-ink);
   font-variant-numeric: tabular-nums;
 }
-.gold-plot .theirs .flag {
-  border-color: var(--rose);
-}
 .gold-plot .theirs .flag b {
   color: var(--rose);
-}
-.gold-plot .even .flag {
-  border-color: var(--dim);
 }
 .gold-plot .pin[data-flag="below"] .flag {
   top: calc(100% + 12px);
   bottom: auto;
-  border-bottom-width: 0;
-  border-top-width: 2px;
 }
 .gold-lines polyline {
   vector-effect: non-scaling-stroke;
@@ -2877,6 +2911,22 @@ tbody tr:hover {
 }
 .gold-lines .enemy {
   stop-color: var(--rose);
+}
+/* A mark the player can pick leads to its line of the timeline. */
+.gold-plot .pin.pickable,
+.gold-marks li.pickable {
+  cursor: pointer;
+}
+.gold-plot .pin.pickable::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+.gold-plot .pin.pickable .flag {
+  pointer-events: auto;
+}
+.gold-plot .pin.pickable:hover .flag {
+  background: var(--raise);
 }
 .gold-plot .peak {
   position: absolute;
@@ -3837,63 +3887,8 @@ tbody tr:hover {
   letter-spacing: var(--track-micro);
   color: var(--rose);
 }
-.note-box {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 6px;
-  margin: 12px 0;
-}
-.note-box label {
-  display: grid;
-  gap: 6px;
-  flex: 1;
-  min-width: 260px;
-  font: 700 13px var(--display);
-  text-transform: uppercase;
-  letter-spacing: var(--track-label);
-  color: var(--dim);
-}
-.note-box textarea {
-  font: 14px var(--body);
-  text-transform: none;
-  letter-spacing: 0;
-  color: var(--text);
-  background: var(--ground);
-  resize: vertical;
-}
 .after-now .game-review > h3 {
   display: none;
-}
-.note-box textarea,
-.note-box input {
-  flex: 1;
-}
-.clear-splits {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 0 12px;
-}
-.clear-splits ol {
-  display: flex;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.clear-splits li {
-  display: grid;
-  justify-items: center;
-  min-width: 64px;
-  padding: 4px 8px;
-  background: var(--raise);
-  font-variant-numeric: tabular-nums;
-}
-.clear-splits li b {
-  font: 700 12px var(--display);
-  color: var(--dim);
 }
 .game-boards,
 .clips {
@@ -3909,10 +3904,6 @@ tbody tr:hover {
 }
 .opponent-notes p {
   margin: 0;
-}
-.opponent-notes ul {
-  margin: 8px 0 0;
-  padding-left: 18px;
 }
 .lane-plan .opponent-notes {
   padding: 0;
