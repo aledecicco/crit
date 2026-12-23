@@ -1,5 +1,5 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
-import { acceptMatch, declineMatch, openLeague, play, queuePhase, stopQueue } from "./api";
+import { acceptMatch, armAccept, declineMatch, fetchArmed, openLeague, play, queuePhase, stopQueue } from "./api";
 import { FormRead } from "./FormRead";
 import { Icon, LaneIcon } from "./icons";
 import { readOwn, writeOwn } from "./own";
@@ -55,10 +55,21 @@ export function PlayButton(props: {
   /** Until when the button waits for the client after a click on Open League; 0 when it does not. */
   const [openingUntil, setOpeningUntil] = createSignal(0);
   const [error, setError] = createSignal("");
+  /** Whether the match this search finds is accepted for the player. Off at the start of every search. */
+  const [auto, setAuto] = createSignal(false);
   const refresh = async () => {
     const next = await queuePhase().catch(() => null);
     setPhase(next);
     if (next !== null || now() >= openingUntil()) setOpeningUntil(0);
+    const armed = next === "searching" ? await fetchArmed().catch(() => null) : null;
+    setAuto(armed?.accept ?? false);
+  };
+  const toggleAuto = () => {
+    setError("");
+    armAccept(!auto()).then(
+      (armed) => setAuto(armed.accept),
+      (e) => setError(failure("Could not set auto-accept.", e)),
+    );
   };
   void refresh();
   const timer = setInterval(() => void refresh(), props.pollMs ?? 2000);
@@ -99,11 +110,13 @@ export function PlayButton(props: {
     try {
       if (phase() === "searching") {
         await stopQueue();
+        setAuto(false);
         setPhase("lobby");
       } else if (phase() === "ready_check") {
         await acceptMatch();
         setPhase("accepted");
       } else {
+        setAuto(false);
         setPhase(await play(roles()));
       }
     } catch (e) {
@@ -157,6 +170,19 @@ export function PlayButton(props: {
         <Show when={phase() === "ready_check"}>
           <button type="button" class="decline" onClick={decline}>
             Decline
+          </button>
+        </Show>
+        <Show when={phase() === "searching"}>
+          <button
+            type="button"
+            class="third auto"
+            aria-label="Auto-accept"
+            aria-pressed={auto() ? "true" : "false"}
+            ref={tip(() => "Accepts the match this search finds")}
+            onClick={toggleAuto}
+          >
+            <b>Auto-accept</b>
+            <span>{auto() ? "On" : "Off"}</span>
           </button>
         </Show>
         <div class="roles-pick">

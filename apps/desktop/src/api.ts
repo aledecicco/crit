@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
   Account,
+  Armed,
   BadgeBoard,
   BadgeRarity,
   Benchmark,
@@ -143,6 +144,19 @@ export const fetchMyBans = () => invoke<ChampionId[]>("my_bans");
  */
 export const hoverChampion = (kind: "ban" | "pick", champion: ChampionId) =>
   invoke<boolean>("hover_champion", { kind, champion });
+
+/** What the player has armed; nothing until they arm it. */
+export const fetchArmed = () => invoke<Armed>("armed");
+/** Calls back when what is armed changes: armed or taken off by the player, used, or no longer usable. */
+export const onArmed = (callback: (armed: Armed) => void) => listen<Armed>("armed", (e) => callback(e.payload));
+/** Arms accepting the match this search finds, once, or takes that off. */
+export const armAccept = (on: boolean) => invoke<Armed>("arm_accept", { on });
+/**
+ * Arms a champion to be locked in as the player's ban or pick when its turn comes, once; null takes
+ * it off. A turn already on the clock is locked at once.
+ */
+export const armChampion = (kind: "ban" | "pick", champion: ChampionId | null) =>
+  invoke<Armed>("arm_champion", { kind, champion });
 
 export const fetchChampSelect = () => invoke<ChampSelect | null>("champ_select");
 /** Calls back on every change of champion select. Resolves to the function that stops listening. */

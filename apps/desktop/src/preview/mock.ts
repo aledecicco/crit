@@ -20,6 +20,7 @@ import { AFTER_MS } from "../phase";
 import { DEFAULT_PREFS } from "../settings";
 import { SESSION_BREAK_MS } from "../tilt";
 import type {
+  Armed,
   Badge,
   Benchmark,
   BuildChoice,
@@ -1618,6 +1619,10 @@ export async function installPreview() {
     solo: { tier: "EMERALD", division: 2, league_points: 64, wins: 88, losses: 79 },
   };
 
+  let armed: Armed = { accept: false, ban: null, pick: null, shown_ban: null, shown_pick: null };
+  // A search started from the Play button, until it is stopped.
+  let queued = false;
+
   mockWindows(params.get("window") ?? "main");
   mockIPC(
     async (cmd, args) => {
@@ -1691,7 +1696,19 @@ export async function installPreview() {
         case "my_bans":
           return ["Zed", "Yasuo", "Zed"].map((s) => id(s, catalog));
         case "hover_champion":
-          return false;
+          if (phase !== "draft") return false;
+          armed = { ...armed, [a.kind === "ban" ? "shown_ban" : "shown_pick"]: a.champion as number };
+          void emit("armed", armed);
+          return true;
+        case "armed":
+          return armed;
+        case "arm_accept":
+          armed = { ...armed, accept: Boolean(a.on) };
+          return armed;
+        case "arm_champion":
+          armed = { ...armed, [String(a.kind)]: a.champion as number | null };
+          void emit("armed", armed);
+          return armed;
         case "me":
           return closed ? { ...me, seen_at: Date.now() - 2 * 3_600_000 } : me;
         case "profile":
@@ -1829,7 +1846,9 @@ export async function installPreview() {
           goals = { ...goals, goal: a.goal as GoalSummary["goal"] };
           return goals;
         case "queue_phase":
-          return closed ? null : (params.get("queue") ?? (phase === "game" || loading ? "in_game" : "idle"));
+          if (closed) return null;
+          if (queued) return "searching";
+          return params.get("queue") ?? (phase === "game" || loading ? "in_game" : "idle");
         case "open_league":
           // The client takes a while to start, as League's does.
           setTimeout(() => {
@@ -1837,8 +1856,12 @@ export async function installPreview() {
           }, 6000);
           return null;
         case "play":
+          armed = { ...armed, accept: false };
+          queued = true;
           return "searching";
         case "stop_queue":
+          queued = false;
+          return null;
         case "set_note":
         case "sign_out":
           return null;

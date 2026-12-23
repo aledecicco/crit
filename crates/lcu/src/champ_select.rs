@@ -211,14 +211,41 @@ pub fn parse(session: &Value) -> Result<ChampSelect, serde_json::Error> {
 /// # Errors
 /// When the client cannot be reached, is not in champion select, or refuses the champion.
 pub async fn hover(rest: &Rest, kind: Action, champion: ChampionId) -> Result<bool, Error> {
-    use reqwest::Method;
+    let Some(action) = own_action(rest, kind, false).await? else { return Ok(false) };
+    rest.request(reqwest::Method::PATCH, &format!("{SESSION_URI}/actions/{action}"))
+        .json(&serde_json::json!({ "championId": champion.0 }))
+        .send()
+        .await?
+        .error_for_status()?;
+    Ok(true)
+}
 
-    let response = rest.request(Method::GET, SESSION_URI).send().await?;
+/// Locks `champion` in as the local player's ban or pick, as the client's own lock button does.
+/// Only their action of that kind on the clock is locked: `false` when it is not their turn.
+///
+/// It runs for a champion the player armed by a click, once.
+///
+/// # Errors
+/// When the client cannot be reached, is not in champion select, or refuses the champion.
+pub async fn lock(rest: &Rest, kind: Action, champion: ChampionId) -> Result<bool, Error> {
+    let Some(action) = own_action(rest, kind, true).await? else { return Ok(false) };
+    rest.request(reqwest::Method::PATCH, &format!("{SESSION_URI}/actions/{action}"))
+        .json(&serde_json::json!({ "championId": champion.0, "completed": true }))
+        .send()
+        .await?
+        .error_for_status()?;
+    Ok(true)
+}
+
+/// The id of the local player's ban or pick still to make: the one on the clock, else, unless
+/// only that will do, their next.
+async fn own_action(rest: &Rest, kind: Action, on_the_clock: bool) -> Result<Option<i64>, Error> {
+    let response = rest.request(reqwest::Method::GET, SESSION_URI).send().await?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Err(Error::NotInChampSelect);
     }
     let session: Value = response.error_for_status()?.json().await?;
-    let Ok(raw) = RawSession::deserialize(&session) else { return Ok(false) };
+    let Ok(raw) = RawSession::deserialize(&session) else { return Ok(None) };
     let wanted = match kind {
         Action::Ban => "ban",
         Action::Pick => "pick",
@@ -229,13 +256,52 @@ pub async fn hover(rest: &Rest, kind: Action, champion: ChampionId) -> Result<bo
             .flatten()
             .filter(|a| a.actor_cell_id == raw.local_player_cell_id && a.kind == wanted && !a.completed)
     };
-    let Some(action) = mine().find(|a| a.is_in_progress).or_else(|| mine().next()) else { return Ok(false) };
-    rest.request(Method::PATCH, &format!("{SESSION_URI}/actions/{}", action.id))
-        .json(&serde_json::json!({ "championId": champion.0 }))
-        .send()
-        .await?
-        .error_for_status()?;
-    Ok(true)
+    // While players plan, the client already marks every ban as in progress.
+    let now = mine().find(|a| a.is_in_progress).filter(|_| !on_the_clock || raw.timer.phase == Phase::BanPick);
+    Ok(if on_the_clock { now } else { now.or_else(|| mine().next()) }.map(|a| a.id))
+}
+
+/// Where a ban or pick the player armed stands in a champion select.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Turn {
+    /// Their ban or pick has not come up yet.
+    Waiting,
+    /// It is on the clock and the champion is free.
+    Now,
+    /// The champion is banned, taken or wanted by a teammate, the player shows another, or the
+    /// turn is past.
+    Gone,
+}
+
+impl ChampSelect {
+    /// Whether `champion`, armed as the local player's ban or pick, is due, still waits, or is off.
+    #[must_use]
+    pub fn turn(&self, kind: Action, champion: ChampionId) -> Turn {
+        let Some(me) = self.allies.iter().find(|p| p.is_me) else { return Turn::Gone };
+        let mut others = self.allies.iter().chain(&self.enemies).filter(|p| !p.is_me);
+        let another = |shown: Option<ChampionId>| shown.is_some_and(|shown| shown != champion);
+        let gone = matches!(self.phase, Phase::Finalization | Phase::GameStarting)
+            || self.ally_bans.iter().chain(&self.enemy_bans).any(|banned| *banned == champion)
+            || match kind {
+                // A champion a teammate shows is theirs to play, and a locked one cannot be banned.
+                Action::Ban => {
+                    self.my_ban.is_some() || another(me.banning) || others.any(|p| p.champion == Some(champion))
+                }
+                Action::Pick => {
+                    me.pick == Pick::Locked
+                        || another(me.champion)
+                        || others.any(|p| p.pick == Pick::Locked && p.champion == Some(champion))
+                }
+            };
+        if gone {
+            Turn::Gone
+        } else if self.phase == Phase::BanPick && me.acting == Some(kind) {
+            // While players plan, the client already marks every ban as in progress.
+            Turn::Now
+        } else {
+            Turn::Waiting
+        }
+    }
 }
 
 fn player(member: &RawMember, actions: &[&RawAction], me: i64, ally: bool) -> Player {
@@ -501,5 +567,151 @@ mod tests {
 
         assert!(hover(&rest, Action::Pick, ChampionId(103)).await.unwrap(), "planned before its turn");
         assert!(!hover(&rest, Action::Ban, ChampionId(238)).await.unwrap(), "their ban is locked");
+        assert!(!lock(&rest, Action::Pick, ChampionId(103)).await.unwrap(), "a pick is locked only on its turn");
+    }
+
+    #[tokio::test]
+    async fn locking_completes_the_players_own_action_on_the_clock() {
+        use wiremock::matchers::{body_json, method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        let rest = Rest::new(server.uri(), "Basic x".into()).unwrap();
+        assert!(matches!(lock(&rest, Action::Ban, ChampionId(238)).await, Err(Error::NotInChampSelect)));
+
+        let mut session = fixture("planning");
+        session["timer"]["phase"] = "BAN_PICK".into();
+        let me = session["localPlayerCellId"].clone();
+        session["actions"] = serde_json::json!([
+            [{ "id": 4, "actorCellId": -9, "isInProgress": true, "type": "ban" },
+             { "id": 5, "actorCellId": me, "championId": 0, "completed": false, "isInProgress": true,
+               "isAllyAction": true, "type": "ban" }],
+            [{ "id": 11, "actorCellId": me, "championId": 0, "completed": false, "isInProgress": false,
+               "isAllyAction": true, "type": "pick" }]
+        ]);
+        Mock::given(method("GET"))
+            .and(path(SESSION_URI))
+            .respond_with(ResponseTemplate::new(200).set_body_json(session))
+            .mount(&server)
+            .await;
+        Mock::given(method("PATCH"))
+            .and(path(format!("{SESSION_URI}/actions/5")))
+            .and(body_json(serde_json::json!({ "championId": 238, "completed": true })))
+            .respond_with(ResponseTemplate::new(204))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        assert!(lock(&rest, Action::Ban, ChampionId(238)).await.unwrap());
+        assert!(!lock(&rest, Action::Pick, ChampionId(103)).await.unwrap(), "their pick has not come up");
+
+        // The planning phase as recorded: every ban marked in progress before bans are made.
+        let planning = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(SESSION_URI))
+            .respond_with(ResponseTemplate::new(200).set_body_json(fixture("planning")))
+            .mount(&planning)
+            .await;
+        let rest = Rest::new(planning.uri(), "Basic x".into()).unwrap();
+        assert!(!lock(&rest, Action::Ban, ChampionId(238)).await.unwrap(), "no ban is locked while players plan");
+    }
+
+    /// One thing a draft can show.
+    type Change = fn(&mut ChampSelect);
+
+    /// A draft with the local player in the first seat, for what an armed ban or pick does in it.
+    fn draft(change: impl FnOnce(&mut ChampSelect)) -> ChampSelect {
+        let mut select = parse(&fixture("planning")).unwrap();
+        select.phase = Phase::BanPick;
+        for (i, player) in select.allies.iter_mut().enumerate() {
+            player.is_me = i == 0;
+        }
+        for player in select.allies.iter_mut().chain(&mut select.enemies) {
+            player.acting = None;
+        }
+        change(&mut select);
+        select
+    }
+
+    #[test]
+    fn an_armed_ban_waits_for_its_turn_then_is_due() {
+        let yasuo = ChampionId(157);
+        assert_eq!(draft(|_| {}).turn(Action::Ban, yasuo), Turn::Waiting);
+        assert_eq!(draft(|s| s.allies[0].acting = Some(Action::Pick)).turn(Action::Ban, yasuo), Turn::Waiting);
+
+        let on_the_clock = |s: &mut ChampSelect| s.allies[0].acting = Some(Action::Ban);
+        assert_eq!(draft(on_the_clock).turn(Action::Ban, yasuo), Turn::Now);
+        let planning = parse(&fixture("planning")).unwrap();
+        assert_eq!(planning.allies.iter().find(|p| p.is_me).unwrap().acting, Some(Action::Ban));
+        assert_eq!(planning.turn(Action::Ban, yasuo), Turn::Waiting, "bans are not made while players plan");
+        let shown = draft(|s| {
+            on_the_clock(s);
+            s.allies[0].banning = Some(yasuo);
+        });
+        assert_eq!(shown.turn(Action::Ban, yasuo), Turn::Now, "the ban they show is the one armed");
+    }
+
+    #[test]
+    fn an_armed_ban_is_off_once_it_cannot_or_should_not_be_made() {
+        let yasuo = ChampionId(157);
+        let off: [(&str, Change); 7] = [
+            ("already banned by their team", |s| s.ally_bans.push(ChampionId(157))),
+            ("already banned by the enemy", |s| s.enemy_bans.push(ChampionId(157))),
+            ("a teammate shows it as their pick", |s| {
+                s.allies[1].champion = Some(ChampionId(157));
+                s.allies[1].pick = Pick::Intent;
+            }),
+            ("the player shows another ban", |s| s.allies[0].banning = Some(ChampionId(238))),
+            ("the player has banned", |s| s.my_ban = Some(ChampionId(238))),
+            ("the draft is past its bans", |s| s.phase = Phase::Finalization),
+            ("the player is not in this draft", |s| s.allies[0].is_me = false),
+        ];
+        for (why, change) in off {
+            let select = draft(|s| {
+                s.allies[0].acting = Some(Action::Ban);
+                change(s);
+            });
+            assert_eq!(select.turn(Action::Ban, yasuo), Turn::Gone, "{why}");
+        }
+    }
+
+    #[test]
+    fn an_armed_pick_is_due_on_its_turn_unless_the_champion_is_gone() {
+        let ahri = ChampionId(103);
+        let planned = |s: &mut ChampSelect| {
+            s.allies[0].champion = Some(ChampionId(103));
+            s.allies[0].pick = Pick::Intent;
+        };
+        assert_eq!(draft(planned).turn(Action::Pick, ahri), Turn::Waiting);
+        let mine = draft(|s| {
+            planned(s);
+            s.allies[0].acting = Some(Action::Pick);
+        });
+        assert_eq!(mine.turn(Action::Pick, ahri), Turn::Now);
+        // A teammate may show the same champion; only a lock takes it.
+        let wanted = draft(|s| {
+            s.allies[0].acting = Some(Action::Pick);
+            s.allies[1].champion = Some(ChampionId(103));
+            s.allies[1].pick = Pick::Hovering;
+        });
+        assert_eq!(wanted.turn(Action::Pick, ahri), Turn::Now);
+
+        let off: [(&str, Change); 5] = [
+            ("banned", |s| s.enemy_bans.push(ChampionId(103))),
+            ("locked by an enemy", |s| {
+                s.enemies[0].champion = Some(ChampionId(103));
+                s.enemies[0].pick = Pick::Locked;
+            }),
+            ("the player shows another champion", |s| s.allies[0].champion = Some(ChampionId(238))),
+            ("the player has locked", |s| s.allies[0].pick = Pick::Locked),
+            ("the game is starting", |s| s.phase = Phase::GameStarting),
+        ];
+        for (why, change) in off {
+            let select = draft(|s| {
+                s.allies[0].acting = Some(Action::Pick);
+                change(s);
+            });
+            assert_eq!(select.turn(Action::Pick, ahri), Turn::Gone, "{why}");
+        }
     }
 }

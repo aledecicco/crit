@@ -710,6 +710,19 @@ footer p {
   text-transform: uppercase;
   letter-spacing: var(--track-label);
 }
+/* Armed for one use: what it does, on what, and whether it is on. */
+button.third.auto {
+  align-self: center;
+}
+button.third.auto[aria-pressed="true"] > span:last-child {
+  background: var(--blue);
+  color: #fff;
+}
+.auto-turn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .roles-pick {
   display: flex;
   flex-direction: column;

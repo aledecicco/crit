@@ -227,6 +227,19 @@ export interface ChampSelect {
   my_ban?: ChampionId | null;
 }
 
+/**
+ * What the player armed by a click, each for one use: accepting the match their search finds, and
+ * locking in a ban or a pick when its turn comes. Every one starts off.
+ */
+export interface Armed {
+  accept: boolean;
+  ban: ChampionId | null;
+  pick: ChampionId | null;
+  /** The champion last shown in the client from Crit as the player's ban, this champion select. */
+  shown_ban: ChampionId | null;
+  shown_pick: ChampionId | null;
+}
+
 /** What the in-game overlay shows, sent every second while a game runs. */
 export interface Overlay {
   version: string;

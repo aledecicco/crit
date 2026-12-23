@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
+import { AutoTurn } from "./AutoTurn";
 import { championArt, fetchDuelRunePage, fetchGoals, fetchStats, hoverChampion, importDuelRunes } from "./api";
 import { BadgeRuns } from "./BadgePlates";
 import { BuildPanel } from "./BuildPanel";
@@ -227,6 +228,7 @@ export function DraftNow(props: {
       </Show>
       <Show when={!duel() && laned()}>
         <div class="draft-center">
+          <AutoTurn select={props.select} catalog={props.catalog} />
           <BanHelp
             select={props.select}
             catalog={props.catalog}
