@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIGHT_GAP, FIGHT_REACH, fights, winner, wonText } from "./fights";
+import { BEFORE_FIGHT, FIGHT_GAP, FIGHT_REACH, fightRecord, fights, lostAfter, winner, wonText } from "./fights";
 import { kills } from "./testing/timelines";
 import type { TeamKill } from "./types";
 
@@ -81,5 +81,30 @@ describe("fights", () => {
       "won a fight, 3 kills for none",
       "a fight, 2 kills each",
     ]);
+  });
+});
+
+describe("lostAfter", () => {
+  const lost = { at: 100_000, end: 110_000, ours: 1, theirs: 3, mine: false };
+  const won = { at: 300_000, end: 310_000, ours: 3, theirs: 0, mine: true };
+
+  it("finds the fight the team lost that began with a death or shortly after it", () => {
+    expect(lostAfter(99, [won, lost]), "the death was the fight's first kill").toBe(lost);
+    expect(lostAfter(100 - BEFORE_FIGHT / 1000, [lost]), "as long before as still stands beside it").toBe(lost);
+    expect(lostAfter(100 - BEFORE_FIGHT / 1000 - 1, [lost])).toBeNull();
+    expect(lostAfter(105, [lost]), "a death inside the fight did not come before it").toBeNull();
+    expect(lostAfter(299, [won]), "a fight won is no loss").toBeNull();
+  });
+});
+
+describe("fightRecord", () => {
+  it("counts the fights the team won with the player in them and without, even ones for neither", () => {
+    const record = fightRecord([
+      [...kills(100, [true, true, true], { mine: true }), ...kills(200, [false, false, false])],
+      [...kills(100, [true, false, false, false], { mine: true }), ...kills(200, [true, false, true, false])],
+      [...kills(100, [true, true, true])],
+      null,
+    ]);
+    expect(record).toEqual({ with: { won: 1, of: 2 }, without: { won: 1, of: 2 } });
   });
 });

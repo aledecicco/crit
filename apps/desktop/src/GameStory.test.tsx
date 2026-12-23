@@ -33,7 +33,7 @@ describe("GameStory", () => {
     const { getByRole } = render(() => <GameStory game={record} name={name} online />);
     const section = await waitFor(() => getByRole("region", { name: "How the game went" }));
     expect(section.querySelector(".story-summary")?.textContent).toBe(
-      "You lost from 2,400 gold ahead at 8:00. Your team won 1 of the game's 2 fights, and you were in none of them.",
+      "You lost from 2,400 gold ahead at 8:00. Your team won 1 of the game's 2 fights, and you were in none of them. It lost 1 you were not in.",
     );
     const rows = [...section.querySelectorAll(".story-moments > li")].map((li) => li.textContent);
     expect(rows).toEqual([
@@ -51,7 +51,64 @@ describe("GameStory", () => {
     ]);
   });
 
-  it("is absent without the stats server and for a game Riot's record does not hold yet", async () => {
+  it("tells the fights and objectives the game showed when Riot's record of it is not there", async () => {
+    const calls: unknown[] = [];
+    mockIPC((cmd, args) => {
+      if (cmd === "watch_moment") {
+        calls.push(args);
+        return "watching";
+      }
+      throw new Error(`unexpected ${cmd}`);
+    });
+    const seen = {
+      ...record,
+      seconds: 1800,
+      team_kills: [
+        ...kills(600, [true, true, true], { mine: true }),
+        ...kills(900, [false, false, false]),
+        ...kills(1200, [true, false, true, false]),
+      ],
+      feed: [{ kind: "objective" as const, at: 630, objective: "baron" as const, ours: true, stolen: true, count: 1 }],
+    };
+    const { getByRole } = render(() => <GameStory game={seen} name={name} />);
+    const section = await waitFor(() => getByRole("region", { name: "How the game went" }));
+    expect(section.querySelector(".story-summary")?.textContent).toBe(
+      "Your team won 1 of the game's 3 fights, and you were in 1 of them. It lost 1 you were not in.",
+    );
+    // No gold without Riot's record: the marks stand alone over the game's length.
+    expect(section.querySelector(".gold-lines, .gold-graph figcaption")).toBeNull();
+    expect([...section.querySelectorAll(".gold-marks li")].map((li) => li.textContent)).toEqual([
+      "10:00 · Your team won a fight, 3 kills for none, and stole Baron.",
+      "20:00 · A fight, 2 kills each.",
+      "15:00 · The enemy won a fight, 3 kills for none.",
+    ]);
+    const rows = [...section.querySelectorAll(".story-moments > li")];
+    expect(rows.map((li) => [li.className, li.textContent])).toEqual([
+      ["gained", "10:00Your team won a fight, 3 kills for none, with you in it.Watch from 9:45"],
+      ["lost", "15:00The enemy won a fight, 3 kills for none, without you.Watch from 14:45"],
+      ["even", "20:00A fight went 2 kills each, without you.Watch from 19:45"],
+    ]);
+    rows[1]?.querySelector("button")?.click();
+    await waitFor(() => expect(calls.length).toBe(1));
+    expect(calls[0]).toMatchObject({ gameId: 7, at: 900 });
+  });
+
+  it("marks in Riot's record the steal Crit saw in the game", async () => {
+    answer({ available: true, games: [told], missing: 0 });
+    const seen = {
+      ...record,
+      feed: [
+        { kind: "objective" as const, at: 1291, objective: "baron" as const, ours: false, stolen: true, count: 1 },
+      ],
+    };
+    const { getByRole } = render(() => <GameStory game={seen} name={name} online />);
+    const section = await waitFor(() => getByRole("region", { name: "How the game went" }));
+    expect(section.querySelectorAll(".gold-marks")[1]?.textContent).toBe(
+      "21:00 · The enemy won a fight, 3 kills for 1, and stole Baron.",
+    );
+  });
+
+  it("is absent for a game Riot's record does not hold that was recorded before Crit kept its kills", async () => {
     answer({ available: true, games: [own(1)], missing: 1 });
     const { queryByRole } = render(() => (
       <>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   fightsText,
+  fightText,
   happenedText,
   laneText,
   listed,
@@ -10,6 +11,7 @@ import {
   summary,
   swings,
   swingText,
+  takes,
 } from "./story";
 import { events, kills, minute, timeline } from "./testing/timelines";
 import type { TimelineEvent } from "./types";
@@ -191,22 +193,88 @@ describe("fights", () => {
         deaths: 0,
         taken: [],
         lost: [],
+        stole: ["Baron"],
+        robbed: ["a dragon"],
         fights: [{ at: 0, end: 0, ours: 0, theirs: 3, mine: false }],
       }),
-    ).toEqual(["The enemy won a fight, 3 kills for none."]);
+    ).toEqual(["The enemy won a fight, 3 kills for none.", "Your team stole Baron.", "The enemy stole a dragon."]);
   });
 
   it("are counted over the game: how many the team won and how many the player was in", () => {
     const told = story(t, []);
-    expect(told.fights).toEqual({ all: 3, won: 1, lost: 1, mine: 1 });
-    expect(fightsText(told.fights)).toBe("Your team won 1 of the game's 3 fights, and you were in 1 of them.");
-    expect(fightsText({ all: 2, won: 2, lost: 0, mine: 2 })).toBe(
+    expect(told.fights).toEqual({ all: 3, won: 1, lost: 1, mine: 1, lostWithout: 1 });
+    expect(told.fought.map((f) => f.at)).toEqual([390_000, 450_000, 1_200_000]);
+    expect(fightsText(told.fights)).toBe(
+      "Your team won 1 of the game's 3 fights, and you were in 1 of them. It lost 1 you were not in.",
+    );
+    expect(fightsText({ all: 2, won: 2, lost: 0, mine: 2, lostWithout: 0 })).toBe(
       "Your team won 2 of the game's 2 fights, and you were in all of them.",
     );
-    expect(fightsText({ all: 4, won: 0, lost: 4, mine: 0 })).toBe(
-      "Your team won 0 of the game's 4 fights, and you were in none of them.",
+    expect(fightsText({ all: 4, won: 0, lost: 4, mine: 0, lostWithout: 4 })).toBe(
+      "Your team won 0 of the game's 4 fights, and you were in none of them. It lost 4 you were not in.",
     );
-    expect(fightsText({ all: 1, won: 1, lost: 0, mine: 1 }), "one fight is no tally").toBeNull();
+    expect(fightsText({ all: 1, won: 1, lost: 0, mine: 1, lostWithout: 0 }), "one fight is no tally").toBeNull();
     expect(story(timeline({ kills: null }), []).fights.all, "a game kept before every kill was").toBe(0);
+  });
+});
+
+describe("takes", () => {
+  const dragon = (minute: number, ours: boolean, kind?: string, stolen?: boolean): TimelineEvent => ({
+    kind: "monster",
+    at: minute * 60_000,
+    monster: "DRAGON",
+    ours,
+    dragon: kind,
+    stolen,
+  });
+
+  it("names the fourth elemental dragon a team takes as its soul, by its element, and never the Elder", () => {
+    const t = timeline({
+      events: [
+        dragon(30, true, "ELDER_DRAGON"),
+        dragon(5, true, "FIRE_DRAGON"),
+        dragon(10, false, "AIR_DRAGON"),
+        dragon(15, true, "WATER_DRAGON"),
+        dragon(20, true, "EARTH_DRAGON"),
+        dragon(25, true, "EARTH_DRAGON", true),
+        tower(26 * 60_000, false),
+        { kind: "building", at: 27 * 60_000, ours: true, inhibitor: true },
+        monster(28 * 60_000, "BARON_NASHOR", false),
+      ],
+    });
+    expect(takes(t).map((take) => [take.at / 60_000, take.ours, take.glyph, take.name, take.stolen])).toEqual([
+      [5, true, "monster", "a dragon", false],
+      [10, false, "monster", "a dragon", false],
+      [15, true, "monster", "a dragon", false],
+      [20, true, "monster", "a dragon", false],
+      [25, true, "monster", "the Mountain Soul", true],
+      [26, false, "tower", "a tower", false],
+      [27, true, "inhibitor", "an inhibitor", false],
+      [28, false, "monster", "Baron", false],
+      [30, true, "monster", "the Elder Dragon", false],
+    ]);
+    // A record kept before dragons were told apart still counts to four.
+    const plain = timeline({ events: [1, 2, 3, 4].map((minute) => dragon(minute, false)) });
+    expect(takes(plain).at(-1)?.name).toBe("the dragon soul");
+  });
+
+  it("tells a soul and a steal in the turning point they fell in, and a steal after a death as lost", () => {
+    const t = timeline({
+      gold_lead: lead([[24, 2_000]]),
+      events: [
+        ...[5, 10, 15].map((minute) => dragon(minute, true, "FIRE_DRAGON")),
+        dragon(23, true, "FIRE_DRAGON"),
+        { ...monster(23.5 * 60_000, "BARON_NASHOR", true), stolen: true } as TimelineEvent,
+        ...events("death", 27),
+        { ...monster(27.5 * 60_000, "BARON_NASHOR", false), stolen: true } as TimelineEvent,
+      ],
+    });
+    const told = story(t, []);
+    expect(happenedText((told.swings[0] as Swing).happened)).toEqual([
+      "Your team took the Infernal Soul.",
+      "Your team stole Baron.",
+    ]);
+    expect(told.costly).toEqual([{ at: 27 * 60, lost: ["Baron"] }]);
+    expect(fightText({ at: 0, end: 0, ours: 2, theirs: 2, mine: true })).toBe("A fight went 2 kills each.");
   });
 });

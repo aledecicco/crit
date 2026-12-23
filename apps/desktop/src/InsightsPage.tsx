@@ -3,6 +3,7 @@ import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js"
 import { fetchBuild, fetchTimelines } from "./api";
 import { championById } from "./catalog";
 import { DEVIATION_TEXT, type Experiment, fromBuild, loadExperiments, report, saveExperiments } from "./experiments";
+import { FIGHTS_TO_TELL, fightRecord } from "./fights";
 import { fingerprint } from "./fingerprint";
 import { plural, whole, wholePercent } from "./format";
 import { ChampionIcon } from "./GameIcons";
@@ -22,6 +23,7 @@ const BLOCKS = [
   "What wins your games",
   "Habits that cost you",
   "How you play",
+  "Your team's fights",
   "Where the lead slipped",
   "Experiments",
 ];
@@ -75,6 +77,7 @@ function Readings(props: { catalog: Catalog; now: () => number }) {
           <WhatWins timelines={timelines()} />
           <Habits timelines={timelines()} />
           <Fingerprint timelines={timelines()} />
+          <Fights timelines={timelines()} />
           <Throws games={owned()} name={name} icon={icon} />
           <Experiments games={owned()} catalog={props.catalog} name={name} icon={icon} now={props.now} />
         </Show>
@@ -192,6 +195,29 @@ function Fingerprint(props: { timelines: OwnGame["timeline"][] }) {
 }
 
 /** Lost games the player's team led, and the minutes the lead fell the most. */
+/** How often the player's team wins its fights with the player in them, against the fights without. */
+function Fights(props: { timelines: OwnGame["timeline"][] }) {
+  // A game without lanes is one long fight: only games with a role count.
+  const record = () => fightRecord(props.timelines.filter((t) => t.role !== null).map((t) => t.kills));
+  const enough = () => record().with.of >= FIGHTS_TO_TELL && record().without.of >= FIGHTS_TO_TELL;
+  return (
+    <Show when={enough()}>
+      <section aria-label="Your team's fights">
+        <h3>Your team's fights</h3>
+        <ul class="verdicts">
+          <VerdictTile
+            label={`Fights won with you in them, ${record().with.won} of ${record().with.of}`}
+            rate={record().with.won / record().with.of}
+            other={record().without.won / record().without.of}
+            against={`without you, ${record().without.won} of ${record().without.of}`}
+            verdict={verdictOf(record().with.won / record().with.of, record().without.won / record().without.of)}
+          />
+        </ul>
+      </section>
+    </Show>
+  );
+}
+
 function Throws(props: {
   games: OwnGame[];
   name: (id: ChampionId) => string;

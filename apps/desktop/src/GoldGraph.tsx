@@ -23,7 +23,8 @@ const thousands = (gold: number) => `${(Math.abs(gold) / 1000).toFixed(1)}K`;
  * The gold between the teams over one game, minute by minute: above the level line the player's
  * team led, below it the enemy. The turning points are shaded, the pointer reads a minute, and under
  * the line each team has a row of what it did: fights won and objectives taken, each said on hover.
- * Nothing for a game too short to draw.
+ * A game known only from what it showed as it was played has the rows alone, over its length.
+ * Nothing for a game with neither.
  */
 export function GoldGraph(props: { timeline: PlayerTimeline; swings: Swing[] }) {
   const graph = createMemo(() => goldGraph(props.timeline));
@@ -69,43 +70,45 @@ export function GoldGraph(props: { timeline: PlayerTimeline; swings: Swing[] }) 
         );
         return (
           <figure class="gold-graph" style={{ "--sides": `url(#${paint})` }}>
-            <figcaption>
-              <span class="ally">Your team ahead</span>
-              <span class="enemy">Enemy ahead</span>
-            </figcaption>
-            <div class="gold-plot">
-              <For each={props.swings}>
-                {(swing) => (
-                  <span
-                    class="turn"
-                    style={{ left: across(swing.from * 60), right: `calc(100% - ${across(swing.to * 60)})` }}
-                  />
-                )}
-              </For>
-              <LineChart
-                class="gold-lines"
-                width={BOX.width}
-                height={BOX.height}
-                stretch
-                pad={PAD}
-                lines={[
-                  { class: "lead", points: g().lead },
-                  { class: "area", points: [...g().lead, [g().end, 0]] },
-                ]}
-                rules={[{ class: "level", y: 0 }]}
-                says={(i) => `${clock(g().lead[i]?.[0] ?? 0)} · ${leadText(g().lead[i]?.[1] ?? 0)}`}
-                label="Gold between the teams"
-              >
-                <defs>
-                  <linearGradient id={paint} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2={BOX.height}>
-                    <stop class="ally" offset={level()} />
-                    <stop class="enemy" offset={level()} />
-                  </linearGradient>
-                </defs>
-              </LineChart>
-              <Peak side="ally" sign={1} />
-              <Peak side="enemy" sign={-1} />
-            </div>
+            <Show when={g().lead.length > 0}>
+              <figcaption>
+                <span class="ally">Your team ahead</span>
+                <span class="enemy">Enemy ahead</span>
+              </figcaption>
+              <div class="gold-plot">
+                <For each={props.swings}>
+                  {(swing) => (
+                    <span
+                      class="turn"
+                      style={{ left: across(swing.from * 60), right: `calc(100% - ${across(swing.to * 60)})` }}
+                    />
+                  )}
+                </For>
+                <LineChart
+                  class="gold-lines"
+                  width={BOX.width}
+                  height={BOX.height}
+                  stretch
+                  pad={PAD}
+                  lines={[
+                    { class: "lead", points: g().lead },
+                    { class: "area", points: [...g().lead, [g().end, 0]] },
+                  ]}
+                  rules={[{ class: "level", y: 0 }]}
+                  says={(i) => `${clock(g().lead[i]?.[0] ?? 0)} · ${leadText(g().lead[i]?.[1] ?? 0)}`}
+                  label="Gold between the teams"
+                >
+                  <defs>
+                    <linearGradient id={paint} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2={BOX.height}>
+                      <stop class="ally" offset={level()} />
+                      <stop class="enemy" offset={level()} />
+                    </linearGradient>
+                  </defs>
+                </LineChart>
+                <Peak side="ally" sign={1} />
+                <Peak side="enemy" sign={-1} />
+              </div>
+            </Show>
             <Row label="Your team" marks={g().marks.filter((mark) => mark.side !== "theirs")} />
             <Row label="The enemy" marks={g().marks.filter((mark) => mark.side === "theirs")} />
             <ol class="gold-times" aria-hidden="true">

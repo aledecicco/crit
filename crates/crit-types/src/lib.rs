@@ -594,6 +594,10 @@ pub enum TimelineEvent {
         at: u64,
         monster: String,
         ours: bool,
+        /// Which dragon, as match-v5 names it: `FIRE_DRAGON`, `ELDER_DRAGON`. `None` for another
+        /// monster, and in timelines kept before dragons were told apart.
+        #[serde(default)]
+        dragon: Option<String>,
     },
     /// A tower or inhibitor, and whether the player's team took it.
     Building {

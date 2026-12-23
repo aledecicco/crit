@@ -7,7 +7,7 @@ const swing = {
   from: 1,
   to: 3,
   change: 2_000,
-  happened: { kills: 0, assists: 0, deaths: 0, taken: [], lost: [], fights: [] },
+  happened: { kills: 0, assists: 0, deaths: 0, taken: [], lost: [], stole: [], robbed: [], fights: [] },
 };
 
 it("draws the gold between the teams with each team's marks and reads a minute under the pointer", async () => {
@@ -71,6 +71,14 @@ it("draws the gold between the teams with each team's marks and reads a minute u
   await new Promise((done) => setTimeout(done, 200));
   expect(document.getElementById("tooltip")?.textContent).toBe("3:00 · Your team 2,400 gold ahead");
   fireEvent.pointerLeave(chart);
+});
+
+it("has the rows of marks alone for a game known only from what it showed", () => {
+  const seen = timeline({ duration: 600, gold_lead: [], kills: kills(120, [true, true, true]) });
+  const { container } = render(() => <GoldGraph timeline={seen} swings={[]} />);
+  expect(container.querySelector(".gold-lines, figcaption, .gold-plot")).toBeNull();
+  expect([...container.querySelectorAll<HTMLElement>(".gold-marks li")].map((li) => li.style.left)).toEqual(["20%"]);
+  expect([...container.querySelectorAll(".gold-times li")].map((li) => li.textContent)).toEqual(["5:00"]);
 });
 
 it("leaves out what a game has none of, and is not there for a game too short to draw", () => {

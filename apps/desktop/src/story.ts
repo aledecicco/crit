@@ -28,6 +28,9 @@ export interface Happened {
   /** Objectives by name, as a sentence takes them: "a dragon", "Baron", "a tower". */
   taken: string[];
   lost: string[];
+  /** What the player's team stole from the enemy, and the enemy from them: in neither list above. */
+  stole: string[];
+  robbed: string[];
   /** The fights that began in them. */
   fights: Fight[];
 }
@@ -66,7 +69,9 @@ export interface Story {
   /** Each of the player's deaths the enemy followed with an objective inside a minute. */
   costly: { at: number; lost: string[] }[];
   /** The game's fights: how many there were, how many each team won, and how many the player was in. */
-  fights: { all: number; won: number; lost: number; mine: number };
+  fights: { all: number; won: number; lost: number; mine: number; lostWithout: number };
+  /** Each of them, in order. */
+  fought: Fight[];
   usual: Usual[];
 }
 
@@ -92,15 +97,73 @@ export function listed(names: string[]): string {
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "");
 }
 
+/** Elemental dragons one team takes before the next is its soul. */
+export const SOUL_DRAGONS = 4;
+
+const SOULS: Record<string, string> = {
+  FIRE_DRAGON: "the Infernal Soul",
+  WATER_DRAGON: "the Ocean Soul",
+  AIR_DRAGON: "the Cloud Soul",
+  EARTH_DRAGON: "the Mountain Soul",
+  HEXTECH_DRAGON: "the Hextech Soul",
+  CHEMTECH_DRAGON: "the Chemtech Soul",
+};
+
+/** One objective a team took; `at` is milliseconds since the game started. */
+export interface Take {
+  at: number;
+  ours: boolean;
+  glyph: "monster" | "tower" | "inhibitor";
+  /** As a sentence takes it: "a dragon", "the Infernal Soul", "a tower". */
+  name: string;
+  /** Taken from under the other team. */
+  stolen: boolean;
+}
+
+/**
+ * Every objective of the game in order. The fourth elemental dragon one team takes is named as its
+ * soul, by its element where the record says which dragon it was; the Elder Dragon is no step to one.
+ */
+export function takes(t: PlayerTimeline): Take[] {
+  const dragons = { ours: 0, theirs: 0 };
+  return t.events
+    .flatMap((e) => (e.kind === "monster" || e.kind === "building" ? [e] : []))
+    .sort((a, b) => a.at - b.at)
+    .map((e): Take => {
+      const side = { at: e.at, ours: e.ours };
+      if (e.kind === "building") {
+        return { ...side, glyph: e.inhibitor ? "inhibitor" : "tower", name: objective(e), stolen: false };
+      }
+      const monster = { ...side, glyph: "monster" as const, stolen: e.stolen === true };
+      if (e.monster !== "DRAGON") return { ...monster, name: objective(e) };
+      if (e.dragon === "ELDER_DRAGON") return { ...monster, name: "the Elder Dragon" };
+      const soul = ++dragons[e.ours ? "ours" : "theirs"] === SOUL_DRAGONS;
+      return { ...monster, name: soul ? (SOULS[e.dragon ?? ""] ?? "the dragon soul") : objective(e) };
+    });
+}
+
 function happened(t: PlayerTimeline, from: number, to: number): Happened {
   const fought = fights(t.kills ?? []).filter((fight) => fight.at >= from && fight.at < to);
-  const found: Happened = { kills: 0, assists: 0, deaths: 0, taken: [], lost: [], fights: fought };
+  const found: Happened = {
+    kills: 0,
+    assists: 0,
+    deaths: 0,
+    taken: [],
+    lost: [],
+    stole: [],
+    robbed: [],
+    fights: fought,
+  };
   for (const e of t.events) {
     if (e.at < from || e.at >= to) continue;
     if (e.kind === "kill") found.kills++;
     else if (e.kind === "assist") found.assists++;
     else if (e.kind === "death") found.deaths++;
-    else if (e.kind === "monster" || e.kind === "building") (e.ours ? found.taken : found.lost).push(objective(e));
+  }
+  for (const take of takes(t)) {
+    if (take.at < from || take.at >= to) continue;
+    const list = take.stolen ? (take.ours ? found.stole : found.robbed) : take.ours ? found.taken : found.lost;
+    list.push(take.name);
   }
   return found;
 }
@@ -166,7 +229,8 @@ export function story(t: PlayerTimeline, others: PlayerTimeline[]): Story {
   const [high, low] = [Math.max(...lead), Math.min(...lead)];
   const costly = t.events.flatMap((death) => {
     if (death.kind !== "death") return [];
-    const lost = happened(t, death.at, death.at + AFTER_DEATH).lost;
+    const after = happened(t, death.at, death.at + AFTER_DEATH);
+    const lost = [...after.lost, ...after.robbed];
     return lost.length > 0 ? [{ at: Math.floor(death.at / 1000), lost }] : [];
   });
   const fought = fights(t.kills ?? []);
@@ -176,7 +240,9 @@ export function story(t: PlayerTimeline, others: PlayerTimeline[]): Story {
       won: fought.filter((fight) => winner(fight) === "ours").length,
       lost: fought.filter((fight) => winner(fight) === "theirs").length,
       mine: fought.filter((fight) => fight.mine).length,
+      lostWithout: fought.filter((fight) => winner(fight) === "theirs" && !fight.mine).length,
     },
+    fought,
     lead: { gold: high, minute: lead.indexOf(high) },
     deficit: { gold: -low, minute: lead.indexOf(low) },
     lane: lane(t),
@@ -222,7 +288,14 @@ const TEAM = { ours: "Your team", theirs: "The enemy" } as const;
 export function fightsText(f: Story["fights"]): string | null {
   if (f.all < 2) return null;
   const mine = f.mine === f.all ? "all of them" : f.mine === 0 ? "none of them" : `${f.mine} of them`;
-  return `Your team won ${f.won} of the game's ${f.all} fights, and you were in ${mine}.`;
+  const without = f.lostWithout > 0 ? ` It lost ${f.lostWithout} you were not in.` : "";
+  return `Your team won ${f.won} of the game's ${f.all} fights, and you were in ${mine}.${without}`;
+}
+
+/** One fight in a sentence. */
+export function fightText(fight: Fight): string {
+  const side = winner(fight);
+  return side === "even" ? `A fight went ${fight.ours} kills each.` : `${TEAM[side]} ${wonText(fight)}.`;
 }
 
 /** A turning point's gold in a sentence. */
@@ -240,11 +313,10 @@ export function happenedText(h: Happened): string[] {
   return [
     mine.length > 0 ? `You got ${mine.join(" and ")}.` : "",
     h.deaths > 0 ? `You died ${times(h.deaths, "once", "times")}.` : "",
-    ...h.fights.map((fight) => {
-      const side = winner(fight);
-      return side === "even" ? `A fight went ${fight.ours} kills each.` : `${TEAM[side]} ${wonText(fight)}.`;
-    }),
+    ...h.fights.map(fightText),
     h.taken.length > 0 ? `Your team took ${listed(h.taken)}.` : "",
     h.lost.length > 0 ? `The enemy took ${listed(h.lost)}.` : "",
+    h.stole.length > 0 ? `Your team stole ${listed(h.stole)}.` : "",
+    h.robbed.length > 0 ? `The enemy stole ${listed(h.robbed)}.` : "",
   ].filter(Boolean);
 }

@@ -68,7 +68,7 @@ pub struct Runes {
 }
 
 /// A line of the kill feed, from the local player's side. Their deaths are `LiveGame::my_deaths`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Moment {
     /// The local player killed `victim`, a champion. `streak` is the multikill it made, from 2 for
@@ -82,7 +82,7 @@ pub enum Moment {
 }
 
 /// What the kill feed says was taken: an epic monster, a tower or an inhibitor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Objective {
     Tower,

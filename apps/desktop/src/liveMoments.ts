@@ -1,6 +1,7 @@
 import { FIGHT_GAP, fights, winner } from "./fights";
 import { hasLanes } from "./modes";
 import { verdict } from "./review";
+import { SOUL_DRAGONS } from "./story";
 import type { Item, LiveTrack, LiveView, Moment, Objective } from "./types";
 
 /** Whose moment a line of the timeline is: the player's side, the enemy's, an item, or a fight neither side won. */
@@ -62,16 +63,41 @@ export const OBJECTIVE_ICON: Record<Objective, "tower" | "inhibitor" | "monster"
   dragon: "monster",
 };
 
-/** One line of the kill feed as a line of the timeline. */
-function fromFeed(m: Moment, name: (slug: string) => string): Entry {
+/** The soul each elemental dragon gives the team that takes its fourth; a dragon of no known element gives one unnamed. */
+const SOUL: Partial<Record<Objective, string>> = {
+  cloud_dragon: "Cloud Soul",
+  infernal_dragon: "Infernal Soul",
+  ocean_dragon: "Ocean Soul",
+  mountain_dragon: "Mountain Soul",
+  hextech_dragon: "Hextech Soul",
+  chemtech_dragon: "Chemtech Soul",
+  dragon: "Dragon Soul",
+};
+
+/** The dragons that gave a team its soul: the fourth elemental dragon each team took, by its place in the feed. */
+function souls(feed: Moment[]): Set<Moment> {
+  const taken = { ours: 0, theirs: 0 };
+  return new Set(
+    feed.filter(
+      (m) => m.kind === "objective" && SOUL[m.objective] && ++taken[m.ours ? "ours" : "theirs"] === SOUL_DRAGONS,
+    ),
+  );
+}
+
+/** One line of the kill feed as a line of the timeline; `soul` when it is the dragon that gave its team the soul. */
+function fromFeed(m: Moment, name: (slug: string) => string, soul: boolean): Entry {
   if (m.kind === "objective") {
+    const what = TAKEN[m.objective](m.count);
+    const took = m.stolen ? `Stole ${what}` : `Took ${what}`;
+    // A steal reads as one from either side: what was theirs to take went to the other team.
+    const lost = m.stolen ? `${what.replace(/^./, (first) => first.toUpperCase())} stolen` : `Lost ${what}`;
     return {
       key: `${m.objective} ${m.at} ${m.ours}`,
       at: m.at,
       tone: m.ours ? "ours" : "theirs",
       mark: { kind: "objective", objective: m.objective },
-      text: `${m.ours ? "Took" : "Lost"} ${TAKEN[m.objective](m.count)}`,
-      calls: m.stolen ? ["Stolen"] : [],
+      text: m.ours ? took : lost,
+      calls: soul ? [SOUL[m.objective] ?? ""] : [],
     };
   }
   const multikill = m.kind === "kill" ? MULTIKILL[m.streak] : undefined;
@@ -108,11 +134,13 @@ function fought(view: LiveView): Entry[] {
 
 /**
  * The game so far as one timeline, newest first: the player's kills, assists and deaths, every
- * objective with the side that took it, each fight once it is over, each item they finished, and
+ * objective with the side that took it, a steal said as one and the dragon that gave a soul named for
+ * it, each fight once it is over, each item they finished, and
  * each enemy's power spikes. Lines of the same second come latest first too.
  */
 export function timeline(view: LiveView, name: (slug: string) => string): Entry[] {
-  const feed = view.feed.map((m) => fromFeed(m, name));
+  const given = souls(view.feed);
+  const feed = view.feed.map((m) => fromFeed(m, name, given.has(m)));
   const deaths = view.deaths.map(
     (d): Entry => ({
       key: `death ${d.at}`,

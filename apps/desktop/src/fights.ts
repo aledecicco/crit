@@ -64,3 +64,36 @@ export function wonText(fight: Fight): string {
   const [won, lost] = [Math.max(fight.ours, fight.theirs), Math.min(fight.ours, fight.theirs)];
   return won === lost ? `a fight, ${won} kills each` : `won a fight, ${won} kills for ${lost === 0 ? "none" : lost}`;
 }
+
+/** How long before a fight a death still stands beside it, in milliseconds. */
+export const BEFORE_FIGHT = 30_000;
+/** Slack between a death as the game told it, in whole seconds, and the kill that was it. */
+const SAME_KILL = 2_000;
+
+/** The fight the player's team lost that began with the death at `at` seconds, or inside `BEFORE_FIGHT` after it. */
+export const lostAfter = (at: number, all: readonly Fight[]): Fight | null =>
+  all.find(
+    (fight) => winner(fight) === "theirs" && fight.at >= at * 1000 - SAME_KILL && fight.at <= at * 1000 + BEFORE_FIGHT,
+  ) ?? null;
+
+/** Fights with the player in them, and as many without, before the two are set side by side. */
+export const FIGHTS_TO_TELL = 10;
+
+/** Fights one team won out of those either team did. */
+export interface Tally {
+  won: number;
+  of: number;
+}
+
+/** Over many games, the fights the player's team won with the player in them, and without. Even fights count for neither. */
+export function fightRecord(games: readonly (readonly TeamKill[] | null)[]): { with: Tally; without: Tally } {
+  const record = { with: { won: 0, of: 0 }, without: { won: 0, of: 0 } };
+  for (const fight of games.flatMap((kills) => fights(kills ?? []))) {
+    const side = winner(fight);
+    if (side === "even") continue;
+    const tally = fight.mine ? record.with : record.without;
+    tally.of++;
+    if (side === "ours") tally.won++;
+  }
+  return record;
+}

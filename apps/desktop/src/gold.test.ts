@@ -27,7 +27,7 @@ describe("goldGraph", () => {
     ]);
     expect(graph?.end).toBe(170);
     expect(graph?.marks).toEqual([]);
-    expect(goldGraph(timeline({ gold_lead: [100] })), "one minute is no line").toBeNull();
+    expect(goldGraph(timeline({ gold_lead: [100] })), "one minute is no line, and nothing happened").toBeNull();
   });
 
   it("marks what each team did, a fight and what followed it as one mark", () => {
@@ -78,5 +78,31 @@ describe("leadText", () => {
       "The enemy 1,200 gold ahead",
       "Level",
     ]);
+  });
+});
+
+describe("goldGraph without Riot's record", () => {
+  it("has the marks alone, over the game's length, and is nothing with neither", () => {
+    const graph = goldGraph(
+      timeline({
+        duration: 1500,
+        gold_lead: [],
+        kills: kills(600, [true, true, true]),
+        events: [
+          { ...monster(900, "BARON_NASHOR", true), stolen: true } as TimelineEvent,
+          building(905, true),
+          { ...monster(1200, "DRAGON", false), stolen: true } as TimelineEvent,
+        ],
+      }),
+    );
+    expect(graph?.lead).toEqual([]);
+    expect(graph?.end).toBe(1500);
+    expect(graph?.marks.map((mark) => mark.text)).toEqual([
+      "10:00 · Your team won a fight, 3 kills for none.",
+      "15:00 · Your team took a tower, and stole Baron.",
+      "20:00 · The enemy stole a dragon.",
+    ]);
+    expect(goldGraph(timeline({ gold_lead: [], events: [] }))).toBeNull();
+    expect(goldGraph(timeline({ duration: 0, gold_lead: [], events: [building(1, true)] }))).toBeNull();
   });
 });

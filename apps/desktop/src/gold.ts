@@ -2,7 +2,7 @@ import type { Point } from "./chart";
 import { type Fight, fights, winner, wonText } from "./fights";
 import { clock, whole } from "./format";
 import type { IconName } from "./icons";
-import { listed, objective } from "./story";
+import { listed, takes } from "./story";
 import type { PlayerTimeline } from "./types";
 
 /** What one side did within this long, in milliseconds, is one mark. */
@@ -23,7 +23,7 @@ export interface Mark {
 }
 
 export interface GoldGraph {
-  /** The player's team's gold minus the enemy's, from the start: seconds and gold. */
+  /** The player's team's gold minus the enemy's, from the start: seconds and gold. Empty without Riot's record. */
   lead: Point[];
   /** The last second drawn. */
   end: number;
@@ -31,7 +31,10 @@ export interface GoldGraph {
 }
 
 /** One thing a mark holds. */
-type Part = { at: number; side: Side } & ({ glyph: "fight"; fight: Fight } | { glyph: Glyph; name: string });
+type Part = { at: number; side: Side } & (
+  | { glyph: "fight"; fight: Fight }
+  | { glyph: Glyph; name: string; stolen: boolean }
+);
 type Glyph = "monster" | "inhibitor" | "tower";
 
 const WHO = { ours: "Your team", theirs: "The enemy" } as const;
@@ -39,8 +42,14 @@ const WHO = { ours: "Your team", theirs: "The enemy" } as const;
 function sentence(side: Side, parts: Part[]): string {
   const fought = parts.flatMap((part) => (part.glyph === "fight" ? [wonText(part.fight)] : []));
   if (side === "even") return `${fought.map((f) => f.replace(/^a/, "A")).join(". ")}.`;
-  const taken = parts.flatMap((part) => (part.glyph === "fight" ? [] : [part.name]));
-  return `${WHO[side]} ${[...fought, ...(taken.length > 0 ? [`took ${listed(taken)}`] : [])].join(", and ")}.`;
+  const names = (stolen: boolean) =>
+    parts.flatMap((part) => (part.glyph !== "fight" && part.stolen === stolen ? [part.name] : []));
+  const did = [
+    ...fought,
+    ...(names(false).length > 0 ? [`took ${listed(names(false))}`] : []),
+    ...(names(true).length > 0 ? [`stole ${listed(names(true))}`] : []),
+  ];
+  return `${WHO[side]} ${did.join(", and ")}.`;
 }
 
 function marks(t: PlayerTimeline, end: number): Mark[] {
@@ -50,10 +59,14 @@ function marks(t: PlayerTimeline, end: number): Mark[] {
     glyph: "fight",
     fight,
   }));
-  for (const e of t.events) {
-    if (e.kind !== "monster" && e.kind !== "building") continue;
-    const glyph = e.kind === "monster" ? "monster" : e.inhibitor ? "inhibitor" : "tower";
-    parts.push({ at: e.at, side: e.ours ? "ours" : "theirs", glyph, name: objective(e) });
+  for (const take of takes(t)) {
+    parts.push({
+      at: take.at,
+      side: take.ours ? "ours" : "theirs",
+      glyph: take.glyph,
+      name: take.name,
+      stolen: take.stolen,
+    });
   }
   const groups: Part[][] = [];
   for (const part of parts.sort((a, b) => a.at - b.at)) {
@@ -75,16 +88,19 @@ function marks(t: PlayerTimeline, end: number): Mark[] {
 }
 
 /**
- * The gold between the teams over one game with what either team did along it, from Riot's record;
- * null for a game too short to draw. The last minute Riot counts is the game's end, not a whole one.
+ * The gold between the teams over one game with what either team did along it. Riot's record gives
+ * the gold; a game known only from what it showed as it was played has the marks alone, over its
+ * length. Null with neither. The last minute Riot counts is the game's end, not a whole one.
  */
 export function goldGraph(t: PlayerTimeline): GoldGraph | null {
-  if (t.gold_lead.length < 2) return null;
-  const lead = t.gold_lead.map(
-    (gold, i): Point => [Math.min((i + 1) * 60, Math.max(t.duration, i * 60 + 1)), gold] as const,
-  );
-  const end = lead.at(-1)?.[0] ?? 0;
-  return { lead: [[0, 0], ...lead], end, marks: marks(t, end) };
+  const lead =
+    t.gold_lead.length < 2
+      ? []
+      : t.gold_lead.map((gold, i): Point => [Math.min((i + 1) * 60, Math.max(t.duration, i * 60 + 1)), gold] as const);
+  const end = lead.at(-1)?.[0] ?? t.duration;
+  const found = end > 0 ? marks(t, end) : [];
+  if (lead.length === 0 && found.length === 0) return null;
+  return { lead: lead.length > 0 ? [[0, 0], ...lead] : [], end, marks: found };
 }
 
 /** The gold between the teams at one moment, in words. */

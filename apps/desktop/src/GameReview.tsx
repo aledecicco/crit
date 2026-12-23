@@ -5,6 +5,7 @@ import type { Rarity } from "./badges";
 import { SUBMITTED_TEXT } from "./boards";
 import { fullClear, preciseClock } from "./clear";
 import { underConstruction } from "./construction";
+import { type Fight, fights, lostAfter } from "./fights";
 import { clock } from "./format";
 import { GamePart } from "./GamePart";
 import { GameStory } from "./GameStory";
@@ -84,6 +85,22 @@ export function GameReview(props: {
     },
     { loadingValue: new Map<number, Place>() },
   );
+  // The game's fights, from Riot's record of it once that is in, else from the kills the game showed.
+  const fought = createDeferred(
+    (): Fight[] | Promise<Fight[]> => {
+      const game = props.game;
+      const own = fights(game.team_kills ?? []);
+      if (!props.online) return own;
+      return fetchTimelines().then(
+        (all) => {
+          const kills = all.games.find((g) => g.ended_at === game.ended_at)?.timeline.kills;
+          return kills ? fights(kills) : own;
+        },
+        () => own,
+      );
+    },
+    { loadingValue: [] as Fight[] },
+  );
   // What the deaths have in common is advice for a lane: in a game of one long fight it says nothing.
   const repeated = () => pattern(props.game.deaths);
   // The boards, the story and the one thing measure a game by its lane and the usual pace of its role.
@@ -160,6 +177,13 @@ export function GameReview(props: {
                 <ul class="causes">
                   <Show when={where().get(death.at)}>{(place) => <li class="place">{PLACE_TEXT[place()]}</li>}</Show>
                   <For each={causes(death, props.name)}>{(c) => <li class={c.cause}>{c.text}</li>}</For>
+                  <Show when={laned() && lostAfter(death.at, fought())}>
+                    {(fight) => (
+                      <li class="fight">
+                        Your team then lost a fight, {fight().ours} for {fight().theirs}
+                      </li>
+                    )}
+                  </Show>
                 </ul>
                 <Show when={props.game.game_id !== null}>
                   <button type="button" class="link" disabled={watching()} onClick={() => void watch(death)}>

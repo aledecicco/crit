@@ -142,6 +142,8 @@ struct Event {
     #[serde(default)]
     monster_type: String,
     #[serde(default)]
+    monster_sub_type: String,
+    #[serde(default)]
     building_type: String,
     #[serde(default)]
     position: Position,
@@ -322,9 +324,12 @@ fn event(e: &Event, me: u32, team: u32, champion_of: &HashMap<u32, u32>) -> Opti
         "CHAMPION_KILL" if e.assisting_participant_ids.contains(&me) => TimelineEvent::Assist { at, x, y },
         "WARD_PLACED" if e.creator_id == me => TimelineEvent::Ward { at },
         "WARD_KILL" if e.killer_id == me => TimelineEvent::WardKill { at },
-        "ELITE_MONSTER_KILL" => {
-            TimelineEvent::Monster { at, monster: e.monster_type.clone(), ours: e.killer_team_id == team }
-        }
+        "ELITE_MONSTER_KILL" => TimelineEvent::Monster {
+            at,
+            monster: e.monster_type.clone(),
+            ours: e.killer_team_id == team,
+            dragon: (!e.monster_sub_type.is_empty()).then(|| e.monster_sub_type.clone()),
+        },
         "BUILDING_KILL" => {
             TimelineEvent::Building { at, ours: e.team_id != team, inhibitor: e.building_type == "INHIBITOR_BUILDING" }
         }
@@ -360,7 +365,8 @@ mod tests {
             json!({ "type": "CHAMPION_KILL", "timestamp": 398_000, "killerId": 2, "victimId": 7, "assistingParticipantIds": [1, 3], "position": { "x": 1, "y": 2 } }),
             json!({ "type": "WARD_PLACED", "timestamp": 300_500, "creatorId": 1, "wardType": "YELLOW_TRINKET" }),
             json!({ "type": "WARD_KILL", "timestamp": 310_000, "killerId": 1 }),
-            json!({ "type": "ELITE_MONSTER_KILL", "timestamp": 330_000, "killerTeamId": 200, "monsterType": "DRAGON" }),
+            json!({ "type": "ELITE_MONSTER_KILL", "timestamp": 330_000, "killerTeamId": 200, "monsterType": "DRAGON", "monsterSubType": "FIRE_DRAGON" }),
+            json!({ "type": "ELITE_MONSTER_KILL", "timestamp": 331_000, "killerTeamId": 100, "monsterType": "HORDE" }),
             json!({ "type": "BUILDING_KILL", "timestamp": 340_000, "teamId": 200, "buildingType": "TOWER_BUILDING" }),
             json!({ "type": "BUILDING_KILL", "timestamp": 340_500, "teamId": 100, "buildingType": "INHIBITOR_BUILDING" }),
             json!({ "type": "CHAMPION_KILL", "timestamp": 399_000, "killerId": 0, "victimId": 8, "position": { "x": 1, "y": 2 } }),
@@ -399,7 +405,13 @@ mod tests {
                 &TimelineEvent::Assist { at: 398_000, x: 1, y: 2 },
                 &TimelineEvent::Ward { at: 300_500 },
                 &TimelineEvent::WardKill { at: 310_000 },
-                &TimelineEvent::Monster { at: 330_000, monster: "DRAGON".into(), ours: false },
+                &TimelineEvent::Monster {
+                    at: 330_000,
+                    monster: "DRAGON".into(),
+                    ours: false,
+                    dragon: Some("FIRE_DRAGON".into())
+                },
+                &TimelineEvent::Monster { at: 331_000, monster: "HORDE".into(), ours: true, dragon: None },
                 &TimelineEvent::Building { at: 340_000, ours: true, inhibitor: false },
                 &TimelineEvent::Building { at: 340_500, ours: false, inhibitor: true },
                 &TimelineEvent::Undo { at: 341_000, item: 1056 },

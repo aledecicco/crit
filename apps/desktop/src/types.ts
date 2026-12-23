@@ -957,6 +957,10 @@ export interface GameRecord {
    * The badges the game itself proved as it was played, the few its scoreboard and kill feed can
    * show; null for games recorded before Crit read them.
    */
+  /** The kill feed from the player's side as the game left it; null for games recorded before Crit kept it. */
+  feed: Moment[] | null;
+  /** Every champion killed in the game with who was in each kill; null for games recorded before Crit kept them. */
+  team_kills: TeamKill[] | null;
   badges: Badge[] | null;
   /** How the focus goal went; null without a goal, in a game too short to count, or one recorded before Crit kept it. */
   goal: GoalResult | null;
@@ -1056,7 +1060,11 @@ export type TimelineEvent =
   | { kind: "kill" | "assist"; at: number; x: number; y: number }
   | { kind: "death"; at: number; x: number; y: number; killer: ChampionId | null }
   | { kind: "ward" | "ward_kill"; at: number }
-  | { kind: "monster"; at: number; monster: string; ours: boolean }
+  /**
+   * `dragon` is which dragon, as match-v5 names it (FIRE_DRAGON, ELDER_DRAGON), where the record
+   * says; `stolen` is set from what Crit saw in the game, since Riot's record does not place a steal.
+   */
+  | { kind: "monster"; at: number; monster: string; ours: boolean; dragon?: string | null; stolen?: boolean }
   /** A tower, or an inhibitor; timelines kept before the two were told apart say neither. */
   | { kind: "building"; at: number; ours: boolean; inhibitor?: boolean };
 
