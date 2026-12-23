@@ -34,14 +34,14 @@ test("lines up the player's patterns, what they win more in first, without the f
   expect(section.queryByText(/this session/)).toBeNull();
 });
 
-test("ends on what makes no difference", () => {
+test("says nothing of what makes no difference", () => {
   // A game a day, mornings and evenings alternating, each part of the day won half the time.
   const days = Array.from({ length: 20 }, (_, d) =>
     game({ ended_at: new Date(2026, 0, 30 - d, d % 2 ? 9 : 20, 30).getTime(), seconds: 1800, won: d % 4 < 2 }),
   );
-  render(() => <YourPatterns games={days} />);
+  const { container } = render(() => <YourPatterns games={days} />);
 
-  expect(tiles()).toEqual(["Mornings (5–12)50%Same50% other times", "Evenings (18–24)50%Same50% other times"]);
+  expect(container.textContent, "no section for patterns that are none").toBe("");
 });
 
 test("opens Insights from beside the title", async () => {
