@@ -226,7 +226,7 @@ describe("DraftHelp", () => {
     ]);
   });
 
-  test("drops the picks once the player locks their champion, keeping the notes and team shapes", async () => {
+  test("drops the picks once the player locks their champion, keeping the record and team shapes", async () => {
     serve([103], [game({ won: true })]);
     const draft = midDraft();
     const select = {
@@ -238,16 +238,16 @@ describe("DraftHelp", () => {
       enemy_bans: [],
     };
     render(() => <DraftHelp select={select} catalog={catalog} snapshot={snapshot} rank="ALL" onOpen={() => {}} />);
-    expect(await screen.findByRole("region", { name: "Your notes against Wukong" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Your record against Wukong" })).toBeTruthy();
     expect(screen.getByRole("list", { name: "Team shapes" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Picks for you" })).toBeNull();
   });
 
-  test("brings back the player's own record and notes against the likely opponent", async () => {
+  test("brings back the player's own record against the likely opponent", async () => {
     serve([103], [game({ won: false, note: "Wukong wins early trades: farm until 6" }), game({ won: true })]);
     help();
-    const notes = await screen.findByRole("region", { name: "Your notes against Wukong" });
-    expect(notes.textContent).toBe("You vs Wukong1W 1LOn Ahri: Wukong wins early trades: farm until 6");
+    const notes = await screen.findByRole("region", { name: "Your record against Wukong" });
+    expect(notes.textContent).toBe("You vs Wukong1W 1L");
   });
 
   test("explains itself when the client has not said which champions the player plays", async () => {

@@ -659,7 +659,7 @@ export function App(props: { now?: () => number }) {
                 <SettingsPage prefs={prefs()} me={me()} onChange={change} />
               </Match>
               <Match when={view().kind === "groups"}>
-                <GroupsPage catalog={catalog()} />
+                <GroupsPage catalog={catalog()} onOpenPlayer={openPlayer} />
               </Match>
               <Match when={view().kind === "boards"}>
                 <BoardsPage catalog={catalog()} online={online()} />

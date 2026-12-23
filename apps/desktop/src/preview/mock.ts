@@ -227,6 +227,7 @@ function groups(catalog: Catalog, now: number, names: Map<string, string>): Grou
   const pick = (n: number) => catalog.champions[(n * 29) % catalog.champions.length]?.id ?? 0;
   const member = (name: string, role: Role, seed: number, games: number, me = false) => ({
     name,
+    riot_id: `${name}#EUW`,
     me,
     role,
     champions: [0, 1, 2].map((k) => {
@@ -445,6 +446,9 @@ function games(now: number, justEnded: boolean): GameRecord[] {
       teams: null,
       feed: null,
       team_kills: null,
+      gold_lead: null,
+      cast: null,
+      taken: null,
       // What the game itself proved: the newest game was won after losing an inhibitor.
       badges: i === 0 && won ? [BADGES.inhibitor] : [],
       // The newest game met the CS goal, the third in a row, as the goal card says.
@@ -534,6 +538,9 @@ function history(now: number): GameRecord[] {
           teams: null,
           feed: null,
           team_kills: null,
+          gold_lead: null,
+          cast: null,
+          taken: null,
           // Recorded before Crit read badges from the game or kept the goal with it.
           badges: null,
           goal: null,
@@ -1989,7 +1996,6 @@ export async function installPreview() {
         case "stop_queue":
           queued = false;
           return null;
-        case "set_note":
         case "sign_out":
           return null;
         case "account":

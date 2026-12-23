@@ -412,6 +412,27 @@ impl AppState {
         Ok(lcu::match_history::teams(&found, slug, me))
     }
 
+    /// What the client's match history tells of game `game_id` minute by minute: its gold, its
+    /// kills and its kill feed, `me(puuid, champion)` picking out the player. `None` when the
+    /// history does not have the game or its minutes.
+    async fn history_gold(
+        &self,
+        rest: &Rest,
+        game_id: u64,
+        me: impl Fn(&str, &str) -> bool,
+    ) -> Result<Option<lcu::match_history::Told>, Error> {
+        let Some(found) = lcu::match_history::game(rest, game_id).await? else { return Ok(None) };
+        let Some(minutes) = lcu::match_history::timeline(rest, game_id).await? else { return Ok(None) };
+        let catalog = self.catalog().await?;
+        let slug = |id| catalog.champions.iter().find(|c| c.id == id).map(|c| c.slug.clone());
+        Ok(lcu::match_history::told(
+            &found,
+            &minutes,
+            |puuid, id| slug(id).is_some_and(|champion| me(puuid, &champion)),
+            slug,
+        ))
+    }
+
     /// The signed-in player's latest games from the client's match history, newest first, each
     /// resolved for display as a profile's games are. `None` before sign-in.
     async fn latest_games(&self, rest: &Rest) -> Result<Option<Vec<profiles::MatchView>>, Error> {
@@ -774,7 +795,45 @@ impl GameLog {
         }
         outcome.map(|()| filled)
     }
+
+    /// Fills in from the client's match history the gold between the teams of the newest recorded
+    /// games that have none, skipping the games in `asked` and adding the ones it asks about.
+    /// Saves what it filled, even when the client stops answering partway. Returns how many it
+    /// filled.
+    async fn fill_gold(&self, state: &AppState, rest: &Rest, asked: &mut HashSet<u64>) -> Result<usize, Error> {
+        let wanted: Vec<_> = self
+            .history()
+            .games
+            .iter()
+            .rev()
+            .filter(|g| g.wants_gold() && g.game_id.is_some_and(|id| !asked.contains(&id)))
+            .take(GOLD_GAMES)
+            .cloned()
+            .collect();
+        let mut filled = 0;
+        let mut outcome = Ok(());
+        for game in &wanted {
+            let Some(game_id) = game.game_id else { continue };
+            match state.history_gold(rest, game_id, |puuid, champion| game.is_mine(puuid, champion)).await {
+                Ok(lead) => {
+                    asked.insert(game_id);
+                    filled += usize::from(lead.is_some_and(|lead| self.history().fill_gold(game_id, lead)));
+                }
+                Err(e) => {
+                    outcome = Err(e);
+                    break;
+                }
+            }
+        }
+        if filled > 0 {
+            self.history().save(&self.path)?;
+        }
+        outcome.map(|()| filled)
+    }
 }
+
+/// How many recorded games without their gold the client is asked about at a time.
+const GOLD_GAMES: usize = 20;
 
 /// How long the client may take to show a game's end, and how often it is asked.
 const END_OF_GAME_WAIT: Duration = Duration::from_mins(3);
@@ -807,6 +866,38 @@ async fn keep_end_of_game(handle: tauri::AppHandle, game_id: u64) {
         Ok(false) => tracing::warn!("scoreboard: none kept for the game"),
         Err(e) => tracing::warn!("scoreboard: could not keep the game's: {e}"),
     }
+    match fill_gold_soon(&log, &state, &rest, game_id, MATCH_HISTORY_POLL, MATCH_HISTORY_WAIT).await {
+        Ok(true) => {
+            let _ = handle.emit_to("main", "games", ());
+        }
+        Ok(false) => tracing::warn!("gold: the match history never filed the game"),
+        Err(e) => tracing::warn!("gold: could not keep the game's: {e}"),
+    }
+}
+
+/// Fills in game `game_id`'s gold between the teams from the client's match history, asking now
+/// and then every `poll` until the history has filed the game or `wait` runs out. `false` when it
+/// never does.
+async fn fill_gold_soon(
+    log: &GameLog,
+    state: &AppState,
+    rest: &Rest,
+    game_id: u64,
+    poll: Duration,
+    wait: Duration,
+) -> Result<bool, Error> {
+    let deadline = tokio::time::Instant::now() + wait;
+    loop {
+        let mut others: HashSet<u64> =
+            log.history().games.iter().filter_map(|g| g.game_id).filter(|&id| id != game_id).collect();
+        if log.fill_gold(state, rest, &mut others).await? > 0 {
+            return Ok(true);
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Ok(false);
+        }
+        tokio::time::sleep(poll).await;
+    }
 }
 
 /// Fills in game `game_id`'s scoreboard from the client's match history, asking every `poll`
@@ -832,17 +923,19 @@ async fn fill_scoreboard_soon(
 }
 
 /// Once the client runs, fills in from its match history the scoreboards of recorded games that
-/// have none, or only the live game's: once a session, once the client has answered for each.
+/// have none, or only the live game's, and the gold between the teams of the newest that have
+/// none: once a session, once the client has answered for each.
 async fn backfill_scoreboards(handle: tauri::AppHandle) {
-    let mut asked = HashSet::new();
+    let (mut asked, mut asked_gold) = (HashSet::new(), HashSet::new());
     loop {
         if let Ok(rest) = client_rest().await {
-            let filled =
-                handle.state::<GameLog>().fill_scoreboards(&handle.state::<AppState>(), &rest, &mut asked).await;
-            if filled.as_ref().is_ok_and(|&n| n > 0) {
+            let (log, state) = (handle.state::<GameLog>(), handle.state::<AppState>());
+            let filled = log.fill_scoreboards(&state, &rest, &mut asked).await;
+            let gold = log.fill_gold(&state, &rest, &mut asked_gold).await;
+            if filled.as_ref().is_ok_and(|&n| n > 0) || gold.as_ref().is_ok_and(|&n| n > 0) {
                 let _ = handle.emit_to("main", "games", ());
             }
-            if filled.is_ok() {
+            if filled.is_ok() && gold.is_ok() {
                 return;
             }
         }
@@ -1042,17 +1135,6 @@ async fn sign_out(
         state.profiles.sign_out(&state.http, &token).await?;
     }
     accounts.clear()?;
-    Ok(())
-}
-
-/// Keeps the player's note on one of their games.
-#[tauri::command]
-#[expect(clippy::needless_pass_by_value, reason = "Tauri passes command state by value")]
-fn set_note(log: tauri::State<'_, GameLog>, ended_at: i64, note: String) -> Result<(), Error> {
-    let mut history = log.history();
-    if history.annotate(ended_at, &note) {
-        history.save(&log.path)?;
-    }
     Ok(())
 }
 
@@ -2224,7 +2306,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             open_league,
             accept_match,
             decline_match,
-            set_note,
             submit_game,
             boards,
             badge_boards,
@@ -2439,6 +2520,50 @@ mod tests {
 
         let gone = Rest::new("http://127.0.0.1:9".into(), "Basic x".into()).unwrap();
         assert!(log.fill_scoreboards(&state, &gone, &mut HashSet::new()).await.is_err(), "the client went away");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn recorded_games_take_their_gold_from_the_client_match_history() {
+        use wiremock::matchers::path;
+        use wiremock::{Mock, ResponseTemplate};
+
+        let dir = std::env::temp_dir().join(format!("crit-app-gold-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (state, _server) = state_with_ahri().await;
+        let (lcu, rest) = match_history().await;
+        let frame = |at: u64, gold: [i32; 2]| {
+            serde_json::json!({ "timestamp": at, "participantFrames": {
+                "1": { "participantId": 1, "totalGold": gold[0] },
+                "2": { "participantId": 2, "totalGold": gold[1] }
+            } })
+        };
+        Mock::given(path(lcu::match_history::timeline_uri(42)))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "frames": [frame(0, [500, 500]), frame(60_000, [800, 650]), frame(90_000, [900, 1_000])]
+            })))
+            .mount(&lcu)
+            .await;
+        let me = lcu::identity::Identity { puuid: "puuid-me".into(), region: Region::Euw1 };
+        let log = GameLog::open(history::history_path(&dir));
+        log.history().record(history::GameRecord { player: Some(me), ..history::tests::played(20, 7) });
+        log.history().record(history::GameRecord {
+            ended_at: 2_000,
+            game_id: Some(44),
+            ..history::tests::played(20, 7)
+        });
+
+        let mut asked = HashSet::new();
+        assert_eq!(log.fill_gold(&state, &rest, &mut asked).await.unwrap(), 1);
+        assert_eq!(asked, HashSet::from([42, 44]));
+        assert_eq!(log.fill_gold(&state, &rest, &mut asked).await.unwrap(), 0, "nothing asked again");
+        let games = GameLog::open(history::history_path(&dir)).history().games.clone();
+        assert_eq!(games[0].gold_lead, Some(vec![150, -100]), "kept and saved");
+        assert!(games[1].wants_gold(), "a game the history does not have");
+        assert!(!fill_gold_soon(&log, &state, &rest, 44, Duration::ZERO, Duration::ZERO).await.unwrap());
+
+        let gone = Rest::new("http://127.0.0.1:9".into(), "Basic x".into()).unwrap();
+        assert!(log.fill_gold(&state, &gone, &mut HashSet::new()).await.is_err(), "the client went away");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

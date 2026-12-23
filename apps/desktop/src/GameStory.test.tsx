@@ -32,21 +32,24 @@ describe("GameStory", () => {
     answer({ available: true, games: [told], missing: 0 });
     const { getByRole } = render(() => <GameStory game={record} name={name} online />);
     const section = await waitFor(() => getByRole("region", { name: "How the game went" }));
-    expect(section.querySelector(".story-summary")?.textContent).toBe(
-      "You lost from 2,400 gold ahead at 8:00. Your team won 1 of the game's 2 fights, and you were in none of them. It lost 1 you were not in.",
-    );
-    const rows = [...section.querySelectorAll(".story-moments > li")].map((li) => li.textContent);
-    expect(rows).toEqual([
+    expect(section.querySelector(".story-summary")?.textContent).toBe("You lost from 2,400 gold ahead at 8:00.");
+    const score = [...section.querySelectorAll(".story-score > div")].map((div) => div.textContent);
+    expect(score[0]?.trim()).toBe("Fights1–1You were in 0 of 2");
+    expect(section.querySelector(".story-lane")?.textContent).toBe(
       "10:00Lane against Zed420 gold ahead, same CS, same level",
-      "6:00Your team gained 2,100 gold on the enemy.You got 2 kills. Your team won a fight, 3 kills for none.Watch from 5:45",
-      "20:00The enemy gained 3,300 gold on your team.You died once. The enemy won a fight, 3 kills for 1. The enemy took Baron.Watch from 19:45",
+    );
+    // The game's moments are the review's one timeline: the story lists none of its own.
+    expect(section.querySelector("ol:not(.gold-times)")).toBeNull();
+    expect([...section.querySelectorAll(".pin.turned .flag")].map((pin) => pin.textContent)).toEqual([
+      "Fight 3–0 · Double kill +2.1K",
+      "Fight 3–1 · Baron −3.3K",
     ]);
     expect(section.querySelector(".story-usual")).toBeNull();
     // The gold between the teams stands over the moments, its turning points shaded and Baron marked.
-    const graph = section.querySelector(".story-summary + .gold-graph") as HTMLElement;
-    expect(graph.querySelectorAll(".turn").length).toBe(2);
-    expect([...graph.querySelectorAll(".gold-marks")].map((row) => row.textContent)).toEqual([
-      "7:00 · Your team won a fight, 3 kills for none.",
+    const graph = section.querySelector(".story-score + .gold-graph") as HTMLElement;
+    expect(graph.querySelectorAll(".turn").length).toBe(0);
+    expect([...graph.querySelectorAll(".pin .sr-only")].map((row) => row.textContent)).toEqual([
+      "7:00 · Your team won a fight, 3 kills for none. You got a double kill.",
       "21:00 · The enemy won a fight, 3 kills for 1, and took Baron.",
     ]);
   });
@@ -54,6 +57,7 @@ describe("GameStory", () => {
   it("tells the fights and objectives the game showed when Riot's record of it is not there", async () => {
     const calls: unknown[] = [];
     mockIPC((cmd, args) => {
+      if (cmd === "timelines") return { available: true, games: [], missing: 1 };
       if (cmd === "watch_moment") {
         calls.push(args);
         return "watching";
@@ -70,11 +74,10 @@ describe("GameStory", () => {
       ],
       feed: [{ kind: "objective" as const, at: 630, objective: "baron" as const, ours: true, stolen: true, count: 1 }],
     };
-    const { getByRole } = render(() => <GameStory game={seen} name={name} />);
+    const { getByRole } = render(() => <GameStory game={seen} name={name} online />);
     const section = await waitFor(() => getByRole("region", { name: "How the game went" }));
-    expect(section.querySelector(".story-summary")?.textContent).toBe(
-      "Your team won 1 of the game's 3 fights, and you were in 1 of them. It lost 1 you were not in.",
-    );
+    expect(section.querySelector(".story-score .fights")?.textContent?.trim()).toBe("Fights1–1You were in 1 of 3");
+    expect([...section.querySelectorAll(".story-score .pips i")].map((pip) => pip.className)).toHaveLength(3);
     // No gold without Riot's record: the marks stand alone over the game's length.
     expect(section.querySelector(".gold-lines, .gold-graph figcaption")).toBeNull();
     expect([...section.querySelectorAll(".gold-marks li")].map((li) => li.textContent)).toEqual([
@@ -82,15 +85,6 @@ describe("GameStory", () => {
       "20:00 · A fight, 2 kills each.",
       "15:00 · The enemy won a fight, 3 kills for none.",
     ]);
-    const rows = [...section.querySelectorAll(".story-moments > li")];
-    expect(rows.map((li) => [li.className, li.textContent])).toEqual([
-      ["gained", "10:00Your team won a fight, 3 kills for none, with you in it.Watch from 9:45"],
-      ["lost", "15:00The enemy won a fight, 3 kills for none, without you.Watch from 14:45"],
-      ["even", "20:00A fight went 2 kills each, without you.Watch from 19:45"],
-    ]);
-    rows[1]?.querySelector("button")?.click();
-    await waitFor(() => expect(calls.length).toBe(1));
-    expect(calls[0]).toMatchObject({ gameId: 7, at: 900 });
   });
 
   it("marks in Riot's record the steal Crit saw in the game", async () => {
@@ -103,7 +97,7 @@ describe("GameStory", () => {
     };
     const { getByRole } = render(() => <GameStory game={seen} name={name} online />);
     const section = await waitFor(() => getByRole("region", { name: "How the game went" }));
-    expect(section.querySelectorAll(".gold-marks")[1]?.textContent).toBe(
+    expect(section.querySelectorAll(".pin .sr-only")[1]?.textContent).toBe(
       "21:00 · The enemy won a fight, 3 kills for 1, and stole Baron.",
     );
   });
@@ -113,10 +107,21 @@ describe("GameStory", () => {
     const { queryByRole } = render(() => (
       <>
         <GameStory game={record} name={name} online />
-        <GameStory game={record} name={name} />
       </>
     ));
     await Promise.resolve();
     expect(queryByRole("region", { name: "How the game went" })).toBeNull();
+  });
+
+  it("draws the gold of any recorded game from what it showed when there is no record to ask", async () => {
+    const seen = { ...record, seconds: 1800, won: true, team_kills: kills(600, [true, true, true], { mine: true }) };
+    const drawn = render(() => <GameStory game={seen} name={name} />);
+    const section = await waitFor(() => drawn.getByRole("region", { name: "How the game went" }));
+    expect(section.querySelector(".gold-graph .gold-lines")).not.toBeNull();
+    expect(section.querySelector(".gold-graph figcaption")).not.toBeNull();
+    drawn.unmount();
+    const old = render(() => <GameStory game={{ ...record, seconds: 1800 }} name={name} />);
+    const before = await waitFor(() => old.getByRole("region", { name: "How the game went" }));
+    expect(before.querySelector(".gold-graph .gold-lines")).not.toBeNull();
   });
 });

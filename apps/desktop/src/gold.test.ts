@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { goldGraph, leadText, MARK_SPAN } from "./gold";
-import { kills, timeline } from "./testing/timelines";
+import { goldGraph, leadText, MARK_SPAN, pins } from "./gold";
+import { events, kills, timeline } from "./testing/timelines";
 import type { TimelineEvent } from "./types";
 
 const monster = (seconds: number, name: string, ours: boolean): TimelineEvent => ({
@@ -49,7 +49,7 @@ describe("goldGraph", () => {
         ],
       }),
     );
-    expect(graph?.marks).toEqual([
+    expect(graph?.marks.map(({ label: _, told: __, ...mark }) => mark)).toEqual([
       {
         at: 600,
         side: "ours",
@@ -102,7 +102,54 @@ describe("goldGraph without Riot's record", () => {
       "15:00 · Your team took a tower, and stole Baron.",
       "20:00 · The enemy stole a dragon.",
     ]);
+    // A steal has its own sign, beside the tower taken with it.
+    expect(graph?.marks.map((mark) => mark.glyphs)).toEqual([["fight"], ["steal", "tower"], ["steal"]]);
     expect(goldGraph(timeline({ gold_lead: [], events: [] }))).toBeNull();
     expect(goldGraph(timeline({ duration: 0, gold_lead: [], events: [building(1, true)] }))).toBeNull();
+  });
+});
+
+describe("goldGraph's marks", () => {
+  it("marks the player's multikills and the dragon that gave a team its soul", () => {
+    const dragon = (at: number): TimelineEvent =>
+      ({ ...monster(at, "DRAGON", true), dragon: "FIRE_DRAGON" }) as TimelineEvent;
+    const graph = goldGraph(
+      timeline({
+        duration: 1800,
+        gold_lead: [],
+        kills: [],
+        events: [...events("kill", 5, 3), ...events("kill", 8), dragon(600), dragon(900), dragon(1200), dragon(1500)],
+      }),
+    );
+    expect(graph?.marks.map((mark) => [mark.glyphs, mark.text])).toEqual([
+      [["sword"], "5:00 · You got a triple kill."],
+      [["monster"], "10:00 · Your team took a dragon."],
+      [["monster"], "15:00 · Your team took a dragon."],
+      [["monster"], "20:00 · Your team took a dragon."],
+      [["soul"], "25:00 · Your team took the Infernal Soul."],
+    ]);
+  });
+
+  it("finds the marks that turned the game: the ones the gold moved most around, for the side that made them", () => {
+    const graph = goldGraph(
+      timeline({
+        duration: 600,
+        gold_lead: [0, 100, 1_500, 1_600, 1_700, 1_650, 200, 100, 150, 100],
+        kills: kills(110, [true, true, true]),
+        events: [
+          monster(330, "BARON_NASHOR", false),
+          { ...monster(500, "DRAGON", true), stolen: true } as TimelineEvent,
+          building(540, true),
+        ],
+      }),
+    );
+    if (!graph) throw new Error("no graph");
+    expect(pins(graph).map((pin) => [pin.mark.label, Math.round(pin.change), pin.turned])).toEqual([
+      ["Fight 3–0", 1550, true],
+      ["Baron", -1550, true],
+      // The gold did not move for the team that made it: a point on the line, not a turn of the game.
+      ["Stole Dragon · Tower", -17, false],
+    ]);
+    expect(pins({ ...graph, lead: [] })).toEqual([]);
   });
 });

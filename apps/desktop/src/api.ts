@@ -223,7 +223,6 @@ export const signIn = () => invoke<Account>("sign_in");
 /** Signs out, which takes the player's name off the boards. */
 export const signOut = () => invoke<void>("sign_out");
 /** Keeps the player's note on a game; an empty note removes it. */
-export const setNote = (endedAt: number, note: string) => invoke<void>("set_note", { endedAt, note });
 /** Opens the game's replay, downloading it first when needed, and plays it from just before `at` seconds. */
 export const watchMoment = (gameId: number, at: number, onStep: (step: ReplayStep) => void) =>
   invoke<ReplayOpened>("watch_moment", { gameId, at, onStep: steps(onStep) });

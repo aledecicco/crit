@@ -196,6 +196,26 @@ describe("ProfilePage", () => {
     ).toEqual(["1W 0L", undefined]);
   });
 
+  test("takes the rank, level and icon the client knows when no record stands behind the profile", async () => {
+    serve({ ...caps(), mocked: true });
+    page({
+      standIn: {
+        ...caps(),
+        level: 77,
+        ranked: [{ queue: "RANKED_SOLO_5x5", tier: "EMERALD", division: 4, league_points: 12, wins: 30, losses: 20 }],
+        matches: [],
+      },
+    });
+    const rank = await screen.findByRole("region", { name: "Ranked Solo/Duo" });
+    expect(rank.textContent).toContain("Emerald");
+    expect(rank.textContent).not.toContain("Gold");
+    cleanup();
+
+    serve(caps());
+    page({ standIn: { ...caps(), ranked: [], matches: [] } });
+    expect((await screen.findByRole("region", { name: "Ranked Solo/Duo" })).textContent).toContain("Gold");
+  });
+
   test("says when a player is unranked or has no games", async () => {
     serve({ ...caps(), ranked: [], matches: [] });
     page();

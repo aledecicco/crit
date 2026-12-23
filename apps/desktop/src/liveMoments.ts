@@ -1,8 +1,20 @@
-import { FIGHT_GAP, fights, winner } from "./fights";
+import { FIGHT_GAP, fightKills, fights, winner } from "./fights";
 import { hasLanes } from "./modes";
 import { verdict } from "./review";
 import { SOUL_DRAGONS } from "./story";
-import type { GameMode, GameRecord, Item, LiveTrack, LiveView, Moment, Objective, TeamKill } from "./types";
+import type {
+  Cast,
+  Death,
+  GameMode,
+  GameRecord,
+  Item,
+  LiveTrack,
+  LiveView,
+  Moment,
+  Objective,
+  Taken,
+  TeamKill,
+} from "./types";
 
 /** Whose moment a line of the timeline is: the player's side, the enemy's, an item, or a fight neither side won. */
 export type Tone = "ours" | "theirs" | "item" | "even";
@@ -25,6 +37,90 @@ export interface Entry {
   text: string;
   /** Short calls beside the words: a multikill, an ace, a steal. */
   calls: string[];
+  /**
+   * Who was in it on each side, the player's team first, each by champion and whether they died in
+   * it, once the game's players are known: a fight's fighters, a kill's killer and helpers against
+   * the one killed, an objective's takers.
+   */
+  sides?: Sides;
+}
+
+/** The two sides of one line, the player's team first. */
+export type Sides = [Fighter[], Fighter[]];
+
+/** One champion in a line of the timeline. */
+export interface Fighter {
+  name: string;
+  died: boolean;
+  me: boolean;
+}
+
+/** Seconds between two voidgrubs one team took as one camp. */
+const GRUBS_TOGETHER = 30;
+
+/** How far apart the kill feed, in whole seconds, and the record of the same kill can be, in milliseconds. */
+const SAME_KILL = 1_500;
+/** How far apart the feed and the record of one objective can be, in seconds. */
+const SAME_TAKE = 2;
+
+/** The players `ids` name, in that order, as each side's fighters; `died` are the ones killed. */
+function split(ids: number[], died: Set<number>, cast: Cast[], name: (slug: string) => string): Sides | undefined {
+  const there = [...new Set(ids)].flatMap((id) => cast.find((c) => c.id === id) ?? []);
+  const side = (ours: boolean) =>
+    there.filter((c) => c.ours === ours).map((c) => ({ name: name(c.champion), died: died.has(c.id), me: c.me }));
+  const found: Sides = [side(true), side(false)];
+  return found[0].length + found[1].length > 0 ? found : undefined;
+}
+
+/**
+ * Who was in one of the player's takedowns: the killer, then who helped, against the one killed,
+ * from the kill of `victim` nearest `at` seconds that the player was in.
+ */
+function takedown(m: Moment, kills: TeamKill[], cast: Cast[], name: (slug: string) => string): Sides | undefined {
+  if (m.kind === "objective") return undefined;
+  const kill = kills.find(
+    (k) =>
+      k.ours &&
+      k.mine &&
+      Math.abs(k.at - m.at * 1000) <= SAME_KILL &&
+      cast.find((c) => c.id === k.who[0])?.champion === m.victim,
+  );
+  if (!kill) return undefined;
+  const [victim, ...takers] = kill.who;
+  return split([...takers, ...(victim === undefined ? [] : [victim])], new Set([victim ?? -1]), cast, name);
+}
+
+/** Who took an objective: every player credited with one the same team took at that time, voidgrubs taken together as one. */
+function takers(m: Moment, taken: Taken[], cast: Cast[], name: (slug: string) => string): Sides | undefined {
+  if (m.kind !== "objective") return undefined;
+  const from = m.at - (m.count - 1) * GRUBS_TOGETHER - SAME_TAKE;
+  const who = taken.filter((t) => t.ours === m.ours && t.at >= from && t.at <= m.at + SAME_TAKE).flatMap((t) => t.who);
+  return split(who, new Set(), cast, name);
+}
+
+/**
+ * Who killed the player in one of their deaths, and who helped, against the player: from the kill
+ * of the player nearest it. Nothing without the game's players, or for a death no champion dealt.
+ */
+export function fallen(game: GameRecord, death: Death, name: (slug: string) => string): Sides | undefined {
+  const cast = game.cast;
+  const me = cast?.find((c) => c.me);
+  if (!cast || !me) return undefined;
+  const kill = (game.team_kills ?? []).find(
+    (k) => !k.ours && k.who[0] === me.id && Math.abs(k.at - death.at * 1000) <= SAME_KILL,
+  );
+  return kill && split(kill.who, new Set([me.id]), cast, name);
+}
+
+/** Who fought in the fight these kills made, by side: everyone in a kill, and who of them died. */
+function sides(kills: TeamKill[], cast: Cast[], name: (slug: string) => string): Sides | undefined {
+  const there = new Set(kills.flatMap((k) => k.who));
+  return split(
+    cast.filter((c) => there.has(c.id)).map((c) => c.id),
+    new Set(kills.flatMap((k) => k.who[0] ?? [])),
+    cast,
+    name,
+  );
 }
 
 const MULTIKILL: Record<number, string> = { 2: "Double kill", 3: "Triple kill", 4: "Quadra kill", 5: "Pentakill" };
@@ -119,17 +215,25 @@ const FOUGHT = { ours: "Won a fight", theirs: "Lost a fight", even: "Fight" } as
  * next kill, so its line comes that long after it ends. A game without lanes is one long fight and
  * gets none.
  */
-function fought(kills: TeamKill[], mode: GameMode | undefined, until: number): Entry[] {
+function fought(
+  kills: TeamKill[],
+  mode: GameMode | undefined,
+  until: number,
+  told?: { cast: Cast[]; name: (slug: string) => string },
+): Entry[] {
   if (!hasLanes(mode)) return [];
+  const groups = fightKills(kills);
   return fights(kills)
-    .filter((fight) => fight.end + FIGHT_GAP < until * 1000)
-    .map((fight) => ({
+    .map((fight, i) => ({ fight, group: groups[i] ?? [] }))
+    .filter(({ fight }) => fight.end + FIGHT_GAP < until * 1000)
+    .map(({ fight, group }) => ({
       key: `fight ${fight.at}`,
       at: Math.floor(fight.end / 1000),
       tone: winner(fight),
       mark: { kind: "fight" },
       text: `${FOUGHT[winner(fight)]} ${fight.ours} for ${fight.theirs}`,
       calls: [],
+      sides: told ? sides(group, told.cast, told.name) : undefined,
     }));
 }
 
@@ -179,17 +283,40 @@ export function timeline(view: LiveView, name: (slug: string) => string): Entry[
     .map(({ e }) => e);
 }
 
+/** The feed with the voidgrubs one team took one after another as one line, counted. */
+function grubsTogether(feed: Moment[]): Moment[] {
+  const out: Moment[] = [];
+  for (const m of feed) {
+    const last = out.at(-1);
+    const same =
+      m.kind === "objective" &&
+      m.objective === "voidgrub" &&
+      last?.kind === "objective" &&
+      last.objective === "voidgrub" &&
+      last.ours === m.ours &&
+      m.at - last.at <= GRUBS_TOGETHER;
+    if (same) out[out.length - 1] = { ...last, at: m.at, count: last.count + m.count };
+    else out.push(m);
+  }
+  return out;
+}
+
 /**
  * What a finished game kept of its timeline beside the player's deaths, oldest first: their kills
- * and assists, every objective with the side that took it, and each fight. Empty for a game
+ * and assists, every objective with the side that took it, and each fight, each with who was in it
+ * on either side once the game's players are known. Empty for a game
  * recorded before Crit kept its kill feed.
  */
 export function kept(game: GameRecord, name: (slug: string) => string): Entry[] {
-  const feed = game.feed ?? [];
+  const feed = grubsTogether(game.feed ?? []);
   const given = souls(feed);
+  const [kills, cast, taken] = [game.team_kills ?? [], game.cast, game.taken ?? []];
   return [
-    ...feed.map((m) => fromFeed(m, name, given.has(m))),
-    ...fought(game.team_kills ?? [], game.mode, Number.POSITIVE_INFINITY),
+    ...feed.map((m) => ({
+      ...fromFeed(m, name, given.has(m)),
+      sides: cast ? (takedown(m, kills, cast, name) ?? takers(m, taken, cast, name)) : undefined,
+    })),
+    ...fought(kills, game.mode, Number.POSITIVE_INFINITY, cast ? { cast, name } : undefined),
   ].toSorted((a, b) => a.at - b.at);
 }
 

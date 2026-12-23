@@ -12,8 +12,8 @@ const found = (name: string | null): Groups => ({
       key: "mako",
       name,
       members: [
-        { name: "Me", me: true, role: "MIDDLE", champions: [{ champion: 103, games: 5, wins: 3 }] },
-        { name: "Mako", me: false, role: "TOP", champions: [{ champion: 62, games: 4, wins: 3 }] },
+        { name: "Me", riot_id: "Me#EUW", me: true, role: "MIDDLE", champions: [{ champion: 103, games: 5, wins: 3 }] },
+        { name: "Mako", riot_id: "Mako#EUW", me: false, role: "TOP", champions: [{ champion: 62, games: 4, wins: 3 }] },
       ],
       record: { games: 5, wins: 3 },
       lineups: [{ picks: [103, 62], games: 3, wins: 2 }],
@@ -87,8 +87,8 @@ describe("GroupsPage", () => {
     const group = bare.groups[0];
     if (!group) throw new Error("no group");
     group.members = [
-      { name: "", me: false, role: null, champions: [{ champion: 9999, games: 4, wins: 1 }] },
-      { name: "Mako", me: false, role: "TOP", champions: [] },
+      { name: "", riot_id: null, me: false, role: null, champions: [{ champion: 9999, games: 4, wins: 1 }] },
+      { name: "Mako", riot_id: null, me: false, role: "TOP", champions: [] },
     ];
     group.lineups = [{ picks: [9999, 62], games: 3, wins: 1 }];
     group.streak = 0;
@@ -100,6 +100,24 @@ describe("GroupsPage", () => {
     ]);
     expect(container.querySelector(".face img")).toBeNull();
     expect(container.textContent).toContain("1–2#9999, Wukong");
+  });
+
+  it("opens a member's profile from their name, and leaves a player without a Riot ID as a name", async () => {
+    const group = found(null);
+    const mates = group.groups[0]?.members ?? [];
+    mates.push({ name: "Ghost", riot_id: null, me: false, role: null, champions: [] });
+    mockIPC((cmd) => {
+      if (cmd === "groups") return group;
+      throw new Error(`unexpected ${cmd}`);
+    });
+    const opened: string[] = [];
+    const { findByRole, queryByRole } = render(() => (
+      <GroupsPage catalog={catalog} onOpenPlayer={(id) => opened.push(id)} />
+    ));
+    (await findByRole("button", { name: "Mako" })).click();
+    (await findByRole("button", { name: "You" })).click();
+    expect(opened).toEqual(["Mako#EUW", "Me#EUW"]);
+    expect(queryByRole("button", { name: "Ghost" })).toBeNull();
   });
 
   it("shows no groups when the match history cannot be read", async () => {

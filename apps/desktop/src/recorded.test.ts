@@ -52,6 +52,28 @@ describe("recorded", () => {
     expect(recorded(game({ feed: [] }))?.kills).toBeNull();
     expect(recorded(game({ team_kills: [], deaths: [death()] }))?.events.length).toBe(1);
   });
+  it("draws the gold from what the game showed when asked, the same every time", () => {
+    const won = game({
+      seconds: 600,
+      won: true,
+      team_kills: kills(100, [true, true, true]),
+      feed: [taken(200, "baron", true), taken(300, "tower", true)],
+    });
+    const gold = recorded(won, true)?.gold_lead ?? [];
+    expect(gold.length).toBe(10);
+    expect(gold).toEqual(recorded(won, true)?.gold_lead);
+    // Three kills, then Baron, then a tower: more than the farm between them can take back.
+    expect(gold[2]).toBeGreaterThan(300);
+    expect((gold[3] ?? 0) - (gold[2] ?? 0)).toBeGreaterThan(1200);
+    expect(gold[9]).toBeGreaterThan(2000);
+    const lost = recorded(game({ seconds: 600, won: false, deaths: [death({ at: 30 })] }), true)?.gold_lead ?? [];
+    expect(lost.length).toBe(10);
+    expect(lost[0]).toBeLessThan(0);
+    // The gold the client's match history gave the game is the game's, asked for or not.
+    const kept = game({ seconds: 120, gold_lead: [150, -400] });
+    expect(recorded(kept)?.gold_lead).toEqual([150, -400]);
+    expect(recorded(kept, true)?.gold_lead).toEqual([150, -400]);
+  });
 });
 
 describe("withSteals", () => {

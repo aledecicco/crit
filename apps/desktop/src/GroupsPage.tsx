@@ -17,7 +17,7 @@ const NONE: Groups = { groups: [], alone: { games: 0, wins: 0 } };
  * together, the run it is on, and its members side by side, each over what they play in its games.
  * A group can be named, for all its members once the player is signed in to Crit.
  */
-export function GroupsPage(props: { catalog: Catalog }) {
+export function GroupsPage(props: { catalog: Catalog; onOpenPlayer?: (riotId: string) => void }) {
   const [named, setNamed] = createSignal(0);
   const found = createMemo(() => {
     named();
@@ -49,7 +49,15 @@ export function GroupsPage(props: { catalog: Catalog }) {
           <Show when={aloneText(found().alone)}>{(text) => <p class="meta">{text()}</p>}</Show>
           <Show when={unsaved()}>{(sentence) => <p role="alert">{sentence()}</p>}</Show>
           <For each={found().groups}>
-            {(g) => <GroupCard group={g} name={nameOf(g)} catalog={props.catalog} onName={rename} />}
+            {(g) => (
+              <GroupCard
+                group={g}
+                name={nameOf(g)}
+                catalog={props.catalog}
+                onName={rename}
+                onOpenPlayer={props.onOpenPlayer}
+              />
+            )}
           </For>
         </Show>
       </Loading>
@@ -63,6 +71,7 @@ function GroupCard(props: {
   name: string | null;
   catalog: Catalog;
   onName: (key: string, name: string) => void;
+  onOpenPlayer?: (riotId: string) => void;
 }) {
   const [naming, setNaming] = createSignal(false);
   const champion = (id: ChampionId) => championById(props.catalog, id);
@@ -158,7 +167,16 @@ function GroupCard(props: {
                     </span>
                   )}
                 </Show>
-                <strong class="player">{m.me ? "You" : m.name || "A player"}</strong>
+                <Show
+                  when={props.onOpenPlayer && m.riot_id}
+                  fallback={<strong class="player">{m.me ? "You" : m.name || "A player"}</strong>}
+                >
+                  {(id) => (
+                    <button type="button" class="player" onClick={() => props.onOpenPlayer?.(id())}>
+                      {m.me ? "You" : m.name}
+                    </button>
+                  )}
+                </Show>
               </div>
               <ul class="plays">
                 <For each={m.champions}>

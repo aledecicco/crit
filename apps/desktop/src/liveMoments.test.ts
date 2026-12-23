@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { FIGHT_GAP } from "./fights";
-import { against, timeline } from "./liveMoments";
+import { against, fallen, kept, timeline } from "./liveMoments";
 import { liveView } from "./testing/fixtures";
+import { game } from "./testing/games";
 import { kills } from "./testing/timelines";
 import type { LiveTrack, Objective } from "./types";
 
@@ -184,5 +185,107 @@ describe("against", () => {
       ),
     ).toEqual({ you: 10, usual: null, standing: "behind" });
     expect(against(track([], []))).toBeNull();
+  });
+});
+
+describe("kept, with the game's players", () => {
+  const cast = [
+    { id: 1, champion: "LeeSin", ours: true, me: true },
+    { id: 2, champion: "Ahri", ours: true, me: false },
+    { id: 3, champion: "Jinx", ours: true, me: false },
+    { id: 6, champion: "Zed", ours: false, me: false },
+    { id: 7, champion: "Gwen", ours: false, me: false },
+  ];
+  const kill = (at: number, ours: boolean, who: number[]) => ({ at, ours, mine: who.includes(1), who, spot: null });
+
+  test("says who else was in each of the player's takedowns and who fought in each fight", () => {
+    const lines = kept(
+      game({
+        cast,
+        team_kills: [
+          kill(100_000, true, [6, 1]),
+          kill(300_200, true, [7, 2, 1, 3]),
+          kill(600_000, true, [6, 1, 2]),
+          kill(604_000, false, [2, 7]),
+          kill(609_000, true, [7, 3, 1]),
+        ],
+        feed: [
+          { kind: "kill", at: 100, victim: "Zed", streak: 1, ace: false },
+          { kind: "assist", at: 300, victim: "Gwen" },
+          { kind: "kill", at: 600, victim: "Zed", streak: 1, ace: false },
+          { kind: "assist", at: 609, victim: "Gwen" },
+          { kind: "assist", at: 900, victim: "Gwen" },
+        ],
+      }),
+      (slug) => slug,
+    );
+    // Each side by name, the dead marked: the killer first, then who helped, against the one killed.
+    const said = (line: (typeof lines)[number]) =>
+      line.sides?.map((side) => side.map((f) => `${f.died ? "x" : ""}${f.name}`).join(" ")).join(" vs ");
+    expect(lines.map((line) => [line.at, line.text, said(line)])).toEqual([
+      [100, "Killed Zed", "LeeSin vs xZed"],
+      [300, "Assist on Gwen", "Ahri LeeSin Jinx vs xGwen"],
+      [600, "Killed Zed", "LeeSin Ahri vs xZed"],
+      [609, "Assist on Gwen", "Jinx LeeSin vs xGwen"],
+      [609, "Won a fight 2 for 1", "LeeSin xAhri Jinx vs xZed xGwen"],
+      // A takedown the game's kills do not hold says no more than it did.
+      [900, "Assist on Gwen", undefined],
+    ]);
+    expect(lines.find((line) => line.text.startsWith("Won a fight"))?.sides).toEqual([
+      [
+        { name: "LeeSin", died: false, me: true },
+        { name: "Ahri", died: true, me: false },
+        { name: "Jinx", died: false, me: false },
+      ],
+      [
+        { name: "Zed", died: true, me: false },
+        { name: "Gwen", died: true, me: false },
+      ],
+    ]);
+  });
+
+  test("says neither without the game's players", () => {
+    const lines = kept(
+      game({ team_kills: kills(600, [true, true, true]), feed: [{ kind: "assist", at: 600, victim: "Gwen" }] }),
+      (slug) => slug,
+    );
+    expect(lines.every((line) => line.sides === undefined)).toBe(true);
+  });
+
+  test("says who took each objective, voidgrubs taken together as one, and who killed the player", () => {
+    const recorded = game({
+      cast,
+      team_kills: [kill(200_400, false, [1, 6, 7])],
+      taken: [
+        { at: 301, ours: true, who: [3, 1] },
+        { at: 400, ours: false, who: [6] },
+        { at: 415, ours: false, who: [7, 6] },
+        { at: 500, ours: true, who: [] },
+      ],
+      feed: [
+        { kind: "objective", at: 300, objective: "dragon", ours: true, stolen: false, count: 1 },
+        { kind: "objective", at: 415, objective: "voidgrub", ours: false, stolen: false, count: 2 },
+        { kind: "objective", at: 500, objective: "tower", ours: true, stolen: false, count: 1 },
+      ],
+    });
+    const names = (sides: ReturnType<typeof fallen>) => sides?.map((side) => side.map((f) => f.name));
+    expect(kept(recorded, (slug) => slug).map((line) => names(line.sides))).toEqual([
+      [["Jinx", "LeeSin"], []],
+      [[], ["Zed", "Gwen"]],
+      // A tower minions took names nobody.
+      undefined,
+    ]);
+    const died = { ...recorded.deaths[0], at: 200, killer: "Zed" } as Parameters<typeof fallen>[1];
+    expect(fallen(recorded, died, (slug) => slug)).toEqual([
+      [{ name: "LeeSin", died: true, me: true }],
+      [
+        { name: "Zed", died: false, me: false },
+        { name: "Gwen", died: false, me: false },
+      ],
+    ]);
+    expect(
+      fallen(game({}), died, (slug) => slug),
+      "without the game's players",
+    ).toBeUndefined();
   });
 });

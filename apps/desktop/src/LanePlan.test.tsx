@@ -76,9 +76,8 @@ describe("LanePlan", () => {
     expect([...table.querySelectorAll("td.more")].map((td) => td.textContent)).toEqual(["80", "9:20", "15:20"]);
     // Ten minutes in, Ahri's first item time has passed.
     expect([...table.querySelectorAll("td.past")].map((td) => td.textContent)).toEqual(["9:20"]);
-    expect(await screen.findByText("He all-ins at 6.")).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Your notes against Wukong" }).textContent).toMatch(
-      /^You vs Wukong0W 1L/,
+    expect((await screen.findByRole("region", { name: "Your record against Wukong" })).textContent).toBe(
+      "You vs Wukong0W 1L",
     );
   });
 
