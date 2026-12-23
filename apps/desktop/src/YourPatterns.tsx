@@ -5,13 +5,13 @@ import type { GameRecord } from "./types";
 import { VerdictTile } from "./VerdictTile";
 import type { Verdict } from "./verdict";
 
-/** The order the patterns stand in: what the player wins more in, then less, then no differently. */
-const ORDER: Verdict[] = ["better", "worse", "same"];
+/** The order the patterns stand in: what the player wins more in, then less. */
+const ORDER: Verdict[] = ["better", "worse"];
 
 /**
- * How the player does in the situations tilt guard watches and at each time of day, one row of
- * verdicts from what they win more in to what makes no difference, with the way to Insights beside
- * the title. Nothing until their games show a pattern.
+ * Where the player wins more or less, among the situations tilt guard watches and the times of day:
+ * one row of verdicts, what they win more in first, with the way to Insights beside the title.
+ * Nothing until their games show a pattern.
  */
 export function YourPatterns(props: { games: GameRecord[]; onInsights?: () => void }) {
   const found = createMemo(() => {

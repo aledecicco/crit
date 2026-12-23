@@ -300,12 +300,15 @@ export interface Pattern {
 
 /**
  * The situations and parts of the day where the player's games say something, the widest gap
- * first. A slice without enough games on both sides is left out.
+ * first. A slice without enough games on both sides is left out, and so is one the player wins no
+ * differently in: that is no pattern.
  */
 export function patterns(newestFirst: GameRecord[]): Pattern[] {
   const called = (s: Split, label: string, against: string) => {
     const v = verdict(s);
-    return v ? [{ label, rate: s.wins / s.games, other: s.otherWins / s.otherGames, against, verdict: v }] : [];
+    return v && v !== "same"
+      ? [{ label, rate: s.wins / s.games, other: s.otherWins / s.otherGames, against, verdict: v }]
+      : [];
   };
   return [
     ...records(newestFirst).flatMap((t) => called(t, t.label, "otherwise")),
