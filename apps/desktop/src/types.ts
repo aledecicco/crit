@@ -828,6 +828,8 @@ export interface GroupRecord {
 
 export interface GroupMember {
   name: string;
+  /** Their Riot ID, to open their profile by; null for a player the client never named whole. */
+  riot_id: string | null;
   me: boolean;
   /** The role they played most in the group's games. */
   role: Role | null;

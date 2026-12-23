@@ -44,10 +44,18 @@ const QUEUE_NAME = { RANKED_SOLO_5x5: "Ranked Solo/Duo", RANKED_FLEX_SR: "Ranked
 
 export function ProfilePage(props: Props) {
   const profile = createMemo(() =>
-    fetchProfile(props.region, props.riotId).catch((e) => {
-      if (props.standIn) return props.standIn;
-      throw e;
-    }),
+    fetchProfile(props.region, props.riotId).then(
+      // A profile no record stands behind takes what the client knows of the player: their rank, level and icon.
+      (found) => {
+        const known = props.standIn;
+        if (!found.mocked || !known) return found;
+        return { ...found, ranked: known.ranked, level: known.level, profile_icon: known.profile_icon };
+      },
+      (e) => {
+        if (props.standIn) return props.standIn;
+        throw e;
+      },
+    ),
   );
   const now = () => (props.now ?? Date.now)();
   const name = (slug: string) => championName(props.catalog, slug);

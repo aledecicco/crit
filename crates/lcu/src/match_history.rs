@@ -153,6 +153,9 @@ pub struct Sided {
     pub puuid: String,
     /// The game name of their Riot ID, as the history had it.
     pub name: String,
+    /// The tag of their Riot ID; empty in sides kept before it was.
+    #[serde(default)]
+    pub tag: String,
     pub champion: ChampionId,
     pub role: Option<Role>,
 }
@@ -197,6 +200,7 @@ pub fn side(game: &Value, puuid: &str) -> Option<Side> {
         (!player.puuid.is_empty()).then(|| Sided {
             puuid: player.puuid.clone(),
             name: player.game_name.clone(),
+            tag: player.tag_line.clone(),
             champion: ChampionId(p.champion_id),
             role: role(&p.timeline),
         })
@@ -235,6 +239,7 @@ pub fn laners(game: &Value, puuid: &str) -> Option<(Sided, Sided)> {
         Some(Sided {
             puuid: player.puuid.clone(),
             name: player.game_name.clone(),
+            tag: player.tag_line.clone(),
             champion: ChampionId(p.champion_id),
             role: role(&p.timeline),
         })

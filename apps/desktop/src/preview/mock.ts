@@ -227,6 +227,7 @@ function groups(catalog: Catalog, now: number, names: Map<string, string>): Grou
   const pick = (n: number) => catalog.champions[(n * 29) % catalog.champions.length]?.id ?? 0;
   const member = (name: string, role: Role, seed: number, games: number, me = false) => ({
     name,
+    riot_id: `${name}#EUW`,
     me,
     role,
     champions: [0, 1, 2].map((k) => {

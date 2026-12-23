@@ -60,6 +60,8 @@ pub struct Played {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Member {
     pub name: String,
+    /// Their Riot ID, to open their profile by. `None` for a player the history never named whole.
+    pub riot_id: Option<String>,
     pub me: bool,
     /// The role they played most in the group's games.
     pub role: Option<Role>,
@@ -263,11 +265,15 @@ impl Book {
 /// One member from their lines in the group's games, oldest first.
 fn member<'a>(me: bool, lines: impl Iterator<Item = (&'a Sided, bool)>) -> Member {
     let mut name = String::new();
+    let mut riot_id = None;
     let mut roles: BTreeMap<Role, u32> = BTreeMap::new();
     let mut champions: BTreeMap<ChampionId, Record> = BTreeMap::new();
     for (line, won) in lines {
         // The latest game's: a Riot ID can change.
         name.clone_from(&line.name);
+        if !line.name.is_empty() && !line.tag.is_empty() {
+            riot_id = Some(format!("{}#{}", line.name, line.tag));
+        }
         if let Some(role) = line.role {
             *roles.entry(role).or_default() += 1;
         }
@@ -277,7 +283,13 @@ fn member<'a>(me: bool, lines: impl Iterator<Item = (&'a Sided, bool)>) -> Membe
         champions.into_iter().map(|(champion, r)| Played { champion, games: r.games, wins: r.wins }).collect();
     champions.sort_by_key(|p| (std::cmp::Reverse(p.games), std::cmp::Reverse(p.wins)));
     champions.truncate(CHAMPIONS);
-    Member { name, me, role: roles.into_iter().max_by_key(|(_, games)| *games).map(|(role, _)| role), champions }
+    Member {
+        name,
+        riot_id,
+        me,
+        role: roles.into_iter().max_by_key(|(_, games)| *games).map(|(role, _)| role),
+        champions,
+    }
 }
 
 /// The books on disk.
@@ -349,14 +361,18 @@ impl Store {
         }
     }
 
-    /// Reads the games the client lists for `puuid` that the book does not hold yet. A game the
-    /// client does not answer is left for the next time.
+    /// Reads the games the client lists for `puuid` that the book does not hold yet, and again
+    /// the ones it holds without a teammate's whole Riot ID. A game the client does not answer is
+    /// left for the next time.
     pub async fn refresh(&self, rest: &Rest, puuid: &str) {
         let Ok(list) = match_history::latest(rest).await else { return };
         let missing: Vec<u64> = {
             let mut books = self.book();
             let book = books.of(puuid);
-            match_history::listed_ids(&list).into_iter().filter(|id| !book.games.contains_key(id)).collect()
+            match_history::listed_ids(&list)
+                .into_iter()
+                .filter(|id| book.games.get(id).is_none_or(|g| g.with.iter().any(|m| m.tag.is_empty())))
+                .collect()
         };
         let mut read = Vec::new();
         for id in missing {
@@ -391,7 +407,13 @@ mod tests {
     use super::*;
 
     fn sided(puuid: &str, champion: u32, role: Role) -> Sided {
-        Sided { puuid: puuid.into(), name: puuid.to_uppercase(), champion: ChampionId(champion), role: Some(role) }
+        Sided {
+            puuid: puuid.into(),
+            name: puuid.to_uppercase(),
+            tag: "EUW".into(),
+            champion: ChampionId(champion),
+            role: Some(role),
+        }
     }
 
     /// Game `id` on Ahri mid, with each of `with` on the bottom lane.
@@ -471,8 +493,8 @@ mod tests {
                     { "participantId": 2, "teamId": 100, "championId": 222, "stats": { "win": true, "champLevel": 1, "kills": 0, "deaths": 0, "assists": 0, "totalMinionsKilled": 0, "neutralMinionsKilled": 0 }, "timeline": { "lane": "BOTTOM", "role": "DUO_CARRY" } }
                 ],
                 "participantIdentities": [
-                    { "participantId": 1, "player": { "puuid": "me", "gameName": "Me" } },
-                    { "participantId": 2, "player": { "puuid": "ana", "gameName": "Ana" } }
+                    { "participantId": 1, "player": { "puuid": "me", "gameName": "Me", "tagLine": "EUW" } },
+                    { "participantId": 2, "player": { "puuid": "ana", "gameName": "Ana", "tagLine": "EUW" } }
                 ]
             })
         };
@@ -500,6 +522,7 @@ mod tests {
         let found = store.groups("me");
         assert_eq!((found.groups.len(), found.groups[0].record), (1, Record { games: 3, wins: 3 }));
         assert_eq!(found.groups[0].members[1].name, "Ana");
+        assert_eq!(found.groups[0].members[1].riot_id.as_deref(), Some("Ana#EUW"));
 
         store.name("me", "ana", " Thursdays ").unwrap();
         let reopened = Store::open(book_path(dir.path()));
