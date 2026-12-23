@@ -1,7 +1,6 @@
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 import { championArt, fetchGroups, nameGroup } from "./api";
 import { championById } from "./catalog";
-import { readComp } from "./comp";
 import { plural } from "./format";
 import { ChampionIcon } from "./GameIcons";
 import { aloneText, bestPicks, groupTitle, streakText, wonShare } from "./groups";
@@ -76,23 +75,10 @@ function GroupCard(props: {
   const [naming, setNaming] = createSignal(false);
   const champion = (id: ChampionId) => championById(props.catalog, id);
   const title = () => groupTitle({ ...props.group, name: props.name });
-  /** "your Ahri 3–2, Mako's Wukong 3–1": each member's best champion in the group's games. */
-  const best = () => {
-    const picks = bestPicks(props.group);
-    const told = props.group.members.flatMap((m, i) => {
-      const p = picks[i];
-      if (!p) return [];
-      const whose = m.me ? "your" : `${m.name || "A player"}'s`;
-      return [`${whose} ${champion(p.champion)?.name ?? `#${p.champion}`} ${p.wins}–${p.games - p.wins}`];
-    });
-    return told.length > 0 ? `Best here: ${told.join(", ")}.` : null;
-  };
-  /** What the shape of those picks says, once every member has one. */
-  const shape = () => {
-    const picks = bestPicks(props.group).map((p) => p && champion(p.champion));
-    const all = picks.filter((c) => c != null);
-    return all.length === picks.length ? readComp(all, []).lines : [];
-  };
+  /** Each member's best champion in the group's games, marked in what they play. */
+  const picks = createMemo(() => bestPicks(props.group));
+  const isBest = (m: Group["members"][number], id: ChampionId) =>
+    m.champions.length > 1 && picks()[props.group.members.indexOf(m)]?.champion === id;
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     const name = new FormData(e.currentTarget as HTMLFormElement).get("name");
@@ -172,7 +158,7 @@ function GroupCard(props: {
                   fallback={<strong class="player">{m.me ? "You" : m.name || "A player"}</strong>}
                 >
                   {(id) => (
-                    <button type="button" class="player" onClick={() => props.onOpenPlayer?.(id())}>
+                    <button type="button" class="player link" onClick={() => props.onOpenPlayer?.(id())}>
                       {m.me ? "You" : m.name}
                     </button>
                   )}
@@ -181,7 +167,7 @@ function GroupCard(props: {
               <ul class="plays">
                 <For each={m.champions}>
                   {(p) => (
-                    <li>
+                    <li class={{ best: isBest(m, p.champion) }}>
                       <ChampionIcon
                         catalog={props.catalog}
                         slug={champion(p.champion)?.slug ?? ""}
@@ -189,6 +175,9 @@ function GroupCard(props: {
                         decorative
                       />
                       <span class="champ">{champion(p.champion)?.name ?? `#${p.champion}`}</span>
+                      <Show when={isBest(m, p.champion)}>
+                        <span class="tag">Best</span>
+                      </Show>
                       <span class="wl">
                         {p.wins}–{p.games - p.wins}
                       </span>
@@ -221,14 +210,6 @@ function GroupCard(props: {
             </For>
           </ul>
         </div>
-      </Show>
-      <Show when={best()}>
-        {(text) => (
-          <p class="best">
-            {text()}
-            <For each={shape()}>{(line) => <span class="shape"> {line}</span>}</For>
-          </p>
-        )}
       </Show>
     </section>
   );
