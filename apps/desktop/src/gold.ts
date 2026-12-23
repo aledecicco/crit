@@ -20,6 +20,81 @@ export interface Mark {
   glyphs: IconName[];
   /** The mark in a sentence, its time first. */
   text: string;
+  /** The mark in a few words, to write on the chart: "Fight 3–1 · Dragon". */
+  label: string;
+}
+
+/** A mark on the gold's line, with how far the gold moved around it. */
+export interface Pin {
+  mark: Mark;
+  /** The gold between the teams when it happened. */
+  lead: number;
+  /** How far the gold moved toward the player's team from just before it to a while after. */
+  change: number;
+  /** One of the moments the gold moved most for the side that made it: written on the chart. */
+  turned: boolean;
+}
+
+/** How long before a mark its gold is read from, and how long after it to, in seconds. */
+const BEFORE = 30;
+const AFTER = 120;
+/** Gold a mark moves before it can be one that turned the game, and how many are written. */
+const TURNED = 700;
+const WRITTEN = 5;
+/** How close two written marks of one side can stand, as a share of the game. */
+const APART = 0.12;
+
+/** The gold between the teams at one second, between the minutes that count it. */
+function leadAt(lead: readonly Point[], at: number): number {
+  const next = lead.findIndex(([x]) => x >= at);
+  if (next < 0) return lead.at(-1)?.[1] ?? 0;
+  const [to, before] = [lead[next], lead[next - 1]];
+  if (!to) return 0;
+  if (!before) return to[1];
+  return before[1] + ((to[1] - before[1]) * (at - before[0])) / (to[0] - before[0] || 1);
+}
+
+/**
+ * Each mark on the gold's line, and the few that turned the game: the ones the gold moved most
+ * around, toward the side that made them, standing apart from each other.
+ */
+export function pins(g: GoldGraph): Pin[] {
+  if (g.lead.length === 0) return [];
+  const all = g.marks.map((mark): Pin => {
+    const change = leadAt(g.lead, Math.min(g.end, mark.at + AFTER)) - leadAt(g.lead, Math.max(0, mark.at - BEFORE));
+    return { mark, lead: leadAt(g.lead, mark.at), change, turned: false };
+  });
+  const toward = (pin: Pin) => (pin.mark.side === "theirs" ? -pin.change : pin.mark.side === "ours" ? pin.change : 0);
+  const written: Pin[] = [];
+  for (const pin of [...all].sort((a, b) => toward(b) - toward(a))) {
+    if (written.length >= WRITTEN || toward(pin) < TURNED) break;
+    const near = written.some(
+      (w) => w.mark.side === pin.mark.side && Math.abs(w.mark.at - pin.mark.at) < g.end * APART,
+    );
+    if (near) continue;
+    pin.turned = true;
+    written.push(pin);
+  }
+  return all;
+}
+
+/** "a dragon" as Dragon, "the Infernal Soul" as Infernal Soul. */
+const bare = (name: string) => name.replace(/^(an?|the) /, "").replace(/^./, (c) => c.toUpperCase());
+
+function label(parts: Part[]): string {
+  return parts
+    .map((part) => {
+      if (part.glyph === "fight") {
+        const [won, lost] = [
+          Math.max(part.fight.ours, part.fight.theirs),
+          Math.min(part.fight.ours, part.fight.theirs),
+        ];
+        return `Fight ${won}–${lost}`;
+      }
+      if (part.glyph === "sword") return `${bare(MULTIKILL[part.kills] ?? "")} kill`;
+      return part.stolen ? `Stole ${bare(part.name)}` : bare(part.name);
+    })
+    .join(" · ");
 }
 
 export interface GoldGraph {
@@ -105,6 +180,7 @@ function marks(t: PlayerTimeline, end: number): Mark[] {
       side: first.side,
       glyphs: [...new Set(group.map((part) => part.glyph))],
       text: `${clock(at)} · ${sentence(first.side, group)}`,
+      label: label(group),
     };
   });
 }

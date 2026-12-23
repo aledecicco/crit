@@ -35,11 +35,14 @@ describe("GameStory", () => {
     expect(section.querySelector(".story-summary")?.textContent).toBe(
       "You lost from 2,400 gold ahead at 8:00. Your team won 1 of the game's 2 fights, and you were in none of them. It lost 1 you were not in.",
     );
-    const rows = [...section.querySelectorAll(".story-moments > li")].map((li) => li.textContent);
-    expect(rows).toEqual([
+    expect(section.querySelector(".story-lane")?.textContent).toBe(
       "10:00Lane against Zed420 gold ahead, same CS, same level",
-      "6:00Your team gained 2,100 gold on the enemy.You got 2 kills. Your team won a fight, 3 kills for none.Watch from 5:45",
-      "20:00The enemy gained 3,300 gold on your team.You died once. The enemy won a fight, 3 kills for 1. The enemy took Baron.Watch from 19:45",
+    );
+    // The game's moments are the review's one timeline: the story lists none of its own.
+    expect(section.querySelector("ol:not(.gold-times)")).toBeNull();
+    expect([...section.querySelectorAll(".pin.turned")].map((pin) => pin.textContent)).toEqual([
+      "Fight 3–0 · Double kill +2.1K",
+      "Fight 3–1 · Baron −3.3K",
     ]);
     expect(section.querySelector(".story-usual")).toBeNull();
     // The gold between the teams stands over the moments, its turning points shaded and Baron marked.
@@ -83,15 +86,6 @@ describe("GameStory", () => {
       "20:00 · A fight, 2 kills each.",
       "15:00 · The enemy won a fight, 3 kills for none.",
     ]);
-    const rows = [...section.querySelectorAll(".story-moments > li")];
-    expect(rows.map((li) => [li.className, li.textContent])).toEqual([
-      ["gained", "10:00Your team won a fight, 3 kills for none, with you in it.Watch from 9:45"],
-      ["lost", "15:00The enemy won a fight, 3 kills for none, without you.Watch from 14:45"],
-      ["even", "20:00A fight went 2 kills each, without you.Watch from 19:45"],
-    ]);
-    rows[1]?.querySelector("button")?.click();
-    await waitFor(() => expect(calls.length).toBe(1));
-    expect(calls[0]).toMatchObject({ gameId: 7, at: 900 });
   });
 
   it("marks in Riot's record the steal Crit saw in the game", async () => {

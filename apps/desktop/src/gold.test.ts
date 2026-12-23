@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { goldGraph, leadText, MARK_SPAN } from "./gold";
+import { goldGraph, leadText, MARK_SPAN, pins } from "./gold";
 import { events, kills, timeline } from "./testing/timelines";
 import type { TimelineEvent } from "./types";
 
@@ -49,7 +49,7 @@ describe("goldGraph", () => {
         ],
       }),
     );
-    expect(graph?.marks).toEqual([
+    expect(graph?.marks.map(({ label: _, ...mark }) => mark)).toEqual([
       {
         at: 600,
         side: "ours",
@@ -128,5 +128,28 @@ describe("goldGraph's marks", () => {
       [["monster"], "20:00 · Your team took a dragon."],
       [["soul"], "25:00 · Your team took the Infernal Soul."],
     ]);
+  });
+
+  it("finds the marks that turned the game: the ones the gold moved most around, for the side that made them", () => {
+    const graph = goldGraph(
+      timeline({
+        duration: 600,
+        gold_lead: [0, 100, 1_500, 1_600, 1_700, 1_650, 200, 100, 150, 100],
+        kills: kills(110, [true, true, true]),
+        events: [
+          monster(330, "BARON_NASHOR", false),
+          { ...monster(500, "DRAGON", true), stolen: true } as TimelineEvent,
+          building(540, true),
+        ],
+      }),
+    );
+    if (!graph) throw new Error("no graph");
+    expect(pins(graph).map((pin) => [pin.mark.label, Math.round(pin.change), pin.turned])).toEqual([
+      ["Fight 3–0", 1550, true],
+      ["Baron", -1550, true],
+      // The gold did not move for the team that made it: a point on the line, not a turn of the game.
+      ["Stole Dragon · Tower", -17, false],
+    ]);
+    expect(pins({ ...graph, lead: [] })).toEqual([]);
   });
 });

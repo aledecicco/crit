@@ -2773,7 +2773,82 @@ tbody tr:hover {
   position: relative;
   display: block;
   width: 100%;
-  height: 120px;
+  height: 220px;
+}
+/* What happened, on the line where it happened: a point in its side's color. */
+.gold-plot .pin {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  background: var(--blue);
+  outline: 2px solid var(--raise);
+}
+.gold-plot .pin.theirs {
+  background: var(--rose);
+}
+.gold-plot .pin.even {
+  background: var(--dim);
+}
+/* One that turned the game: larger, with a rule to its words. */
+.gold-plot .pin.turned {
+  width: 11px;
+  height: 11px;
+  margin: -5.5px 0 0 -5.5px;
+  z-index: 1;
+}
+.gold-plot .pin.turned::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  bottom: 100%;
+  width: 1px;
+  height: 12px;
+  background: currentColor;
+  color: var(--blue);
+}
+.gold-plot .pin.turned.theirs::before {
+  top: 100%;
+  bottom: auto;
+  color: var(--rose);
+}
+.gold-plot .flag {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 12px);
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  background: var(--ground);
+  border-bottom: 2px solid var(--blue);
+  color: var(--text);
+  font: 700 12px / 1.3 var(--display);
+  letter-spacing: var(--track-micro);
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.gold-plot .flag b {
+  margin-left: 4px;
+  color: var(--blue-ink);
+  font-variant-numeric: tabular-nums;
+}
+.gold-plot .theirs .flag {
+  top: calc(100% + 12px);
+  bottom: auto;
+  border-bottom: 0;
+  border-top: 2px solid var(--rose);
+}
+.gold-plot .theirs .flag b {
+  color: var(--rose);
+}
+.gold-plot .flag.left {
+  left: -4px;
+  transform: none;
+}
+.gold-plot .flag.right {
+  left: auto;
+  right: -4px;
+  transform: none;
 }
 .gold-lines polyline {
   vector-effect: non-scaling-stroke;
@@ -2859,38 +2934,30 @@ tbody tr:hover {
   font: 12px var(--display);
   font-variant-numeric: tabular-nums;
 }
-.story-moments {
+/* The lane at ten minutes, one line under the chart. */
+.story-lane {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  justify-self: stretch;
   margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 2px;
-}
-.story-moments > li {
   padding: 10px 12px;
   background: var(--raise);
   border-left: 3px solid var(--line);
 }
-.story-moments > li.gained,
-.story-moments > li.ahead {
+.story-lane.ahead {
   border-left-color: var(--blue);
 }
-.story-moments > li.lost,
-.story-moments > li.behind {
+.story-lane.behind {
   border-left-color: var(--rose);
 }
-.story-moments .time {
+.story-lane .time {
   font: 700 16px var(--display);
-  margin-right: 10px;
   font-variant-numeric: tabular-nums;
 }
-.story-moments p {
-  margin: 4px 0 0;
+.story-lane span:last-child {
   color: var(--dim);
-}
-.story-moments .link {
-  display: block;
-  margin-top: 4px;
 }
 .story-usual {
   width: 100%;

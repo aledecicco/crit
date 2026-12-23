@@ -33,14 +33,21 @@ it("draws the gold between the teams with each team's marks and reads a minute u
     s.getAttribute("offset"),
   ]);
   expect(stops).toEqual([
-    ["ally", "0.6166666666666667"],
-    ["enemy", "0.6166666666666667"],
+    ["ally", "0.6150000000000001"],
+    ["enemy", "0.6150000000000001"],
   ]);
   const peaks = [...container.querySelectorAll<HTMLElement>(".peak")];
   // The most each side led by is written over the minute it did.
   expect(peaks.map((p) => [p.className, p.textContent, p.style.left])).toEqual([
     ["peak ally", "2.4K", "30%"],
     ["peak enemy", "1.2K", "60%"],
+  ]);
+  // Each mark is a point on the line; the ones the gold moved most around are written there.
+  const points = [...container.querySelectorAll<HTMLElement>(".pin")];
+  expect(points.map((p) => [p.className, p.style.left, p.textContent])).toEqual([
+    ["pin ours turned", "20%", "Fight 3–0 +1.9K"],
+    ["pin theirs turned", "50%", "Dragon −2.3K"],
+    ["pin even", "66.66666666666666%", ""],
   ]);
   const turn = container.querySelector(".turn") as HTMLElement;
   expect([turn.style.left, turn.style.right]).toEqual(["10%", "calc(100% - 30%)"]);
