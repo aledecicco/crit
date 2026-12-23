@@ -1017,6 +1017,7 @@ mod tests {
             opponent: vec![],
             gold_lead: vec![],
             events: vec![],
+            kills: Some(vec![]),
             badges: Some(vec![]),
         };
         let server = MockServer::start().await;

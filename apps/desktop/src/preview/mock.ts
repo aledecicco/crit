@@ -563,6 +563,66 @@ const BADGES = {
 /** Skill points in the order a Q-max champion takes them, one a level. */
 const SKILL_SLOTS = [1, 2, 3, 1, 1, 4, 1, 2, 1, 2, 4, 2, 2, 3, 3, 4, 3, 3];
 
+/** A moment one team got the better of: a fight, and often an objective after it. */
+interface Beat {
+  /** Seconds. */
+  at: number;
+  ours: boolean;
+  /** Gold the moment was worth to the team that won it. */
+  gold: number;
+  kills: OwnGame["timeline"]["kills"] & object;
+  taken: OwnGame["timeline"]["events"];
+}
+
+/** A game's moments, every few minutes from the fifth: most go to the team that won. */
+function beats(g: GameRecord, n: number): Beat[] {
+  const found: Beat[] = [];
+  for (
+    let at = 300 + Math.round(noise(n) * 90), i = 0;
+    at < g.seconds - 90;
+    at += 150 + Math.round(noise(n + i) * 120)
+  ) {
+    i++;
+    const roll = noise(n * 7 + i);
+    const ours = (g.won ?? false) ? roll < 0.68 : roll < 0.36;
+    const size = noise(n * 13 + i);
+    const fight = size > 0.3;
+    const kills = fight
+      ? Array.from({ length: 3 + Math.floor(size * 3) }, (_, k) => ({
+          at: (at + k * 6) * 1000,
+          ours: k % 4 === 3 ? !ours : ours,
+        }))
+      : [];
+    const after = (at + 35) * 1000;
+    const pick = noise(n * 17 + i);
+    const taken: Beat["taken"] =
+      pick < 0.3
+        ? []
+        : at > 1500 && pick > 0.85
+          ? [{ kind: "building", at: after, ours, inhibitor: true }]
+          : at > 1200 && pick > 0.7
+            ? [{ kind: "monster", at: after, monster: "BARON_NASHOR", ours }]
+            : pick > 0.5
+              ? [{ kind: "monster", at: after, monster: "DRAGON", ours }]
+              : [{ kind: "building", at: after, ours }];
+    found.push({ at, ours, gold: Math.round(500 + size * 1400 + (taken.length > 0 ? 500 : 0)), kills, taken });
+  }
+  return found;
+}
+
+/** The player's team's gold minus the enemy's each minute: each moment's gold comes in over the two minutes after it. */
+function goldLead(g: GameRecord, n: number): number[] {
+  const all = beats(g, n);
+  return g.cs.map((_, m) => {
+    const now = (m + 1) * 60;
+    const won = all.reduce(
+      (sum, b) => sum + (b.ours ? 1 : -1) * b.gold * Math.min(1, Math.max(0, (now - b.at) / 120)),
+      0,
+    );
+    return Math.round(won + Math.sin(m / 3 + n) * 150);
+  });
+}
+
 function events(g: GameRecord, n: number): OwnGame["timeline"]["events"] {
   const minutes = Math.floor(g.seconds / 60);
   const every = (step: number, from: number) =>
@@ -577,6 +637,7 @@ function events(g: GameRecord, n: number): OwnGame["timeline"]["events"] {
     ...g.deaths.map((d) => ({ kind: "death" as const, at: d.at * 1000, x: 0, y: 0, killer: null })),
     ...every(Math.round((g.won ? 85 : 105) + noise(n + 7) * 40), 100).map((at) => ({ kind: "ward" as const, at })),
     ...takedowns,
+    ...beats(g, n).flatMap((b) => b.taken),
     ...SKILL_SLOTS.slice(0, Math.min(18, minutes)).map((slot, i) => ({
       kind: "skill" as const,
       at: (i + 1) * 80_000,
@@ -614,11 +675,9 @@ function timelines(catalog: Catalog, records: GameRecord[]): OwnGame[] {
           x: 7000,
           y: 7000,
         })),
-        // Level at the start, as games are, then swinging around a lead that grows for the winner.
-        gold_lead: g.cs.map((_, m) =>
-          Math.round(Math.min(1, m / 8) * Math.sin(m / 4 + n) * 1800 + (g.won ? m * 120 : -m * 120)),
-        ),
+        gold_lead: goldLead(g, n),
         events: events(g, n),
+        kills: beats(g, n).flatMap((b) => b.kills),
         // A run of four Ninja Recalls and two Plant Yeets up to the latest game, and a shelf of others.
         badges: [
           ...(n % 7 === 0 ? [BADGES.matrix] : []),

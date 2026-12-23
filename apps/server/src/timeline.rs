@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use crit_types::{ChampionId, Minute, PlayerTimeline, Region, Role, TimelineEvent};
+use crit_types::{ChampionId, Minute, PlayerTimeline, Region, Role, TeamKill, TimelineEvent};
 use serde::Deserialize;
 
 use crate::badges;
@@ -142,6 +142,8 @@ struct Event {
     #[serde(default)]
     monster_type: String,
     #[serde(default)]
+    building_type: String,
+    #[serde(default)]
     position: Position,
 }
 
@@ -252,6 +254,16 @@ fn cut(match_id: String, m: &Match, t: &Timeline, puuid: &str) -> Option<PlayerT
         .filter_map(|e| event(e, me.participant_id, me.team_id, &champion_of))
         .collect();
 
+    // A champion killed by a tower or a monster still died for the other team.
+    let kills = t
+        .info
+        .frames
+        .iter()
+        .flat_map(|f| &f.events)
+        .filter(|e| e.kind == "CHAMPION_KILL")
+        .filter_map(|e| Some(TeamKill { at: e.timestamp, ours: *team_of.get(&e.victim_id)? != me.team_id }))
+        .collect();
+
     let runes = me
         .perks
         .styles
@@ -271,6 +283,7 @@ fn cut(match_id: String, m: &Match, t: &Timeline, puuid: &str) -> Option<PlayerT
         opponent: opponent.map_or_else(Vec::new, |o| minutes(o.participant_id)),
         gold_lead,
         events,
+        kills: Some(kills),
         badges: Some(
             badges::earned(&badges::Stats { fields: &me.fields, challenges: &me.challenges, win: me.win })
                 .iter()
@@ -298,7 +311,9 @@ fn event(e: &Event, me: u32, team: u32, champion_of: &HashMap<u32, u32>) -> Opti
         "ELITE_MONSTER_KILL" => {
             TimelineEvent::Monster { at, monster: e.monster_type.clone(), ours: e.killer_team_id == team }
         }
-        "BUILDING_KILL" => TimelineEvent::Building { at, ours: e.team_id != team },
+        "BUILDING_KILL" => {
+            TimelineEvent::Building { at, ours: e.team_id != team, inhibitor: e.building_type == "INHIBITOR_BUILDING" }
+        }
         _ => return None,
     })
 }
@@ -332,7 +347,9 @@ mod tests {
             json!({ "type": "WARD_PLACED", "timestamp": 300_500, "creatorId": 1, "wardType": "YELLOW_TRINKET" }),
             json!({ "type": "WARD_KILL", "timestamp": 310_000, "killerId": 1 }),
             json!({ "type": "ELITE_MONSTER_KILL", "timestamp": 330_000, "killerTeamId": 200, "monsterType": "DRAGON" }),
-            json!({ "type": "BUILDING_KILL", "timestamp": 340_000, "teamId": 200 }),
+            json!({ "type": "BUILDING_KILL", "timestamp": 340_000, "teamId": 200, "buildingType": "TOWER_BUILDING" }),
+            json!({ "type": "BUILDING_KILL", "timestamp": 340_500, "teamId": 100, "buildingType": "INHIBITOR_BUILDING" }),
+            json!({ "type": "CHAMPION_KILL", "timestamp": 399_000, "killerId": 0, "victimId": 8, "position": { "x": 1, "y": 2 } }),
             json!({ "type": "ITEM_UNDO", "timestamp": 341_000, "participantId": 1, "beforeId": 1056, "afterId": 0 }),
         ]);
         t
@@ -369,9 +386,22 @@ mod tests {
                 &TimelineEvent::Ward { at: 300_500 },
                 &TimelineEvent::WardKill { at: 310_000 },
                 &TimelineEvent::Monster { at: 330_000, monster: "DRAGON".into(), ours: false },
-                &TimelineEvent::Building { at: 340_000, ours: true },
+                &TimelineEvent::Building { at: 340_000, ours: true, inhibitor: false },
+                &TimelineEvent::Building { at: 340_500, ours: false, inhibitor: true },
                 &TimelineEvent::Undo { at: 341_000, item: 1056 },
             ]
+        );
+        assert_eq!(
+            mine.kills.as_deref(),
+            Some(
+                &[
+                    TeamKill { at: 361_250, ours: true },
+                    TeamKill { at: 395_100, ours: false },
+                    TeamKill { at: 398_000, ours: true },
+                    TeamKill { at: 399_000, ours: true },
+                ][..]
+            ),
+            "every kill of the game, an execution counting for the other team"
         );
         assert!(mine.events.iter().any(|e| matches!(e, TimelineEvent::Skill { slot: 1, .. })));
         assert!(mine.events.iter().any(|e| matches!(e, TimelineEvent::Bought { .. })));

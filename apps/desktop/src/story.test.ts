@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { happenedText, laneText, listed, story, summary, swings, swingText } from "./story";
+import { happenedText, laneText, listed, objective, story, summary, swings, swingText } from "./story";
 import { events, minute, timeline } from "./testing/timelines";
 import type { TimelineEvent } from "./types";
 
@@ -144,6 +144,9 @@ describe("listed", () => {
   it("counts what repeats and joins the rest", () => {
     expect(listed(["a dragon", "a dragon", "Baron", "a tower"])).toBe("2 dragons, Baron and a tower");
     expect(listed(["an epic monster"])).toBe("an epic monster");
+    expect(listed([true, false, true].map((inhibitor) => objective({ kind: "building", inhibitor })))).toBe(
+      "2 inhibitors and a tower",
+    );
     expect(listed([])).toBe("");
   });
 });

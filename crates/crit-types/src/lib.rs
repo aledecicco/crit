@@ -373,9 +373,20 @@ pub struct PlayerTimeline {
     pub gold_lead: Vec<i64>,
     /// What the player did and what happened around them, in order.
     pub events: Vec<TimelineEvent>,
+    /// Every champion killed in the game, in order. `None` in timelines kept before kills were.
+    #[serde(default)]
+    pub kills: Option<Vec<TeamKill>>,
     /// The badges the player earned in the game. `None` in timelines kept before badges existed.
     #[serde(default)]
     pub badges: Option<Vec<Badge>>,
+}
+
+/// One champion killed in a game. `at` is milliseconds since the game started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TeamKill {
+    pub at: u64,
+    /// Whether the one killed was on the enemy team: a kill for the player's team.
+    pub ours: bool,
 }
 
 /// Something rare a player did in a game, read from Riot's record of it.
@@ -580,6 +591,9 @@ pub enum TimelineEvent {
     Building {
         at: u64,
         ours: bool,
+        /// An inhibitor, not a tower. `false` in timelines kept before the two were told apart.
+        #[serde(default)]
+        inhibitor: bool,
     },
 }
 

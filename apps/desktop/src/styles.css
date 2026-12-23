@@ -2716,6 +2716,136 @@ tbody tr:hover {
   margin: 0 0 10px;
   font-size: 16px;
 }
+/* The gold between the teams: a line over the level rule, blue above it and rose below, with the
+   turning points shaded behind. Under it a row a team of what it did, then the times. */
+.gold-graph {
+  margin: 0 0 10px;
+  padding: 12px 14px 10px;
+  background: var(--raise);
+}
+.gold-graph figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 8px;
+  color: var(--dim);
+  font: 700 13px var(--display);
+  letter-spacing: var(--track-micro);
+  text-transform: uppercase;
+}
+.gold-graph figcaption span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gold-graph figcaption span::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: var(--blue);
+}
+.gold-graph figcaption .enemy::before {
+  background: var(--rose);
+}
+.gold-plot {
+  position: relative;
+}
+.gold-plot .turn {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.gold-lines {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 120px;
+}
+.gold-lines polyline {
+  vector-effect: non-scaling-stroke;
+}
+.gold-lines .lead {
+  fill: none;
+  stroke: var(--sides);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.gold-lines .area {
+  fill: var(--sides);
+  fill-opacity: 0.22;
+  stroke: none;
+}
+.gold-lines .level {
+  stroke: var(--dim);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.gold-lines .ally {
+  stop-color: var(--blue);
+}
+.gold-lines .enemy {
+  stop-color: var(--rose);
+}
+.gold-plot .peak {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  color: var(--blue-ink);
+  font: 700 12px var(--display);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.gold-plot .peak.enemy {
+  top: auto;
+  bottom: 0;
+  color: var(--rose);
+}
+.gold-marks,
+.gold-times {
+  position: relative;
+  height: 20px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.gold-marks {
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+  box-sizing: content-box;
+}
+.gold-marks li,
+.gold-times li {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.gold-marks li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  padding: 0 2px;
+  color: var(--blue);
+}
+.gold-marks li.theirs {
+  color: var(--rose);
+}
+.gold-marks li.even {
+  color: var(--dim);
+}
+.gold-marks li:hover {
+  z-index: 1;
+  background: var(--ground);
+}
+.gold-times {
+  height: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+  box-sizing: content-box;
+  color: var(--dim);
+  font: 12px var(--display);
+  font-variant-numeric: tabular-nums;
+}
 .story-moments {
   margin: 0;
   padding: 0;

@@ -74,15 +74,18 @@ where
 {
     let mut found = Timelines { available: true, games: Vec::new(), missing: 0 };
     let mut fetched = 0;
+    // Whether the server tells every kill of a game: one that does not is not asked for them again.
+    let mut tells_kills = true;
     for game in games {
         let (Some(id), Some(player)) = (game.game_id, &game.player) else { continue };
-        // A timeline kept before badges existed is fetched again for its badges, and kept as it
-        // is until then.
+        // A timeline kept before badges existed, or before every kill of the game was kept, is
+        // fetched again for them, and kept as it is until then.
         let timeline = match store.get(id) {
-            Some(timeline) if timeline.badges.is_some() => Some(timeline),
+            Some(timeline) if timeline.badges.is_some() && (timeline.kills.is_some() || !tells_kills) => Some(timeline),
             kept if fetched < FETCH_AT_ONCE => {
                 fetched += 1;
                 let timeline = fetch(player.clone(), id).await?;
+                tells_kills = timeline.as_ref().is_none_or(|t| t.kills.is_some());
                 if let Some(t) = &timeline
                     && let Err(e) = store.put(id, t)
                 {
@@ -123,6 +126,7 @@ mod tests {
             opponent: vec![],
             gold_lead: vec![120, -40],
             events: vec![],
+            kills: Some(vec![]),
             badges: Some(vec![]),
         }
     }
@@ -170,6 +174,34 @@ mod tests {
 
         let failed = gather(&games[..1], &Store::new(&temp("none")), |_, _| async { Err("down") }).await;
         assert_eq!(failed, Err("down"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn fetches_again_games_kept_before_kills_until_the_server_tells_none() {
+        let dir = temp("kills");
+        let store = Store::new(&dir);
+        let me = Identity { puuid: "puuid-me".into(), region: Region::Euw1 };
+        let game = |ended_at, game_id| GameRecord {
+            ended_at,
+            game_id: Some(game_id),
+            player: Some(me.clone()),
+            ..crate::history::tests::played(20, 7)
+        };
+        let games = [game(1, 10), game(2, 20), game(3, 30)];
+        for id in [10, 20, 30] {
+            store.put(id, &PlayerTimeline { kills: None, ..timeline("EUW1") }).unwrap();
+        }
+        let mut asked = Vec::new();
+        let found = gather::<(), _>(&games, &store, |_, id| {
+            asked.push(id);
+            async move { Ok(Some(PlayerTimeline { kills: (id == 10).then(Vec::new), ..timeline("EUW1") })) }
+        })
+        .await
+        .unwrap();
+        assert_eq!(asked, [10, 20], "the second came back without kills, so the third is not asked");
+        assert_eq!(found.games.len(), 3, "each is kept as it is");
+        assert_eq!(store.get(10).unwrap().kills, Some(vec![]));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

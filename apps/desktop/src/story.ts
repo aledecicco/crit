@@ -73,8 +73,9 @@ const MONSTERS: Record<string, string> = {
   ATAKHAN: "Atakhan",
 };
 
-const objective = (e: { kind: "monster"; monster: string } | { kind: "building" }) =>
-  e.kind === "building" ? "a tower" : (MONSTERS[e.monster] ?? "an epic monster");
+/** An objective by name, as a sentence takes it. */
+export const objective = (e: { kind: "monster"; monster: string } | { kind: "building"; inhibitor?: boolean }) =>
+  e.kind === "building" ? (e.inhibitor ? "an inhibitor" : "a tower") : (MONSTERS[e.monster] ?? "an epic monster");
 
 /** "a dragon, a dragon, Baron" as "2 dragons and Baron". */
 export function listed(names: string[]): string {

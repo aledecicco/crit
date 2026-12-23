@@ -1055,7 +1055,14 @@ export type TimelineEvent =
   | { kind: "death"; at: number; x: number; y: number; killer: ChampionId | null }
   | { kind: "ward" | "ward_kill"; at: number }
   | { kind: "monster"; at: number; monster: string; ours: boolean }
-  | { kind: "building"; at: number; ours: boolean };
+  /** A tower, or an inhibitor; timelines kept before the two were told apart say neither. */
+  | { kind: "building"; at: number; ours: boolean; inhibitor?: boolean };
+
+/** One champion killed in a game; `at` is milliseconds since it started, `ours` a kill for the player's team. */
+export interface TeamKill {
+  at: number;
+  ours: boolean;
+}
 
 /** One of the player's games from match-v5, minute by minute and event by event. */
 export interface PlayerTimeline {
@@ -1073,6 +1080,8 @@ export interface PlayerTimeline {
   /** The player's team's gold minus the enemy's, each minute. */
   gold_lead: number[];
   events: TimelineEvent[];
+  /** Every champion killed in the game; null in timelines kept before kills were. */
+  kills: TeamKill[] | null;
   /** Badges earned in the game; null in timelines kept before badges existed. */
   badges: Badge[] | null;
 }

@@ -39,6 +39,10 @@ describe("GameStory", () => {
       "20:00The enemy gained 3,300 gold on your team.You died once. The enemy took Baron.Watch from 19:45",
     ]);
     expect(section.querySelector(".story-usual")).toBeNull();
+    // The gold between the teams stands over the moments, its turning points shaded and Baron marked.
+    const graph = section.querySelector(".story-summary + .gold-graph") as HTMLElement;
+    expect(graph.querySelectorAll(".turn").length).toBe(2);
+    expect(graph.querySelector(".gold-marks")?.textContent).toBe("21:30 · The enemy took Baron.");
   });
 
   it("is absent without the stats server and for a game Riot's record does not hold yet", async () => {

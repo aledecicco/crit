@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 import { fetchTimelines } from "./api";
 import { clock, whole } from "./format";
+import { GoldGraph } from "./GoldGraph";
 import { LEAD, watchFrom } from "./replay";
 import { happenedText, laneText, type Story, story, summary, swingText } from "./story";
 import type { GameRecord, Timelines } from "./types";
@@ -32,8 +33,8 @@ function moments(s: Story): Moment[] {
 }
 
 /**
- * How one of the player's games went, from Riot's record of it: the game in a sentence, the lane at
- * ten minutes, the minutes the gold moved most with what happened in them and a jump into the
+ * How one of the player's games went, from Riot's record of it: the game in a sentence, the gold
+ * between the teams as a chart with each team's fights and objectives under it, the lane at ten minutes, the minutes the gold moved most with what happened in them and a jump into the
  * replay, and the player's numbers beside their usual on the champion. Absent without the stats
  * server, and until Riot has the game.
  */
@@ -51,7 +52,10 @@ export function GameStory(props: { game: GameRecord; name: (slug: string) => str
     );
     const list = moments(told);
     const top = summary(told, own.timeline.win);
-    return top || told.lane || list.length > 0 || told.usual.length > 0 ? { told, list, top } : null;
+    const drawn = own.timeline.gold_lead.length > 1;
+    return top || told.lane || list.length > 0 || told.usual.length > 0 || drawn
+      ? { told, list, top, timeline: own.timeline }
+      : null;
   };
   const [status, setStatus] = createSignal<{ at: number; text: string } | null>(null);
   const [watching, setWatching] = createSignal(false);
@@ -69,6 +73,7 @@ export function GameStory(props: { game: GameRecord; name: (slug: string) => str
           <section class="game-story" aria-label="How the game went">
             <h4>How the game went</h4>
             <Show when={f().top}>{(top) => <p class="story-summary">{top()}</p>}</Show>
+            <GoldGraph timeline={f().timeline} swings={f().told.swings} />
             <ol class="story-moments">
               <Show when={f().told.lane}>
                 {(lane) => (
