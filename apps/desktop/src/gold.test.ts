@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { goldGraph, leadText, MARK_SPAN } from "./gold";
-import { kills, timeline } from "./testing/timelines";
+import { events, kills, timeline } from "./testing/timelines";
 import type { TimelineEvent } from "./types";
 
 const monster = (seconds: number, name: string, ours: boolean): TimelineEvent => ({
@@ -102,7 +102,31 @@ describe("goldGraph without Riot's record", () => {
       "15:00 · Your team took a tower, and stole Baron.",
       "20:00 · The enemy stole a dragon.",
     ]);
+    // A steal has its own sign, beside the tower taken with it.
+    expect(graph?.marks.map((mark) => mark.glyphs)).toEqual([["fight"], ["steal", "tower"], ["steal"]]);
     expect(goldGraph(timeline({ gold_lead: [], events: [] }))).toBeNull();
     expect(goldGraph(timeline({ duration: 0, gold_lead: [], events: [building(1, true)] }))).toBeNull();
+  });
+});
+
+describe("goldGraph's marks", () => {
+  it("marks the player's multikills and the dragon that gave a team its soul", () => {
+    const dragon = (at: number): TimelineEvent =>
+      ({ ...monster(at, "DRAGON", true), dragon: "FIRE_DRAGON" }) as TimelineEvent;
+    const graph = goldGraph(
+      timeline({
+        duration: 1800,
+        gold_lead: [],
+        kills: [],
+        events: [...events("kill", 5, 3), ...events("kill", 8), dragon(600), dragon(900), dragon(1200), dragon(1500)],
+      }),
+    );
+    expect(graph?.marks.map((mark) => [mark.glyphs, mark.text])).toEqual([
+      [["sword"], "5:00 · You got a triple kill."],
+      [["monster"], "10:00 · Your team took a dragon."],
+      [["monster"], "15:00 · Your team took a dragon."],
+      [["monster"], "20:00 · Your team took a dragon."],
+      [["soul"], "25:00 · Your team took the Infernal Soul."],
+    ]);
   });
 });

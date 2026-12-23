@@ -34,8 +34,28 @@ export interface GoldGraph {
 type Part = { at: number; side: Side } & (
   | { glyph: "fight"; fight: Fight }
   | { glyph: Glyph; name: string; stolen: boolean }
+  | { glyph: "sword"; kills: number }
 );
-type Glyph = "monster" | "inhibitor" | "tower";
+type Glyph = "monster" | "inhibitor" | "tower" | "soul" | "steal";
+
+/** How long after one kill the player's next still counts toward a multikill, in milliseconds. */
+const MULTIKILL_GAP = 10_000;
+const MULTIKILL = ["", "", "double", "triple", "quadra", "penta"];
+
+/** The player's multikills: two or more of their kills, each within ten seconds of the one before. */
+function multikills(t: PlayerTimeline): Part[] {
+  const runs: number[][] = [];
+  for (const e of t.events) {
+    if (e.kind !== "kill") continue;
+    const run = runs.at(-1);
+    const last = run?.at(-1);
+    if (run && last !== undefined && e.at - last <= MULTIKILL_GAP && run.length < 5) run.push(e.at);
+    else runs.push([e.at]);
+  }
+  return runs.flatMap((run): Part[] =>
+    run.length < 2 ? [] : [{ at: run[0] ?? 0, side: "ours", glyph: "sword", kills: run.length }],
+  );
+}
 
 const WHO = { ours: "Your team", theirs: "The enemy" } as const;
 
@@ -43,13 +63,14 @@ function sentence(side: Side, parts: Part[]): string {
   const fought = parts.flatMap((part) => (part.glyph === "fight" ? [wonText(part.fight)] : []));
   if (side === "even") return `${fought.map((f) => f.replace(/^a/, "A")).join(". ")}.`;
   const names = (stolen: boolean) =>
-    parts.flatMap((part) => (part.glyph !== "fight" && part.stolen === stolen ? [part.name] : []));
+    parts.flatMap((part) => ("name" in part && part.stolen === stolen ? [part.name] : []));
   const did = [
     ...fought,
     ...(names(false).length > 0 ? [`took ${listed(names(false))}`] : []),
     ...(names(true).length > 0 ? [`stole ${listed(names(true))}`] : []),
   ];
-  return `${WHO[side]} ${did.join(", and ")}.`;
+  const yours = parts.flatMap((part) => (part.glyph === "sword" ? [`You got a ${MULTIKILL[part.kills]} kill.`] : []));
+  return [...(did.length > 0 ? [`${WHO[side]} ${did.join(", and ")}.`] : []), ...yours].join(" ");
 }
 
 function marks(t: PlayerTimeline, end: number): Mark[] {
@@ -63,11 +84,12 @@ function marks(t: PlayerTimeline, end: number): Mark[] {
     parts.push({
       at: take.at,
       side: take.ours ? "ours" : "theirs",
-      glyph: take.glyph,
+      glyph: take.stolen ? "steal" : /soul/i.test(take.name) ? "soul" : take.glyph,
       name: take.name,
       stolen: take.stolen,
     });
   }
+  parts.push(...multikills(t));
   const groups: Part[][] = [];
   for (const part of parts.sort((a, b) => a.at - b.at)) {
     const open = groups.findLast((g) => g[0]?.side === part.side);

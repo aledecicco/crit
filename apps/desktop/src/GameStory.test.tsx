@@ -46,7 +46,7 @@ describe("GameStory", () => {
     const graph = section.querySelector(".story-summary + .gold-graph") as HTMLElement;
     expect(graph.querySelectorAll(".turn").length).toBe(2);
     expect([...graph.querySelectorAll(".gold-marks")].map((row) => row.textContent)).toEqual([
-      "7:00 · Your team won a fight, 3 kills for none.",
+      "7:00 · Your team won a fight, 3 kills for none. You got a double kill.",
       "21:00 · The enemy won a fight, 3 kills for 1, and took Baron.",
     ]);
   });

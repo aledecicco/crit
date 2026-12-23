@@ -63,6 +63,8 @@ const PATHS = {
   inhibitor: () => <path d="m12 3 6 9-6 9-6-9zM9 12h6" />,
   fight: () => <path d="m4 4 11 11M20 4 9 15M12 18l6-6M12 18l-6-6M17 17l3 3M7 17l-3 3" />,
   monster: () => <path d="m4 4 4 5h8l4-5M8 9v5l4 6 4-6V9M10 13h.01M14 13h.01" />,
+  soul: () => <path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z" />,
+  steal: () => <path d="M5 8h10a4 4 0 0 1 0 8H8M11 13l-3 3 3 3" />,
   sword: () => <path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4" />,
   minion: () => <path d="M7 10h10v7H7zM9 10V6h6v4M10 13h.01M14 13h.01M9 17v3M15 17v3" />,
 } as const;
