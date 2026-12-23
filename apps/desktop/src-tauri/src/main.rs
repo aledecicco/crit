@@ -3,6 +3,7 @@
 
 mod account;
 mod against;
+mod armed;
 mod bans;
 mod builds;
 mod clear;
@@ -1070,7 +1071,9 @@ fn open_league() -> Result<(), Error> {
 
 /// Queues the player, in the lobby they are in or a new Ranked Solo/Duo one with `roles`.
 #[tauri::command]
-async fn play(roles: Option<[Role; 2]>) -> Result<lcu::lobby::Phase, Error> {
+async fn play(handle: tauri::AppHandle, roles: Option<[Role; 2]>) -> Result<lcu::lobby::Phase, Error> {
+    // Each search starts with nothing armed to accept its match.
+    change_armed(&handle, |armed| armed.accept = false);
     Ok(lcu::lobby::play(&client_rest().await?, lcu::lobby::RANKED_SOLO, roles).await?)
 }
 
@@ -1087,8 +1090,100 @@ async fn decline_match() -> Result<(), Error> {
 }
 
 #[tauri::command]
-async fn stop_queue() -> Result<(), Error> {
+async fn stop_queue(handle: tauri::AppHandle) -> Result<(), Error> {
+    change_armed(&handle, |armed| armed.accept = false);
     Ok(lcu::lobby::stop(&client_rest().await?).await?)
+}
+
+/// Changes what the player has armed and tells every window when it changed.
+fn change_armed<T>(handle: &tauri::AppHandle, change: impl FnOnce(&mut armed::Armed) -> T) -> T {
+    let (answer, told) = handle.state::<armed::Arms>().change(change);
+    if let Some(armed) = told {
+        // Only fails once the app is closing.
+        let _ = handle.emit("armed", armed);
+    }
+    answer
+}
+
+/// What the player has armed: nothing, until they arm it.
+#[tauri::command]
+#[expect(clippy::needless_pass_by_value, reason = "Tauri passes command state by value")]
+fn armed(arms: tauri::State<'_, armed::Arms>) -> armed::Armed {
+    arms.now()
+}
+
+/// Arms accepting the match the search finds, once, or takes that off. On the player's click.
+#[tauri::command]
+#[expect(clippy::needless_pass_by_value, reason = "Tauri passes the handle by value")]
+fn arm_accept(handle: tauri::AppHandle, on: bool) -> armed::Armed {
+    change_armed(&handle, |armed| armed.accept = on);
+    handle.state::<armed::Arms>().now()
+}
+
+/// Arms `champion` to be locked in as the player's ban or pick when its turn comes, once, or takes
+/// that off with no champion. On the player's click; a turn already on the clock is locked now.
+#[tauri::command]
+async fn arm_champion(
+    handle: tauri::AppHandle,
+    kind: lcu::champ_select::Action,
+    champion: Option<ChampionId>,
+) -> Result<armed::Armed, Error> {
+    change_armed(&handle, |armed| armed.arm(kind, champion));
+    let select = handle.state::<LiveClient>().0.lock().ok().and_then(|current| current.clone());
+    lock_armed(&handle, select.as_ref()).await;
+    Ok(handle.state::<armed::Arms>().now())
+}
+
+/// Locks in what the player armed for a turn that has come in `select`, and takes off what can no
+/// longer be locked.
+async fn lock_armed(handle: &tauri::AppHandle, select: Option<&ChampSelect>) {
+    for (kind, champion) in change_armed(handle, |armed| armed.on_select(select)) {
+        let locked = match client_rest().await {
+            Ok(rest) => lcu::champ_select::lock(&rest, kind, champion).await.map_err(Error::from),
+            Err(e) => Err(e),
+        };
+        match locked {
+            Ok(true) => tracing::info!("armed: locked the {kind:?} the player armed"),
+            Ok(false) => tracing::warn!("armed: the {kind:?} was not on the clock"),
+            Err(e) => tracing::warn!("armed: could not lock the {kind:?}: {e}"),
+        }
+    }
+}
+
+/// How often the queue is read while an accept is armed, and how long after arming the client may
+/// still not say that it searches.
+const ACCEPT_POLL: Duration = Duration::from_secs(1);
+const ACCEPT_FRESH: Duration = Duration::from_secs(5);
+
+/// Accepts the match found while the player has that armed, once, for the app's life. The client
+/// is asked nothing while nothing is armed.
+fn follow_armed_accept(handle: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut since: Option<tokio::time::Instant> = None;
+        loop {
+            tokio::time::sleep(ACCEPT_POLL).await;
+            if !handle.state::<armed::Arms>().now().accept {
+                since = None;
+                continue;
+            }
+            let fresh = since.get_or_insert_with(tokio::time::Instant::now).elapsed() < ACCEPT_FRESH;
+            let rest = client_rest().await.ok();
+            let phase = match &rest {
+                Some(rest) => lcu::lobby::phase(rest).await.ok(),
+                None => None,
+            };
+            let answer = armed::Armed::on_queue(phase, fresh);
+            if let (armed::Accept::Now, Some(rest)) = (answer, &rest) {
+                match lcu::lobby::accept(rest).await {
+                    Ok(()) => tracing::info!("armed: accepted the match found"),
+                    Err(e) => tracing::warn!("armed: could not accept the match found: {e}"),
+                }
+            }
+            if answer != armed::Accept::Wait {
+                change_armed(&handle, |armed| armed.accept = false);
+            }
+        }
+    });
 }
 
 /// Seconds of play shown before the moment asked for, to see it coming.
@@ -1581,8 +1676,16 @@ async fn me(
 /// Shows a champion as the player's ban or pick in the client's champion select, hovered and never
 /// locked in. Only ever run from the player's click. `false` when they have no ban or pick left.
 #[tauri::command]
-async fn hover_champion(kind: lcu::champ_select::Action, champion: ChampionId) -> Result<bool, Error> {
-    Ok(lcu::champ_select::hover(&client_rest().await?, kind, champion).await?)
+async fn hover_champion(
+    handle: tauri::AppHandle,
+    kind: lcu::champ_select::Action,
+    champion: ChampionId,
+) -> Result<bool, Error> {
+    let shown = lcu::champ_select::hover(&client_rest().await?, kind, champion).await?;
+    if shown {
+        change_armed(&handle, |armed| armed.show(kind, champion));
+    }
+    Ok(shown)
 }
 
 /// The champions the player the client last showed banned lately, oldest first.
@@ -1915,7 +2018,8 @@ fn follow_champ_select(handle: tauri::AppHandle) {
                 current.clone_from(&select);
             }
             // Only fails once the app is closing.
-            let _ = handle.emit("champ-select", select);
+            let _ = handle.emit("champ-select", &select);
+            lock_armed(&handle, select.as_ref()).await;
         }
     });
 }
@@ -2037,6 +2141,7 @@ fn setup(app: &mut tauri::App, browser_args: &str) -> Result<(), Box<dyn std::er
         ..settings::Settings::default()
     }));
     follow_champ_select(app.handle().clone());
+    follow_armed_accept(app.handle().clone());
     let widgets = overlay_windows(app, browser_args)?;
     let owner = app.state::<player::Players>().puuid();
     place_overlay(app.handle(), &app.state::<settings::Store>().of(owner.as_deref()).overlay)?;
@@ -2092,6 +2197,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .manage(state)
         .manage(updater::PendingUpdate::default())
         .manage(LiveClient::default())
+        .manage(armed::Arms::default())
         .manage(LiveGamePlayers::default())
         .setup(move |app| setup(app, &args))
         .invoke_handler(tauri::generate_handler![
@@ -2157,6 +2263,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             my_champions,
             my_bans,
             hover_champion,
+            armed,
+            arm_accept,
+            arm_champion,
             me,
             check_update,
             install_update,

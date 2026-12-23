@@ -27,6 +27,7 @@ Crit is for every League player who wants builds and imports without ads, for ra
 ### Champion select
 
 - Picks and bans as the client shows them, with your teammates' hovered bans.
+- Auto-ban and auto-pick for the champion you show, and auto-accept for the search you are in: each turned on by you, used once, off again next time.
 - Rune, summoner spell and item set import from the main build or an alternative, each on a click.
 - Picks from your own champions and bans for your lane, each with the reason and the win rate behind it: who it beats, who it wins with.
 - On the draft: each team's win rate in games of each length this patch, and how each team's damage splits into physical and magic.

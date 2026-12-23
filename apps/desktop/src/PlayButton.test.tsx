@@ -3,6 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { PlayButton } from "./PlayButton";
 import { game } from "./testing/games";
+import { tipOf } from "./testing/tips";
 import type { GameRecord, QueuePhase } from "./types";
 
 beforeEach(() => localStorage.clear());
@@ -17,13 +18,22 @@ const evening = (day: number, results: boolean[]) =>
     game({ ended_at: new Date(2026, 0, day, 18).getTime() + (i + 1) * HALF_HOUR, seconds: 1800, won }),
   );
 
-function serve(start: QueuePhase | null) {
+function serve(start: QueuePhase | null, accept = false) {
   let phase = start;
+  const armed = { accept, ban: null, pick: null, shown_ban: null, shown_pick: null };
   const calls: unknown[] = [];
   mockIPC((cmd, args) => {
     if (cmd === "queue_phase") return phase;
+    if (cmd === "armed") return armed;
+    if (cmd === "arm_accept") {
+      if (phase !== "searching") throw "not searching";
+      armed.accept = (args as { on: boolean }).on;
+      calls.push(armed.accept ? "auto on" : "auto off");
+      return armed;
+    }
     if (cmd === "play") {
       calls.push(args);
+      armed.accept = false;
       phase = "searching";
       return phase;
     }
@@ -90,6 +100,48 @@ describe("PlayButton", () => {
     fireEvent.click(await button());
     await waitFor(async () => expect(await label()).toBe("Play"));
     expect(calls).toEqual([{ roles: ["JUNGLE", "TOP"] }, "stop"]);
+  });
+
+  test("offers auto-accept with each search, off until the player turns it on", async () => {
+    const calls = serve("idle");
+    render(() => <PlayButton games={[]} pollMs={60_000} />);
+    const auto = () => screen.queryByRole("button", { name: "Auto-accept" });
+    await waitFor(async () => expect(await label()).toBe("Play"));
+    expect(auto(), "nothing to accept before a search").toBeNull();
+
+    fireEvent.click(await button());
+    await waitFor(() => expect(auto()?.getAttribute("aria-pressed")).toBe("false"));
+    expect(auto()?.textContent).toBe("Auto-acceptOff");
+    expect(await tipOf(auto())).toBe("Accepts the match this search finds");
+    fireEvent.click(auto() as HTMLElement);
+    await waitFor(() => expect(auto()?.getAttribute("aria-pressed")).toBe("true"));
+    expect(auto()?.textContent).toBe("Auto-acceptOn");
+
+    // Stopped and queued again: the new search starts with it off.
+    fireEvent.click(await button());
+    await waitFor(async () => expect(await label()).toBe("Play"));
+    expect(auto()).toBeNull();
+    fireEvent.click(await button());
+    await waitFor(() => expect(auto()?.getAttribute("aria-pressed")).toBe("false"));
+    expect(calls).toEqual([{ roles: ["MIDDLE", "TOP"] }, "auto on", "stop", { roles: ["MIDDLE", "TOP"] }]);
+  });
+
+  test("shows auto-accept as the app has it for a search already under way, and says when it cannot be set", async () => {
+    serve("searching", true);
+    const { unmount } = render(() => <PlayButton games={[]} pollMs={60_000} />);
+    const auto = () => screen.findByRole("button", { name: "Auto-accept" });
+    await waitFor(async () => expect((await auto()).getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.click(await auto());
+    await waitFor(async () => expect((await auto()).getAttribute("aria-pressed")).toBe("false"));
+    unmount();
+
+    mockIPC((cmd) => {
+      if (cmd === "queue_phase") return "searching";
+      throw "the client is closed";
+    });
+    render(() => <PlayButton games={[]} pollMs={60_000} />);
+    fireEvent.click(await auto());
+    expect((await screen.findByRole("alert")).textContent).toContain("Could not set auto-accept.");
   });
 
   test("starts on the player's main and second role until they pick their own", async () => {
