@@ -261,7 +261,21 @@ fn cut(match_id: String, m: &Match, t: &Timeline, puuid: &str) -> Option<PlayerT
         .iter()
         .flat_map(|f| &f.events)
         .filter(|e| e.kind == "CHAMPION_KILL")
-        .filter_map(|e| Some(TeamKill { at: e.timestamp, ours: *team_of.get(&e.victim_id)? != me.team_id }))
+        .filter_map(|e| {
+            let who: Vec<u8> = [e.victim_id, e.killer_id]
+                .iter()
+                .chain(&e.assisting_participant_ids)
+                .filter(|&id| team_of.contains_key(id))
+                .filter_map(|&id| u8::try_from(id).ok())
+                .collect();
+            Some(TeamKill {
+                at: e.timestamp,
+                ours: *team_of.get(&e.victim_id)? != me.team_id,
+                mine: u8::try_from(me.participant_id).is_ok_and(|me| who.contains(&me)),
+                who,
+                spot: Some([e.position.x, e.position.y]),
+            })
+        })
         .collect();
 
     let runes = me
@@ -395,13 +409,13 @@ mod tests {
             mine.kills.as_deref(),
             Some(
                 &[
-                    TeamKill { at: 361_250, ours: true },
-                    TeamKill { at: 395_100, ours: false },
-                    TeamKill { at: 398_000, ours: true },
-                    TeamKill { at: 399_000, ours: true },
+                    TeamKill { at: 361_250, ours: true, mine: true, who: vec![6, 1, 2], spot: Some([6500, 6900]) },
+                    TeamKill { at: 395_100, ours: false, mine: true, who: vec![1, 6], spot: Some([8200, 8100]) },
+                    TeamKill { at: 398_000, ours: true, mine: true, who: vec![7, 2, 1, 3], spot: Some([1, 2]) },
+                    TeamKill { at: 399_000, ours: true, mine: false, who: vec![8], spot: Some([1, 2]) },
                 ][..]
             ),
-            "every kill of the game, an execution counting for the other team"
+            "every kill of the game with who was in it and where, an execution counting for the other team"
         );
         assert!(mine.events.iter().any(|e| matches!(e, TimelineEvent::Skill { slot: 1, .. })));
         assert!(mine.events.iter().any(|e| matches!(e, TimelineEvent::Bought { .. })));

@@ -1,3 +1,4 @@
+import { type Fight, fights, winner, wonText } from "./fights";
 import { clock, whole } from "./format";
 import { median } from "./math";
 import type { PlayerTimeline } from "./types";
@@ -27,6 +28,8 @@ export interface Happened {
   /** Objectives by name, as a sentence takes them: "a dragon", "Baron", "a tower". */
   taken: string[];
   lost: string[];
+  /** The fights that began in them. */
+  fights: Fight[];
 }
 
 /** Minutes over which the gold between the teams moved the most; `change` is the player's team's gain. */
@@ -62,6 +65,8 @@ export interface Story {
   swings: Swing[];
   /** Each of the player's deaths the enemy followed with an objective inside a minute. */
   costly: { at: number; lost: string[] }[];
+  /** The game's fights: how many there were, how many each team won, and how many the player was in. */
+  fights: { all: number; won: number; lost: number; mine: number };
   usual: Usual[];
 }
 
@@ -88,7 +93,8 @@ export function listed(names: string[]): string {
 }
 
 function happened(t: PlayerTimeline, from: number, to: number): Happened {
-  const found: Happened = { kills: 0, assists: 0, deaths: 0, taken: [], lost: [] };
+  const fought = fights(t.kills ?? []).filter((fight) => fight.at >= from && fight.at < to);
+  const found: Happened = { kills: 0, assists: 0, deaths: 0, taken: [], lost: [], fights: fought };
   for (const e of t.events) {
     if (e.at < from || e.at >= to) continue;
     if (e.kind === "kill") found.kills++;
@@ -163,7 +169,14 @@ export function story(t: PlayerTimeline, others: PlayerTimeline[]): Story {
     const lost = happened(t, death.at, death.at + AFTER_DEATH).lost;
     return lost.length > 0 ? [{ at: Math.floor(death.at / 1000), lost }] : [];
   });
+  const fought = fights(t.kills ?? []);
   return {
+    fights: {
+      all: fought.length,
+      won: fought.filter((fight) => winner(fight) === "ours").length,
+      lost: fought.filter((fight) => winner(fight) === "theirs").length,
+      mine: fought.filter((fight) => fight.mine).length,
+    },
     lead: { gold: high, minute: lead.indexOf(high) },
     deficit: { gold: -low, minute: lead.indexOf(low) },
     lane: lane(t),
@@ -203,6 +216,15 @@ export function laneText(l: Lane): string {
   ].join(", ");
 }
 
+const TEAM = { ours: "Your team", theirs: "The enemy" } as const;
+
+/** The game's fights in a sentence, from two fights: how many the player's team won and how many the player was in. */
+export function fightsText(f: Story["fights"]): string | null {
+  if (f.all < 2) return null;
+  const mine = f.mine === f.all ? "all of them" : f.mine === 0 ? "none of them" : `${f.mine} of them`;
+  return `Your team won ${f.won} of the game's ${f.all} fights, and you were in ${mine}.`;
+}
+
 /** A turning point's gold in a sentence. */
 export const swingText = (s: Swing) =>
   s.change > 0
@@ -218,6 +240,10 @@ export function happenedText(h: Happened): string[] {
   return [
     mine.length > 0 ? `You got ${mine.join(" and ")}.` : "",
     h.deaths > 0 ? `You died ${times(h.deaths, "once", "times")}.` : "",
+    ...h.fights.map((fight) => {
+      const side = winner(fight);
+      return side === "even" ? `A fight went ${fight.ours} kills each.` : `${TEAM[side]} ${wonText(fight)}.`;
+    }),
     h.taken.length > 0 ? `Your team took ${listed(h.taken)}.` : "",
     h.lost.length > 0 ? `The enemy took ${listed(h.lost)}.` : "",
   ].filter(Boolean);

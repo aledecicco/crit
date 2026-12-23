@@ -381,12 +381,20 @@ pub struct PlayerTimeline {
     pub badges: Option<Vec<Badge>>,
 }
 
-/// One champion killed in a game. `at` is milliseconds since the game started.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// One champion killed in a game, as the running game's kill feed and Riot's record both tell it.
+/// `at` is milliseconds since the game started.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TeamKill {
     pub at: u64,
     /// Whether the one killed was on the enemy team: a kill for the player's team.
     pub ours: bool,
+    /// Whether the player killed, helped or died.
+    pub mine: bool,
+    /// Everyone in it, each by a number that is theirs for the whole game: the one killed, who
+    /// killed them when a champion did, and who helped.
+    pub who: Vec<u8>,
+    /// Where on the map it was. `None` from the running game, which does not say.
+    pub spot: Option<[i32; 2]>,
 }
 
 /// Something rare a player did in a game, read from Riot's record of it.

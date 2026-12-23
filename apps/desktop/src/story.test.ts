@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { happenedText, laneText, listed, objective, story, summary, swings, swingText } from "./story";
-import { events, minute, timeline } from "./testing/timelines";
+import {
+  fightsText,
+  happenedText,
+  laneText,
+  listed,
+  objective,
+  type Swing,
+  story,
+  summary,
+  swings,
+  swingText,
+} from "./story";
+import { events, kills, minute, timeline } from "./testing/timelines";
 import type { TimelineEvent } from "./types";
 
 const monster = (at: number, name: string, ours: boolean): TimelineEvent => ({
@@ -148,5 +159,54 @@ describe("listed", () => {
       "2 inhibitors and a tower",
     );
     expect(listed([])).toBe("");
+  });
+});
+
+describe("fights", () => {
+  const t = timeline({
+    gold_lead: lead([
+      [5, 500],
+      [8, 2_600],
+    ]),
+    kills: [
+      ...kills(6.5 * 60, [true, true, true, false], { mine: true }),
+      ...kills(7.5 * 60, [true, false, true, false]),
+      ...kills(20 * 60, [false, false, false]),
+    ],
+  });
+
+  it("are told in the turning point they began in, after the player's own part", () => {
+    const [swing] = swings(t);
+    expect(swing?.happened.fights.map((f) => f.at)).toEqual([390_000, 450_000]);
+    expect(happenedText({ ...(swing as Swing).happened, kills: 1, lost: ["a tower"] })).toEqual([
+      "You got a kill.",
+      "Your team won a fight, 3 kills for 1.",
+      "A fight went 2 kills each.",
+      "The enemy took a tower.",
+    ]);
+    expect(
+      happenedText({
+        kills: 0,
+        assists: 0,
+        deaths: 0,
+        taken: [],
+        lost: [],
+        fights: [{ at: 0, end: 0, ours: 0, theirs: 3, mine: false }],
+      }),
+    ).toEqual(["The enemy won a fight, 3 kills for none."]);
+  });
+
+  it("are counted over the game: how many the team won and how many the player was in", () => {
+    const told = story(t, []);
+    expect(told.fights).toEqual({ all: 3, won: 1, lost: 1, mine: 1 });
+    expect(fightsText(told.fights)).toBe("Your team won 1 of the game's 3 fights, and you were in 1 of them.");
+    expect(fightsText({ all: 2, won: 2, lost: 0, mine: 2 })).toBe(
+      "Your team won 2 of the game's 2 fights, and you were in all of them.",
+    );
+    expect(fightsText({ all: 4, won: 0, lost: 4, mine: 0 })).toBe(
+      "Your team won 0 of the game's 4 fights, and you were in none of them.",
+    );
+    expect(fightsText({ all: 1, won: 1, lost: 0, mine: 1 }), "one fight is no tally").toBeNull();
+    expect(story(timeline({ kills: null }), []).fights.all, "a game kept before every kill was").toBe(0);
   });
 });

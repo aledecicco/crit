@@ -1,23 +1,20 @@
 import { fireEvent, render } from "@solidjs/testing-library";
 import { expect, it } from "vitest";
 import { GoldGraph } from "./GoldGraph";
-import { timeline } from "./testing/timelines";
+import { kills, timeline } from "./testing/timelines";
 
-const swing = { from: 1, to: 3, change: 2_000, happened: { kills: 0, assists: 0, deaths: 0, taken: [], lost: [] } };
+const swing = {
+  from: 1,
+  to: 3,
+  change: 2_000,
+  happened: { kills: 0, assists: 0, deaths: 0, taken: [], lost: [], fights: [] },
+};
 
 it("draws the gold between the teams with each team's marks and reads a minute under the pointer", async () => {
   const game = timeline({
     duration: 600,
     gold_lead: [0, 300, 2_400, 2_000, 600, -1_200, -1_000, -200, 100, 400],
-    kills: [
-      { at: 120_000, ours: true },
-      { at: 121_000, ours: true },
-      { at: 122_000, ours: true },
-      { at: 400_000, ours: true },
-      { at: 401_000, ours: false },
-      { at: 402_000, ours: true },
-      { at: 403_000, ours: false },
-    ],
+    kills: [...kills(120, [true, true, true]), ...kills(400, [true, false, true, false])],
     events: [{ kind: "monster", at: 300_000, monster: "DRAGON", ours: false }],
   });
   const { container, getByRole } = render(() => <GoldGraph timeline={game} swings={[swing]} />);

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
+import { FIGHT_GAP } from "./fights";
 import { against, timeline } from "./liveMoments";
 import { liveView } from "./testing/fixtures";
+import { kills } from "./testing/timelines";
 import type { LiveTrack, Objective } from "./types";
 
 const name = (slug: string) => (slug === "MonkeyKing" ? "Wukong" : slug);
@@ -38,6 +40,25 @@ describe("timeline", () => {
     const keys = (all: typeof entries) => all.filter((e) => e.tone !== "item").map((e) => e.key);
     expect(keys(later)).toEqual(keys(entries));
     expect(new Set(keys(entries)).size).toBe(8);
+  });
+
+  test("tells each fight once it is over, at its last kill, with the kills of each side", () => {
+    const fought = [
+      ...kills(300, [true, true, false, true]),
+      ...kills(400, [false, false, false]),
+      ...kills(500, [true, false, true, false]),
+    ];
+    const view = liveView({ at: 504 + FIGHT_GAP / 1000 + 1, feed: [], deaths: [], built: [], kills: fought });
+    const lines = timeline(view, name);
+    expect(lines.map((l) => [l.at, l.tone, l.text, l.mark.kind, l.key])).toEqual([
+      [503, "even", "Fight 2 for 2", "fight", "fight 500000"],
+      [402, "theirs", "Lost a fight 0 for 3", "fight", "fight 400000"],
+      [303, "ours", "Won a fight 3 for 1", "fight", "fight 300000"],
+    ]);
+    // A fight may not be over while another kill could still join it.
+    const during = timeline({ ...view, at: 503 + FIGHT_GAP / 1000 }, name);
+    expect(during.map((l) => l.text)).toEqual(["Lost a fight 0 for 3", "Won a fight 3 for 1"]);
+    expect(timeline({ ...view, mode: "aram" }, name), "a game without lanes is one long fight").toEqual([]);
   });
 
   test("tells each enemy's power spikes on their side: a legendary built, an ultimate come or grown", () => {

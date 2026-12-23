@@ -1,14 +1,17 @@
+import { FIGHT_GAP, fights, winner } from "./fights";
+import { hasLanes } from "./modes";
 import { verdict } from "./review";
 import type { Item, LiveTrack, LiveView, Moment, Objective } from "./types";
 
-/** Whose moment a line of the timeline is: the player's side, the enemy's, or an item. */
-export type Tone = "ours" | "theirs" | "item";
+/** Whose moment a line of the timeline is: the player's side, the enemy's, an item, or a fight neither side won. */
+export type Tone = "ours" | "theirs" | "item" | "even";
 
 /** What a line of the timeline shows beside its words. */
 export type Mark =
   | { kind: "champion"; slug: string }
   | { kind: "item"; item: Item }
   | { kind: "objective"; objective: Objective }
+  | { kind: "fight" }
   | { kind: "executed" };
 
 /** One line of the live timeline. */
@@ -82,10 +85,31 @@ function fromFeed(m: Moment, name: (slug: string) => string): Entry {
   };
 }
 
+const FOUGHT = { ours: "Won a fight", theirs: "Lost a fight", even: "Fight" } as const;
+
+/**
+ * The fights that are over, each at its last kill with the kills of each side, the player's first.
+ * A fight is over once nobody has died for as long as a fight waits for its next kill, so its line
+ * comes that long after it ends. A game without lanes is one long fight and gets none.
+ */
+function fought(view: LiveView): Entry[] {
+  if (!hasLanes(view.mode)) return [];
+  return fights(view.kills)
+    .filter((fight) => fight.end + FIGHT_GAP < view.at * 1000)
+    .map((fight) => ({
+      key: `fight ${fight.at}`,
+      at: Math.floor(fight.end / 1000),
+      tone: winner(fight),
+      mark: { kind: "fight" },
+      text: `${FOUGHT[winner(fight)]} ${fight.ours} for ${fight.theirs}`,
+      calls: [],
+    }));
+}
+
 /**
  * The game so far as one timeline, newest first: the player's kills, assists and deaths, every
- * objective with the side that took it, each item they finished, and each enemy's power spikes. Lines of the same second come
- * latest first too.
+ * objective with the side that took it, each fight once it is over, each item they finished, and
+ * each enemy's power spikes. Lines of the same second come latest first too.
  */
 export function timeline(view: LiveView, name: (slug: string) => string): Entry[] {
   const feed = view.feed.map((m) => fromFeed(m, name));
@@ -120,7 +144,7 @@ export function timeline(view: LiveView, name: (slug: string) => string): Entry[
       calls: s.item ? [] : [s.level === 6 ? "Ultimate" : "Ultimate up"],
     }),
   );
-  return [...feed, ...deaths, ...built, ...spikes]
+  return [...feed, ...fought(view), ...deaths, ...built, ...spikes]
     .map((e, order) => ({ e, order }))
     .toSorted((a, b) => b.e.at - a.e.at || b.order - a.order)
     .map(({ e }) => e);

@@ -332,6 +332,7 @@ export function liveView(overrides: Partial<LiveView> = {}): LiveView {
       { kind: "kill", at: 500, victim: "MonkeyKing", streak: 2, ace: true },
       { kind: "objective", at: 560, objective: "tower", ours: false, stolen: false, count: 1 },
     ],
+    kills: [],
     built: [{ at: 480, item: { id: 6655, name: "Luden's Echo", gold: 2850 } }],
     deaths: [
       { at: 330, killer: "MonkeyKing", killer_level: 8, level: 6, enemies: 2, unspent_gold: 1500 },

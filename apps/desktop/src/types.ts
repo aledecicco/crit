@@ -585,6 +585,8 @@ export interface LiveView {
   pace: { cs: LiveTrack; gold: LiveTrack };
   /** Oldest first. */
   feed: Moment[];
+  /** Every champion killed so far, oldest first: what the game's fights are read from. */
+  kills: TeamKill[];
   /** Each finished item the player holds that they got while Crit watched, oldest first. */
   built: { at: number; item: Item }[];
   /** Each death so far, oldest first. */
@@ -1058,10 +1060,18 @@ export type TimelineEvent =
   /** A tower, or an inhibitor; timelines kept before the two were told apart say neither. */
   | { kind: "building"; at: number; ours: boolean; inhibitor?: boolean };
 
-/** One champion killed in a game; `at` is milliseconds since it started, `ours` a kill for the player's team. */
+/** One champion killed in a game, as the running game's kill feed and Riot's record both tell it. */
 export interface TeamKill {
+  /** Milliseconds since the game started. */
   at: number;
+  /** A kill for the player's team. */
   ours: boolean;
+  /** Whether the player killed, helped or died. */
+  mine: boolean;
+  /** Everyone in it, each by a number that is theirs for the whole game. */
+  who: number[];
+  /** Where on the map; null from the running game, which does not say. */
+  spot: [x: number, y: number] | null;
 }
 
 /** One of the player's games from match-v5, minute by minute and event by event. */

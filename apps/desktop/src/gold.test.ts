@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { FIGHT_GAP, fights, goldGraph, leadText, MARK_SPAN } from "./gold";
-import { timeline } from "./testing/timelines";
-import type { TeamKill, TimelineEvent } from "./types";
+import { goldGraph, leadText, MARK_SPAN } from "./gold";
+import { kills, timeline } from "./testing/timelines";
+import type { TimelineEvent } from "./types";
 
-/** Kills a second apart from `seconds`, each for the player's team or not. */
-const kills = (seconds: number, ...ours: boolean[]): TeamKill[] =>
-  ours.map((mine, i) => ({ at: (seconds + i) * 1000, ours: mine }));
 const monster = (seconds: number, name: string, ours: boolean): TimelineEvent => ({
   kind: "monster",
   at: seconds * 1000,
@@ -17,22 +14,6 @@ const building = (seconds: number, ours: boolean, inhibitor?: boolean): Timeline
   at: seconds * 1000,
   ours,
   inhibitor,
-});
-
-describe("fights", () => {
-  it("are three kills or more with no long wait between two of them", () => {
-    const found = fights([
-      // Out of order, as nothing promises one.
-      ...kills(400, true, false),
-      ...kills(300, true, true, false, true),
-      { at: 302_000 + FIGHT_GAP, ours: false },
-      { at: 600_000, ours: true },
-      { at: 600_000 + FIGHT_GAP + 1, ours: true },
-      { at: 600_000 + 2 * FIGHT_GAP + 2, ours: true },
-    ]);
-    expect(found, "a pick of two and kills apart are no fight").toEqual([{ at: 300_000, ours: 3, theirs: 2 }]);
-    expect(fights([])).toEqual([]);
-  });
 });
 
 describe("goldGraph", () => {
@@ -53,9 +34,9 @@ describe("goldGraph", () => {
     const graph = goldGraph(
       timeline({
         kills: [
-          ...kills(600, true, true, true, false),
-          ...kills(900, false, false, false),
-          ...kills(1200, true, false, true, false),
+          ...kills(600, [true, true, true, false]),
+          ...kills(900, [false, false, false]),
+          ...kills(1200, [true, false, true, false]),
         ],
         events: [
           { kind: "ward", at: 1 },

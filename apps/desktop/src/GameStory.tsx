@@ -3,7 +3,7 @@ import { fetchTimelines } from "./api";
 import { clock, whole } from "./format";
 import { GoldGraph } from "./GoldGraph";
 import { LEAD, watchFrom } from "./replay";
-import { happenedText, laneText, type Story, story, summary, swingText } from "./story";
+import { fightsText, happenedText, laneText, type Story, story, summary, swingText } from "./story";
 import type { GameRecord, Timelines } from "./types";
 
 /** One line of the story, in the order the game went. */
@@ -51,7 +51,7 @@ export function GameStory(props: { game: GameRecord; name: (slug: string) => str
       all.map((g) => g.timeline),
     );
     const list = moments(told);
-    const top = summary(told, own.timeline.win);
+    const top = [summary(told, own.timeline.win), fightsText(told.fights)].filter(Boolean).join(" ");
     const drawn = own.timeline.gold_lead.length > 1;
     return top || told.lane || list.length > 0 || told.usual.length > 0 || drawn
       ? { told, list, top, timeline: own.timeline }

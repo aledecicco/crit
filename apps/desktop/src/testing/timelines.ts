@@ -1,4 +1,4 @@
-import type { Minute, OwnGame, PlayerTimeline, TimelineEvent } from "../types";
+import type { Minute, OwnGame, PlayerTimeline, TeamKill, TimelineEvent } from "../types";
 
 /** A minute where the player has `cs` and `gold`, mid lane. */
 export const minute = (cs: number, gold = cs * 25, xp = cs * 40): Minute => ({
@@ -44,3 +44,10 @@ export const events = (kind: "death" | "kill" | "assist" | "ward", minute: numbe
 /** Skill points in this order of slots, a level apart. */
 export const skills = (slots: number[]): TimelineEvent[] =>
   slots.map((slot, i) => ({ kind: "skill", at: (i + 1) * 60_000, slot }));
+
+/**
+ * Kills a second apart from `seconds`, each for the player's team or not, all with one player in
+ * common so they are one fight, the player in none of them.
+ */
+export const kills = (seconds: number, ours: boolean[], over: Partial<TeamKill> = {}): TeamKill[] =>
+  ours.map((mine, i) => ({ at: (seconds + i) * 1000, ours: mine, mine: false, who: [1, 6], spot: null, ...over }));

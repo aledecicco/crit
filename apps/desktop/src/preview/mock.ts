@@ -591,6 +591,10 @@ function beats(g: GameRecord, n: number): Beat[] {
       ? Array.from({ length: 3 + Math.floor(size * 3) }, (_, k) => ({
           at: (at + k * 6) * 1000,
           ours: k % 4 === 3 ? !ours : ours,
+          // The player is in every other fight.
+          mine: i % 2 === 0 && k === 0,
+          who: [1, 6],
+          spot: [7000, 7000] as [number, number],
         }))
       : [];
     const after = (at + 35) * 1000;
@@ -1075,6 +1079,22 @@ const SCRIPT: Moment[] = [
   { kind: "objective", at: 1475, objective: "tower", ours: true, stolen: false, count: 1 },
   { kind: "objective", at: 1560, objective: "elder_dragon", ours: false, stolen: false, count: 1 },
 ];
+/** Every kill of the made-up game, in seconds with whose it was: three fights among them. */
+const KILLS: [at: number, ours: boolean][] = [
+  [204, true],
+  [290, true],
+  [432, false],
+  [605, true],
+  [609, true],
+  [612, false],
+  [615, true],
+  [853, false],
+  [860, false],
+  [866, false],
+  [1065, true],
+  ...[1160, 1162, 1164, 1167, 1170].map((at): [number, boolean] => [at, true]),
+  [1390, false],
+];
 const DEATHS: Death[] = [
   { at: 432, killer: "Kindred", killer_level: 7, level: 5, enemies: 2, unspent_gold: 640 },
   { at: 860, killer: "Zed", killer_level: 11, level: 9, enemies: 1, unspent_gold: 1450 },
@@ -1167,6 +1187,13 @@ function liveView(at: number): LiveView {
     },
     pace: { cs: track(cs, mark.cs), gold: track(gold, mark.gold) },
     feed,
+    kills: KILLS.filter(([at]) => at <= t).map(([at, ours]) => ({
+      at: at * 1000,
+      ours,
+      mine: true,
+      who: [1, 6],
+      spot: null,
+    })),
     built: path.flatMap((s) => (s.at === null ? [] : [{ at: s.at, item: s.item }])),
     deaths,
     badges: t >= 1170 ? [{ id: "penta", title: "Penta", description: "A pentakill" }] : [],
