@@ -38,13 +38,16 @@ function serve(start: Partial<Armed> = {}, refuse = false) {
 
 /** The mid-draft fixture with the enemy's ban on Ahri lifted: the player hovers her on their pick turn. */
 const draft = (change: Partial<ChampSelect> = {}): ChampSelect => ({ ...midDraft(), enemy_bans: [999], ...change });
+/** The same before the player's turn: what they show can only be armed. */
+const waiting = (): ChampSelect =>
+  draft({ allies: midDraft().allies.map((p) => (p.is_me ? { ...p, acting: null } : p)) });
 const show = (select: ChampSelect) => render(() => <AutoTurn select={select} catalog={catalog} />);
 const toggle = (name: string) => screen.findByRole("button", { name });
 
 describe("AutoTurn", () => {
   test("arms the champion the player shows as their pick, off until they click, and takes it off again", async () => {
     const app = serve();
-    show(draft());
+    show(waiting());
     const pick = await toggle("Auto-pick Ahri");
     expect(pick.getAttribute("aria-pressed")).toBe("false");
     expect(pick.textContent).toBe("Auto-pickAhriOff");
@@ -84,7 +87,6 @@ describe("AutoTurn", () => {
   });
 
   test("names the ban the player hovers on their turn over the one Crit showed earlier", async () => {
-    serve({ shown_ban: 62 });
     const banning = draft({
       ally_bans: [],
       enemy_bans: [],
@@ -97,8 +99,31 @@ describe("AutoTurn", () => {
       })),
       enemies: midDraft().enemies.map((p) => ({ ...p, champion: null, pick: "none", acting: "ban" })),
     });
+    const app = serve({ shown_ban: 62 });
     show(banning);
-    expect(await toggle("Auto-ban Ahri")).toBeTruthy();
+    const ban = await toggle("Ban Ahri");
+    expect(screen.queryByRole("button", { name: /Auto-ban/ }), "nothing to arm on the turn itself").toBeNull();
+    expect(ban.textContent, "a plain button, with no on and off").toBe("BanAhri");
+    expect(ban.hasAttribute("aria-pressed")).toBe(false);
+    expect(await tipOf(ban)).toBe("Bans Ahri");
+    fireEvent.click(ban);
+    await waitFor(() => expect(app.calls).toEqual([{ kind: "ban", champion: 103 }]));
+  });
+
+  test("locks in the pick the player shows on their turn at one click, and says when it could not", async () => {
+    const app = serve({ pick: 103 });
+    show(draft());
+    const lock = await toggle("Lock in Ahri");
+    expect(lock.textContent).toBe("Lock inAhri");
+    expect(await tipOf(lock)).toBe("Locks in Ahri");
+    fireEvent.click(lock);
+    await waitFor(() => expect(app.calls, "armed or not, the click locks").toEqual([{ kind: "pick", champion: 103 }]));
+    cleanup();
+
+    serve({}, true);
+    show(draft());
+    fireEvent.click(await toggle("Lock in Ahri"));
+    expect((await screen.findByRole("status")).textContent).toContain("Could not lock in.");
   });
 
   test("offers nothing that can no longer be locked", async () => {
@@ -128,7 +153,7 @@ describe("AutoTurn", () => {
 
   test("keeps showing what is armed, and says so when arming fails", async () => {
     serve({ pick: 62 }, true);
-    show(draft());
+    show(waiting());
     const pick = await toggle("Auto-pick Wukong");
     await waitFor(() => expect(pick.getAttribute("aria-pressed")).toBe("true"));
     fireEvent.click(pick);

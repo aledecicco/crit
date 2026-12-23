@@ -29,6 +29,7 @@ tauri-plugin-opener = "2.7.3"
 # `tracing-appender` rotates by time, not size.
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt"] }
+tauri-plugin-window-state = "2"
 
 # Reads the Tab key for the overlay. A safe wrapper, as the workspace forbids `unsafe`.
 [target.'cfg(windows)'.dependencies]
