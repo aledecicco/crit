@@ -2,7 +2,7 @@ import { FIGHT_GAP, fights, winner } from "./fights";
 import { hasLanes } from "./modes";
 import { verdict } from "./review";
 import { SOUL_DRAGONS } from "./story";
-import type { Item, LiveTrack, LiveView, Moment, Objective } from "./types";
+import type { GameMode, GameRecord, Item, LiveTrack, LiveView, Moment, Objective, TeamKill } from "./types";
 
 /** Whose moment a line of the timeline is: the player's side, the enemy's, an item, or a fight neither side won. */
 export type Tone = "ours" | "theirs" | "item" | "even";
@@ -114,14 +114,15 @@ function fromFeed(m: Moment, name: (slug: string) => string, soul: boolean): Ent
 const FOUGHT = { ours: "Won a fight", theirs: "Lost a fight", even: "Fight" } as const;
 
 /**
- * The fights that are over, each at its last kill with the kills of each side, the player's first.
- * A fight is over once nobody has died for as long as a fight waits for its next kill, so its line
- * comes that long after it ends. A game without lanes is one long fight and gets none.
+ * The fights that are over by `until` seconds, each at its last kill with the kills of each side,
+ * the player's first. A fight is over once nobody has died for as long as a fight waits for its
+ * next kill, so its line comes that long after it ends. A game without lanes is one long fight and
+ * gets none.
  */
-function fought(view: LiveView): Entry[] {
-  if (!hasLanes(view.mode)) return [];
-  return fights(view.kills)
-    .filter((fight) => fight.end + FIGHT_GAP < view.at * 1000)
+function fought(kills: TeamKill[], mode: GameMode | undefined, until: number): Entry[] {
+  if (!hasLanes(mode)) return [];
+  return fights(kills)
+    .filter((fight) => fight.end + FIGHT_GAP < until * 1000)
     .map((fight) => ({
       key: `fight ${fight.at}`,
       at: Math.floor(fight.end / 1000),
@@ -172,10 +173,24 @@ export function timeline(view: LiveView, name: (slug: string) => string): Entry[
       calls: s.item ? [] : [s.level === 6 ? "Ultimate" : "Ultimate up"],
     }),
   );
-  return [...feed, ...fought(view), ...deaths, ...built, ...spikes]
+  return [...feed, ...fought(view.kills, view.mode, view.at), ...deaths, ...built, ...spikes]
     .map((e, order) => ({ e, order }))
     .toSorted((a, b) => b.e.at - a.e.at || b.order - a.order)
     .map(({ e }) => e);
+}
+
+/**
+ * What a finished game kept of its timeline beside the player's deaths, oldest first: their kills
+ * and assists, every objective with the side that took it, and each fight. Empty for a game
+ * recorded before Crit kept its kill feed.
+ */
+export function kept(game: GameRecord, name: (slug: string) => string): Entry[] {
+  const feed = game.feed ?? [];
+  const given = souls(feed);
+  return [
+    ...feed.map((m) => fromFeed(m, name, given.has(m))),
+    ...fought(game.team_kills ?? [], game.mode, Number.POSITIVE_INFINITY),
+  ].toSorted((a, b) => a.at - b.at);
 }
 
 /** A number now against the middle of players now, when the benchmark reaches this moment. */

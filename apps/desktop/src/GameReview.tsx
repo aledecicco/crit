@@ -11,6 +11,7 @@ import { GamePart } from "./GamePart";
 import { GameStory } from "./GameStory";
 import { GoalVerdict } from "./GoalCard";
 import { useLean } from "./lean";
+import { type Entry, kept } from "./liveMoments";
 import { hasLanes } from "./modes";
 import { OneThing } from "./OneThing";
 import { PLACE_TEXT, type Place, places } from "./place";
@@ -54,7 +55,7 @@ export function GameHighlights(props: {
 
 /**
  * One of the player's games looked back on: the clear, the boards, the one thing, clips, a note and
- * each death. A game without lanes shows the player's part in it against their own team instead.
+ * the game in order, each death told in full among what went the player's way. A game without lanes shows the player's part in it against their own team instead.
  */
 export function GameReview(props: {
   game: GameRecord;
@@ -65,13 +66,19 @@ export function GameReview(props: {
 }) {
   const [opened, setOpened] = createSignal<{ at: number; text: string } | null>(null);
   const [watching, setWatching] = createSignal(false);
-  const watch = async (death: Death) => {
+  const watch = async (at: number) => {
     const gameId = props.game.game_id;
     if (gameId === null) return;
     setWatching(true);
-    await watchFrom(gameId, death.at, (text) => setOpened({ at: death.at, text }));
+    await watchFrom(gameId, at, (text) => setOpened({ at, text }));
     setWatching(false);
   };
+  /** The game in order: each death, and between them what went the player's way and what else was lost. */
+  const lines = (): ({ at: number; death: Death } | { at: number; moment: Entry })[] =>
+    [
+      ...props.game.deaths.map((death) => ({ at: death.at, death })),
+      ...kept(props.game, props.name).map((moment) => ({ at: moment.at, moment })),
+    ].toSorted((a, b) => a.at - b.at);
   const lean = useLean(() => props.online === true);
   // Where each death was, once Riot's record of the game is in: it places every kill.
   const where = createDeferred(
@@ -157,51 +164,74 @@ export function GameReview(props: {
       <Show when={props.game.opponent}>
         {(opponent) => <NoteBox game={props.game} opponent={props.name(opponent())} onSaved={props.onChange} />}
       </Show>
-      <Show when={props.game.deaths.length > 0} fallback={<p>No deaths.</p>}>
+      <Show when={props.game.deaths.length === 0}>
+        <p>No deaths.</p>
+      </Show>
+      <Show when={lines().length > 0}>
         <Show when={laned() && repeated()}>{(p) => <p class="pattern">{PATTERN_TEXT[p().cause](p().count)}</p>}</Show>
-        <ol class="deaths" aria-label="Deaths">
-          <For each={props.game.deaths}>
-            {(death) => (
-              <li>
-                <span class="time">{clock(death.at)}</span>
-                <span>{death.killer ? `Killed by ${props.name(death.killer)}` : "Executed"}</span>
-                <Show
-                  when={
-                    death.killer
-                      ? verdict(death, props.name, { place: where().get(death.at), lean: lean(death) })
-                      : null
-                  }
-                >
-                  {(v) => <span class="why">{v().reason}</span>}
-                </Show>
-                <ul class="causes">
-                  <Show when={where().get(death.at)}>{(place) => <li class="place">{PLACE_TEXT[place()]}</li>}</Show>
-                  <For each={causes(death, props.name)}>{(c) => <li class={c.cause}>{c.text}</li>}</For>
-                  <Show when={laned() && lostAfter(death.at, fought())}>
-                    {(fight) => (
-                      <li class="fight">
-                        Your team then lost a fight, {fight().ours} for {fight().theirs}
-                      </li>
-                    )}
+        <ol class="deaths" aria-label="Timeline">
+          <For each={lines()}>
+            {(line) =>
+              "moment" in line ? (
+                <li class={["moment", line.moment.tone]}>
+                  <span class="time">{clock(line.at)}</span>
+                  <span class="what">{line.moment.text}</span>
+                  <For each={line.moment.calls}>{(call) => <span class="call">{call}</span>}</For>
+                  <Show when={props.game.game_id !== null}>
+                    <button type="button" class="link" disabled={watching()} onClick={() => void watch(line.at)}>
+                      Watch from {clock(Math.max(0, line.at - LEAD))}
+                    </button>
                   </Show>
-                </ul>
-                <Show when={props.game.game_id !== null}>
-                  <button type="button" class="link" disabled={watching()} onClick={() => void watch(death)}>
-                    Watch from {clock(Math.max(0, death.at - LEAD))}
-                  </button>
-                </Show>
-                <Show when={opened()?.at === death.at}>
-                  <p class="meta" role="status">
-                    {opened()?.text}
-                  </p>
-                </Show>
-              </li>
-            )}
+                  <Show when={opened()?.at === line.at}>
+                    <p class="meta" role="status">
+                      {opened()?.text}
+                    </p>
+                  </Show>
+                </li>
+              ) : (
+                deathLine(line.death)
+              )
+            }
           </For>
         </ol>
       </Show>
     </section>
   );
+
+  function deathLine(death: Death) {
+    return (
+      <li>
+        <span class="time">{clock(death.at)}</span>
+        <span>{death.killer ? `Killed by ${props.name(death.killer)}` : "Executed"}</span>
+        <Show
+          when={death.killer ? verdict(death, props.name, { place: where().get(death.at), lean: lean(death) }) : null}
+        >
+          {(v) => <span class="why">{v().reason}</span>}
+        </Show>
+        <ul class="causes">
+          <Show when={where().get(death.at)}>{(place) => <li class="place">{PLACE_TEXT[place()]}</li>}</Show>
+          <For each={causes(death, props.name)}>{(c) => <li class={c.cause}>{c.text}</li>}</For>
+          <Show when={laned() && lostAfter(death.at, fought())}>
+            {(fight) => (
+              <li class="fight">
+                Your team then lost a fight, {fight().ours} for {fight().theirs}
+              </li>
+            )}
+          </Show>
+        </ul>
+        <Show when={props.game.game_id !== null}>
+          <button type="button" class="link" disabled={watching()} onClick={() => void watch(death.at)}>
+            Watch from {clock(Math.max(0, death.at - LEAD))}
+          </button>
+        </Show>
+        <Show when={opened()?.at === death.at}>
+          <p class="meta" role="status">
+            {opened()?.text}
+          </p>
+        </Show>
+      </li>
+    );
+  }
 }
 
 /** Puts the game on the boards of its role, with numbers the server reads from Riot's record. */
