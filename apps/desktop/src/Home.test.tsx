@@ -9,7 +9,7 @@ import { catalog, snapshot } from "./testing/fixtures";
 import { death, game } from "./testing/games";
 import { tipOf } from "./testing/tips";
 import { tierRows } from "./tier";
-import type { GameRecord, Me, PatchNotes } from "./types";
+import type { GameRecord, Me, Party, PatchNotes } from "./types";
 
 afterEach(async () => {
   cleanup();
@@ -42,7 +42,7 @@ const notes: PatchNotes = {
   items: [],
 };
 
-function serve(patch: PatchNotes | Error = notes, queue = "idle") {
+function serve(patch: PatchNotes | Error = notes, queue = "idle", party: Party | null = null) {
   mockIPC(
     (cmd) => {
       switch (cmd) {
@@ -55,6 +55,8 @@ function serve(patch: PatchNotes | Error = notes, queue = "idle") {
           return [];
         case "queue_phase":
           return queue;
+        case "party":
+          return party;
       }
       throw new Error(`unexpected ${cmd}`);
     },
@@ -134,6 +136,96 @@ describe("Home", () => {
       within(screen.getByRole("region", { name: "Top champions" })).getByRole("button", { name: /Ahri/ }),
     );
     expect(onOpen.mock.calls).toEqual([["MonkeyKing"], ["Ahri"]]);
+  });
+
+  test("a lobby shows who the player is in it with and the games they played together", async () => {
+    const member = (name: string, me: boolean, champion: number) => ({
+      name,
+      riot_id: `${name}#EUW`,
+      me,
+      role: null,
+      champions: [{ champion, games: 6, wins: 4 }],
+    });
+    const party: Party = {
+      queue_id: 440,
+      members: [
+        { name: "Fennec", riot_id: "Fennec#EUW", icon: 7, me: true, leader: true, roles: ["MIDDLE", "TOP"] },
+        { name: "Mako", riot_id: "Mako#EUW", icon: 8, me: false, leader: false, roles: ["JUNGLE", "TOP"] },
+        { name: "", riot_id: null, icon: 9, me: false, leader: false, roles: [] },
+      ],
+      group: {
+        key: "mako+pidge",
+        name: null,
+        members: [member("Fennec", true, 103), member("Mako", false, 62), member("Pidge", false, 0)],
+        record: { games: 6, wins: 4 },
+        lineups: [],
+        last_played: NOW,
+        streak: 3,
+      },
+    };
+    const onGo = vi.fn();
+    const onOpenPlayer = vi.fn();
+    const show = (queue: string, shown: Party | null) => {
+      cleanup();
+      serve(notes, queue, shown);
+      render(() => (
+        <Home
+          catalog={catalog}
+          me={unranked}
+          games={[]}
+          recent={[]}
+          rows={[]}
+          online={false}
+          onOpen={() => {}}
+          onOpenGame={() => {}}
+          onOpenPlayer={onOpenPlayer}
+          onGo={onGo}
+          now={() => NOW}
+        />
+      ));
+    };
+    const user = userEvent.setup();
+
+    show("lobby", party);
+    const line = within(await screen.findByRole("region", { name: "Party" }));
+    expect(line.getByText("Ranked Flex")).toBeTruthy();
+    expect(line.getByRole("button", { name: /You/ }).querySelector(".art")?.getAttribute("src")).toContain("Ahri");
+    const mako = line.getByRole("button", { name: /Mako/ });
+    expect(
+      within(mako)
+        .getAllByRole("img")
+        .map((i) => i.getAttribute("aria-label")),
+    ).toEqual(["Jungle", "Top"]);
+    expect(mako.querySelector(".art")?.getAttribute("src"), "their champion in the games together").toContain(
+      "MonkeyKing",
+    );
+    const unnamed = line.getByRole("button", { name: "A player" }) as HTMLButtonElement;
+    expect(unnamed.disabled, "no Riot ID to open").toBe(true);
+    expect(unnamed.querySelector(".art")?.getAttribute("src"), "no champion: their icon").toContain("/9.png");
+    expect(line.getByText("3 wins in a row")).toBeTruthy();
+
+    await user.click(mako);
+    expect(onOpenPlayer.mock.calls).toEqual([["Mako#EUW"]]);
+    await user.click(line.getByRole("button", { name: /Together.*6 games · 67% won/ }));
+    expect(onGo.mock.calls).toEqual([["groups"]]);
+
+    // Players who never played together, in a queue without a name here; a named group reads by its name.
+    show("searching", { ...party, queue_id: 9999, group: null });
+    const strangers = within(await screen.findByRole("region", { name: "Party" }));
+    expect(strangers.queryByText("Lobby")).toBeNull();
+    expect(strangers.queryByText(/won/)).toBeNull();
+    show("lobby", { ...party, group: party.group && { ...party.group, name: "Thursdays", streak: -1 } });
+    const named = within(await screen.findByRole("region", { name: "Party" }));
+    expect(named.getByRole("button", { name: /Thursdays/ })).toBeTruthy();
+    expect(named.queryByText(/in a row/)).toBeNull();
+
+    // Alone in a lobby, and out of one, there is no one to show.
+    show("lobby", null);
+    await screen.findByRole("button", { name: "Play" });
+    expect(screen.queryByRole("region", { name: "Party" })).toBeNull();
+    show("idle", party);
+    await screen.findByRole("button", { name: "Play" });
+    expect(screen.queryByRole("region", { name: "Party" })).toBeNull();
   });
 
   test("the stage says where the queue stands", async () => {

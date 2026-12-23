@@ -1051,6 +1051,29 @@ export type QueuePhase =
   /** The client runs but cannot queue yet, as while it starts. */
   "starting" | "idle" | "lobby" | "searching" | "ready_check" | "accepted" | "playing" | "in_game";
 
+/** A player in the lobby the player is in. */
+export interface PartyMember {
+  /** Empty for a player the client does not name. */
+  name: string;
+  /** Their Riot ID, to open their profile by. */
+  riot_id: string | null;
+  /** Their profile icon, by Data Dragon id. */
+  icon: number;
+  me: boolean;
+  leader: boolean;
+  /** The roles they picked, first choice first. */
+  roles: Role[];
+}
+
+/** The player's lobby with someone else in it. */
+export interface Party {
+  queue_id: number;
+  /** The player first; the order of `group`'s members. */
+  members: PartyMember[];
+  /** What the games all of them played together say; null before two such games. */
+  group: Group | null;
+}
+
 /** A player at the end of one minute of a game, from match-v5. */
 export interface Minute {
   gold: number;

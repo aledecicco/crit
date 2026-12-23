@@ -156,6 +156,93 @@ pub async fn decline(rest: &Rest) -> Result<(), Error> {
 struct Lobby {
     #[serde(rename = "gameConfig")]
     game_config: GameConfig,
+    #[serde(default)]
+    members: Vec<LobbyMember>,
+    #[serde(default, rename = "localMember")]
+    local_member: Option<LobbyMember>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct LobbyMember {
+    puuid: String,
+    summoner_icon_id: u32,
+    is_leader: bool,
+    first_position_preference: String,
+    second_position_preference: String,
+}
+
+/// A player in the lobby the player is in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PartyMember {
+    pub puuid: String,
+    /// Their profile icon, by Data Dragon id.
+    pub icon: u32,
+    pub me: bool,
+    pub leader: bool,
+    /// The roles they picked, first choice first; none outside a queue with roles, and Fill is none.
+    pub roles: Vec<Role>,
+}
+
+/// The lobby the player is in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Party {
+    pub queue_id: u16,
+    /// As the client lists them.
+    pub members: Vec<PartyMember>,
+}
+
+/// The lobby the player is in and who is in it. `None` outside a lobby.
+///
+/// # Errors
+/// When the client cannot be reached.
+pub async fn party(rest: &Rest) -> Result<Option<Party>, Error> {
+    let response = rest.request(reqwest::Method::GET, "/lol-lobby/v2/lobby").send().await?;
+    if !response.status().is_success() {
+        return Ok(None);
+    }
+    let Ok(lobby) = response.json::<Lobby>().await else { return Ok(None) };
+    let me = lobby.local_member.map(|m| m.puuid);
+    let members = lobby
+        .members
+        .into_iter()
+        .filter(|m| !m.puuid.is_empty())
+        .map(|m| PartyMember {
+            me: me.as_deref() == Some(m.puuid.as_str()),
+            icon: m.summoner_icon_id,
+            leader: m.is_leader,
+            roles: [&m.first_position_preference, &m.second_position_preference]
+                .into_iter()
+                .filter_map(|r| Role::from_team_position(r))
+                .collect(),
+            puuid: m.puuid,
+        })
+        .collect();
+    Ok(Some(Party { queue_id: lobby.game_config.queue_id, members }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Named {
+    #[serde(default)]
+    game_name: String,
+    #[serde(default)]
+    tag_line: String,
+}
+
+/// The Riot ID of the player `puuid`, name then tag, as the client knows them. `None` for a player
+/// it cannot find or names only in part.
+///
+/// # Errors
+/// When the client cannot be reached.
+pub async fn riot_id(rest: &Rest, puuid: &str) -> Result<Option<(String, String)>, Error> {
+    let response =
+        rest.request(reqwest::Method::GET, &format!("/lol-summoner/v2/summoners/puuid/{puuid}")).send().await?;
+    if !response.status().is_success() {
+        return Ok(None);
+    }
+    let Ok(named) = response.json::<Named>().await else { return Ok(None) };
+    Ok((!named.game_name.is_empty() && !named.tag_line.is_empty()).then_some((named.game_name, named.tag_line)))
 }
 
 #[derive(Deserialize)]
@@ -318,6 +405,52 @@ mod tests {
 
         let (_server, rest) = client("None", RANKED_SOLO).await;
         assert_eq!(phase(&rest).await.unwrap(), Phase::Idle, "an unreadable answer holds nothing back");
+    }
+
+    #[tokio::test]
+    async fn reads_who_is_in_the_lobby_and_their_riot_ids() {
+        let server = MockServer::start().await;
+        let rest = Rest::new(server.uri(), "Basic x".into()).unwrap();
+        assert_eq!(party(&rest).await.unwrap(), None, "no lobby");
+
+        let me = json!({
+            "puuid": "me", "summonerIconId": 7, "isLeader": true,
+            "firstPositionPreference": "JUNGLE", "secondPositionPreference": "MIDDLE",
+        });
+        let ana = json!({
+            "puuid": "ana", "summonerIconId": 9, "isLeader": false,
+            "firstPositionPreference": "UTILITY", "secondPositionPreference": "FILL",
+        });
+        Mock::given(path("/lol-lobby/v2/lobby"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(
+                    json!({ "gameConfig": { "queueId": 440 }, "localMember": me, "members": [me, ana] }),
+                ),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(path("/lol-summoner/v2/summoners/puuid/ana"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "gameName": "Ana", "tagLine": "EUW" })))
+            .mount(&server)
+            .await;
+
+        let found = party(&rest).await.unwrap().unwrap();
+        assert_eq!(found.queue_id, 440);
+        assert_eq!(
+            found.members,
+            [
+                PartyMember {
+                    puuid: "me".into(),
+                    icon: 7,
+                    me: true,
+                    leader: true,
+                    roles: vec![Role::Jungle, Role::Middle]
+                },
+                PartyMember { puuid: "ana".into(), icon: 9, me: false, leader: false, roles: vec![Role::Utility] },
+            ]
+        );
+        assert_eq!(riot_id(&rest, "ana").await.unwrap(), Some(("Ana".into(), "EUW".into())));
+        assert_eq!(riot_id(&rest, "nobody").await.unwrap(), None);
     }
 
     #[tokio::test]

@@ -220,6 +220,18 @@ impl Book {
         Groups { groups, alone }
     }
 
+    /// The players `others` as a group, whether or not the groups screen lists them as one: the
+    /// games all of them were on the player's side in. `None` under `GROUP_GAMES` such games.
+    fn party(&self, others: &[&str]) -> Option<Group> {
+        let set: BTreeSet<&str> = others.iter().copied().collect();
+        if set.is_empty() {
+            return None;
+        }
+        let together: Vec<&Side> =
+            self.counted().into_iter().filter(|g| set.iter().all(|p| g.with.iter().any(|m| m.puuid == *p))).collect();
+        (together.len() >= GROUP_GAMES).then(|| self.group(&set, &together))
+    }
+
     /// `set` with the games all of it was in, oldest first.
     fn group(&self, set: &BTreeSet<&str>, together: &[&Side]) -> Group {
         let key = set.iter().copied().collect::<Vec<_>>().join("+");
@@ -313,6 +325,13 @@ impl Store {
     #[must_use]
     pub fn groups(&self, puuid: &str) -> Groups {
         self.book().books.get(puuid).map_or_default(Book::groups)
+    }
+
+    /// The players `others` as a group of the account `puuid`: its members are the player, then
+    /// `others` in the order of their PUUIDs. `None` before they played two games together.
+    #[must_use]
+    pub fn party(&self, puuid: &str, others: &[&str]) -> Option<Group> {
+        self.book().books.get(puuid).and_then(|book| book.party(others))
     }
 
     /// Names the group `key` of the account `puuid`; an empty name takes its name away.
@@ -475,6 +494,30 @@ mod tests {
                 Played { champion: ChampionId(51), games: 1, wins: 0 }
             ]
         );
+    }
+
+    #[test]
+    fn a_party_is_a_group_by_the_games_all_of_it_played_together() {
+        let book = Book {
+            names: BTreeMap::from([("ana+ben".to_owned(), "Thursdays".to_owned())]),
+            ..book(vec![
+                game(1, true, &[("ana", 222), ("ben", 412)]),
+                game(2, false, &[("ben", 412), ("ana", 222)]),
+                game(3, true, &[("ana", 222)]),
+                game(4, true, &[("cy", 1)]),
+            ])
+        };
+        let trio = book.party(&["ben", "ana"]).unwrap();
+        assert_eq!(
+            (trio.key.as_str(), trio.name.as_deref(), trio.record),
+            ("ana+ben", Some("Thursdays"), Record { games: 2, wins: 1 })
+        );
+        let names: Vec<_> = trio.members.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["ME", "ANA", "BEN"], "the player, then the others by PUUID");
+        assert_eq!(book.party(&["ana"]).unwrap().record, Record { games: 3, wins: 2 });
+        assert_eq!(book.party(&["cy"]), None, "one game together is no group");
+        assert_eq!(book.party(&["ana", "cy"]), None);
+        assert_eq!(book.party(&[]), None);
     }
 
     #[test]
