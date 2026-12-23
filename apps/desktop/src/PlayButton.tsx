@@ -64,9 +64,9 @@ export function PlayButton(props: {
     const armed = next === "searching" ? await fetchArmed().catch(() => null) : null;
     setAuto(armed?.accept ?? false);
   };
-  const toggleAuto = () => {
+  const setAccept = (on: boolean) => {
     setError("");
-    armAccept(!auto()).then(
+    armAccept(on).then(
       (armed) => setAuto(armed.accept),
       (e) => setError(failure("Could not set auto-accept.", e)),
     );
@@ -172,19 +172,6 @@ export function PlayButton(props: {
             Decline
           </button>
         </Show>
-        <Show when={phase() === "searching"}>
-          <button
-            type="button"
-            class="third auto"
-            aria-label="Auto-accept"
-            aria-pressed={auto() ? "true" : "false"}
-            ref={tip(() => "Accepts the match this search finds")}
-            onClick={toggleAuto}
-          >
-            <b>Auto-accept</b>
-            <span>{auto() ? "On" : "Off"}</span>
-          </button>
-        </Show>
         <div class="roles-pick">
           <For each={[0, 1] as const}>
             {(i) => (
@@ -209,6 +196,21 @@ export function PlayButton(props: {
             )}
           </For>
         </div>
+        <Show when={phase() === "searching"}>
+          <div class="auto-accept">
+            <span class="role-order" aria-hidden="true">
+              Auto-accept
+            </span>
+            <fieldset class="segmented" aria-label="Auto-accept">
+              <button type="button" aria-pressed={auto() ? "true" : "false"} onClick={() => setAccept(true)}>
+                On
+              </button>
+              <button type="button" aria-pressed={auto() ? "false" : "true"} onClick={() => setAccept(false)}>
+                Off
+              </button>
+            </fieldset>
+          </div>
+        </Show>
       </div>
       <FormRead form={form()} />
       <Show when={error()}>
