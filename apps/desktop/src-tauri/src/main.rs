@@ -50,6 +50,7 @@ use overlay::Overlay;
 use serde::Serialize;
 use stats::StatsSource;
 use tauri::{Emitter, Manager};
+use tauri_plugin_window_state::StateFlags;
 use tokio::sync::{Mutex, OnceCell};
 
 #[derive(Debug, thiserror::Error)]
@@ -2194,6 +2195,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
+        // The main window opens where the player left it, at the size they left it. The windows
+        // over the game are placed by the player's settings.
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(StateFlags::POSITION | StateFlags::SIZE | StateFlags::MAXIMIZED)
+                .with_filter(|label| label == "main")
+                .build(),
+        )
         .manage(state)
         .manage(updater::PendingUpdate::default())
         .manage(LiveClient::default())

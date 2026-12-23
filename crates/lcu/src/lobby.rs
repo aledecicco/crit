@@ -17,6 +17,8 @@ pub const RANKED_SOLO: u16 = 420;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
+    /// The client runs but cannot queue yet, as while it starts.
+    Starting,
     /// Not in a lobby.
     Idle,
     Lobby,
@@ -47,17 +49,39 @@ impl Phase {
 /// # Errors
 /// When the client cannot be reached.
 pub async fn phase(rest: &Rest) -> Result<Phase, Error> {
-    let phase: String = rest
-        .request(reqwest::Method::GET, "/lol-gameflow/v1/gameflow-phase")
-        .send()
-        .await?
-        .error_for_status()?
-        .json()
-        .await?;
+    let response = rest.request(reqwest::Method::GET, "/lol-gameflow/v1/gameflow-phase").send().await?;
+    // A starting client answers before the part of it that queues does.
+    if !response.status().is_success() {
+        return Ok(Phase::Starting);
+    }
+    let phase: String = response.json().await?;
     match Phase::from_gameflow(&phase) {
         Phase::ReadyCheck if accepted(rest).await => Ok(Phase::Accepted),
+        Phase::Idle if !available(rest).await => Ok(Phase::Starting),
         other => Ok(other),
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Availability {
+    is_available: bool,
+    #[serde(default)]
+    state: String,
+}
+
+/// Whether the client can open a lobby, by its own word. It cannot while it starts; a player it
+/// keeps out of queues is not starting. An unreadable answer counts as able.
+async fn available(rest: &Rest) -> bool {
+    let availability = async {
+        rest.request(reqwest::Method::GET, "/lol-gameflow/v1/availability")
+            .send()
+            .await?
+            .error_for_status()?
+            .json::<Availability>()
+            .await
+    };
+    availability.await.map_or(true, |a| a.is_available || matches!(a.state.as_str(), "PlayerBanned" | "LeaverBusted"))
 }
 
 #[derive(Deserialize)]
@@ -149,7 +173,7 @@ pub async fn play(rest: &Rest, queue_id: u16, roles: Option<[Role; 2]>) -> Resul
     use reqwest::Method;
 
     match phase(rest).await? {
-        Phase::Searching | Phase::ReadyCheck | Phase::Accepted | Phase::Playing | Phase::InGame => {
+        Phase::Starting | Phase::Searching | Phase::ReadyCheck | Phase::Accepted | Phase::Playing | Phase::InGame => {
             return phase(rest).await;
         }
         Phase::Lobby => {}
@@ -263,6 +287,37 @@ mod tests {
             assert_eq!(play(&rest, RANKED_SOLO, None).await.unwrap(), expected, "{gameflow}");
             assert_eq!(writes(&server).await, Vec::<String>::new(), "{gameflow}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_client_still_starting_cannot_queue() {
+        let server = MockServer::start().await;
+        let rest = Rest::new(server.uri(), "Basic x".into()).unwrap();
+        Mock::given(wiremock::matchers::any()).respond_with(ResponseTemplate::new(404)).mount(&server).await;
+        assert_eq!(phase(&rest).await.unwrap(), Phase::Starting, "the part that queues does not answer yet");
+
+        let availability = |body: serde_json::Value| {
+            Mock::given(method("GET"))
+                .and(path("/lol-gameflow/v1/availability"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(body))
+                .with_priority(1)
+        };
+        let (server, rest) = client("None", RANKED_SOLO).await;
+        availability(json!({ "isAvailable": false, "state": "Initializing" })).mount(&server).await;
+        assert_eq!(phase(&rest).await.unwrap(), Phase::Starting);
+        assert_eq!(play(&rest, RANKED_SOLO, None).await.unwrap(), Phase::Starting);
+        assert_eq!(writes(&server).await, Vec::<String>::new(), "nothing is asked of it yet");
+
+        let (server, rest) = client("None", RANKED_SOLO).await;
+        availability(json!({ "isAvailable": true, "state": "Available" })).mount(&server).await;
+        assert_eq!(phase(&rest).await.unwrap(), Phase::Idle);
+
+        let (server, rest) = client("None", RANKED_SOLO).await;
+        availability(json!({ "isAvailable": false, "state": "LeaverBusted" })).mount(&server).await;
+        assert_eq!(phase(&rest).await.unwrap(), Phase::Idle, "kept out of queues, not starting");
+
+        let (_server, rest) = client("None", RANKED_SOLO).await;
+        assert_eq!(phase(&rest).await.unwrap(), Phase::Idle, "an unreadable answer holds nothing back");
     }
 
     #[tokio::test]

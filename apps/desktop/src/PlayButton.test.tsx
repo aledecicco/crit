@@ -104,20 +104,19 @@ describe("PlayButton", () => {
   test("offers auto-accept with each search, off until the player turns it on", async () => {
     const calls = serve("idle");
     render(() => <PlayButton games={[]} pollMs={60_000} />);
-    const auto = () => screen.queryByRole("group", { name: "Auto-accept" });
-    const on = () => within(auto() as HTMLElement).getByRole("button", { name: "On" });
-    const off = () => within(auto() as HTMLElement).getByRole("button", { name: "Off" });
+    const auto = () => screen.queryByRole("button", { name: "Auto-accept" });
     await waitFor(async () => expect(await label()).toBe("Play"));
     expect(auto(), "nothing to accept before a search").toBeNull();
 
     fireEvent.click(await button());
     await waitFor(() => expect(auto()).toBeTruthy());
-    expect([on().getAttribute("aria-pressed"), off().getAttribute("aria-pressed")]).toEqual(["false", "true"]);
-    // After the role pickers, so starting a search moves none of them.
-    expect(auto()?.parentElement?.previousElementSibling?.className).toBe("roles-pick");
-    fireEvent.click(on());
-    await waitFor(() => expect(on().getAttribute("aria-pressed")).toBe("true"));
-    expect(off().getAttribute("aria-pressed")).toBe("false");
+    expect([auto()?.getAttribute("aria-pressed"), auto()?.textContent]).toEqual(["false", "Auto-acceptOff"]);
+    // After the role pickers, so starting a search moves none of them, and built unlike them.
+    expect(auto()?.previousElementSibling?.className).toBe("roles-pick");
+    expect(auto()?.className).toBe("third auto");
+    fireEvent.click(auto() as HTMLElement);
+    await waitFor(() => expect(auto()?.getAttribute("aria-pressed")).toBe("true"));
+    expect(auto()?.textContent).toBe("Auto-acceptOn");
 
     // Stopped and queued again: the new search starts with it off.
     fireEvent.click(await button());
@@ -125,18 +124,17 @@ describe("PlayButton", () => {
     expect(auto()).toBeNull();
     fireEvent.click(await button());
     await waitFor(() => expect(auto()).toBeTruthy());
-    expect(on().getAttribute("aria-pressed")).toBe("false");
+    expect(auto()?.getAttribute("aria-pressed")).toBe("false");
     expect(calls).toEqual([{ roles: ["MIDDLE", "TOP"] }, "auto on", "stop", { roles: ["MIDDLE", "TOP"] }]);
   });
 
   test("shows auto-accept as the app has it for a search already under way, and says when it cannot be set", async () => {
     serve("searching", true);
     const { unmount } = render(() => <PlayButton games={[]} pollMs={60_000} />);
-    const state = async (name: string) =>
-      within(await screen.findByRole("group", { name: "Auto-accept" })).getByRole("button", { name });
-    await waitFor(async () => expect((await state("On")).getAttribute("aria-pressed")).toBe("true"));
-    fireEvent.click(await state("Off"));
-    await waitFor(async () => expect((await state("On")).getAttribute("aria-pressed")).toBe("false"));
+    const auto = () => screen.findByRole("button", { name: "Auto-accept" });
+    await waitFor(async () => expect((await auto()).getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.click(await auto());
+    await waitFor(async () => expect((await auto()).getAttribute("aria-pressed")).toBe("false"));
     unmount();
 
     mockIPC((cmd) => {
@@ -144,7 +142,7 @@ describe("PlayButton", () => {
       throw "the client is closed";
     });
     render(() => <PlayButton games={[]} pollMs={60_000} />);
-    fireEvent.click(await state("On"));
+    fireEvent.click(await auto());
     expect((await screen.findByRole("alert")).textContent).toContain("Could not set auto-accept.");
   });
 
@@ -231,6 +229,7 @@ describe("PlayButton", () => {
     expect(open.className, "Play's red, without the session's form").toBe("play-button closed");
     expect(open.querySelector("svg"), "no play icon").toBeNull();
     expect(screen.queryByText("Open the League client to queue."), "the button says it").toBeNull();
+    expect(screen.queryByText("Form"), "no form while games may be played unseen").toBeNull();
 
     fireEvent.click(open);
     await waitFor(async () => expect(await label()).toBe("Opening League"));
@@ -239,12 +238,34 @@ describe("PlayButton", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(await label(), "still waiting through the client's start").toBe("Opening League");
 
+    // The client answers before it can queue.
+    client.phase = "starting";
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await label()).toBe("Opening League");
+    expect(((await button()) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText("Form")).toBeNull();
+
     client.phase = "idle";
     await waitFor(async () => expect(await label()).toBe("Play"));
     expect(((await button()) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByText("Form")).toBeTruthy();
 
     client.phase = null;
     await waitFor(async () => expect(await label(), "a client closed again can be opened again").toBe("Open League"));
+  });
+
+  test("waits for a client the player opened themself for as long as it starts", async () => {
+    let clock = 0;
+    const client = closedClient();
+    client.phase = "starting";
+    render(() => <PlayButton games={[]} now={() => clock} pollMs={10} />);
+    await waitFor(async () => expect(await label()).toBe("Opening League"));
+    const waitingFor = (await button()) as HTMLButtonElement;
+    expect([waitingFor.disabled, waitingFor.className]).toEqual([true, "play-button starting"]);
+    clock = 200_000;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await label(), "however long it takes").toBe("Opening League");
+    expect(client.opened).toBe(0);
   });
 
   test("stops waiting for League after 90 seconds, and says when it could not open", async () => {

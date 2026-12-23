@@ -645,9 +645,9 @@ footer p {
   overflow: hidden;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   min-height: 72px;
-  padding: 0 36px 0 28px;
+  padding: 0 28px;
   background: var(--live);
   border: 0;
   color: #fff;
@@ -658,8 +658,10 @@ footer p {
 /* The session's form as a light on the button's left edge, like a broadcast console's: blue when
    fresh or warmed up, Paper when steady, rose when cold, tilted or tired. The one block on a side
    in the app: the button is a control, not a card, and the light is its state. */
+/* The triangle sits in its own margin: from the light to its edge is as far as from the label to
+   the button's end. */
 .play-button:is(.fresh, .warm, .steady, .cold, .tilted, .tired) {
-  padding-left: 42px;
+  padding-left: 32px;
 }
 .play-button:is(.fresh, .warm, .steady, .cold, .tilted, .tired)::before {
   content: "";
@@ -714,30 +716,13 @@ footer p {
 button.third.auto {
   align-self: center;
 }
-/* Beside the role pickers and built like them: its name over its two states. */
-.auto-accept {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+/* The same lock on the player's own turn: a plain action, in Play's red. */
+button.third.auto.on-turn b {
+  background: var(--live);
+  color: #fff;
 }
-.auto-accept .role-order {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: auto;
-  min-height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  font-family: var(--display);
-  font-weight: 700;
-  text-transform: uppercase;
-}
-.auto-accept .segmented > * {
-  flex: 1;
-}
-.auto-accept .segmented > [aria-pressed="false"]:not(:hover) {
-  background: rgb(12 13 18 / 0.8);
+.play-row > .third.auto {
+  margin-left: 12px;
 }
 button.third.auto[aria-pressed="true"] > span:last-child {
   background: var(--blue);

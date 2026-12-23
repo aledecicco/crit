@@ -9,11 +9,14 @@ import type { Armed, Catalog, ChampionId, ChampSelect } from "./types";
 type Kind = "ban" | "pick";
 
 const LABEL: Record<Kind, string> = { ban: "Auto-ban", pick: "Auto-pick" };
+/** The same lock on the player's own turn: one click does it. */
+const NOW: Record<Kind, string> = { ban: "Ban", pick: "Lock in" };
 
 /**
  * The ban and the pick the player can arm in this champion select: the champion they show for
  * each, locked in for them once when its turn comes. Each starts off, names its champion, and is
- * off again once used, or once the champion is banned or taken.
+ * off again once used, or once the champion is banned or taken. On the player's own turn it is a
+ * plain button instead, which bans or locks in that champion at the click.
  */
 export function AutoTurn(props: { select: ChampSelect; catalog: Catalog }) {
   const [armed, setArmed] = createSignal<Armed | null>(null);
@@ -53,11 +56,17 @@ export function AutoTurn(props: { select: ChampSelect; catalog: Catalog }) {
   const rows = () =>
     (["ban", "pick"] as const).flatMap((kind) => {
       const shown = championById(props.catalog, champion(kind));
-      return shown ? [{ kind, champion: shown, on: armed()?.[kind] === shown.id }] : [];
+      const now = props.select.phase === "BAN_PICK" && me()?.acting === kind;
+      return shown ? [{ kind, champion: shown, on: armed()?.[kind] === shown.id, now }] : [];
     });
-  const toggle = (kind: Kind, id: ChampionId, on: boolean) =>
-    void armChampion(kind, on ? null : id).then(setArmed, (e) =>
-      toastFailure(`Could not set ${LABEL[kind].toLowerCase()}.`, e),
+  const label = (row: { kind: Kind; now: boolean }) => (row.now ? NOW : LABEL)[row.kind];
+  /** Arming on the player's own turn locks at once, so the plain button arms and never takes off. */
+  const act = (row: { kind: Kind; champion: { id: ChampionId }; on: boolean; now: boolean }) =>
+    void armChampion(row.kind, row.on && !row.now ? null : row.champion.id).then(setArmed, (e) =>
+      toastFailure(
+        row.now ? `Could not ${NOW[row.kind].toLowerCase()}.` : `Could not set ${LABEL[row.kind].toLowerCase()}.`,
+        e,
+      ),
     );
 
   return (
@@ -67,22 +76,23 @@ export function AutoTurn(props: { select: ChampSelect; catalog: Catalog }) {
           {(row) => (
             <button
               type="button"
-              class="third auto"
-              aria-label={`${LABEL[row().kind]} ${row().champion.name}`}
-              aria-pressed={row().on ? "true" : "false"}
-              ref={tip(() =>
-                row().kind === "ban"
-                  ? `Bans ${row().champion.name} when your ban comes up`
-                  : `Locks in ${row().champion.name} when your pick comes up`,
-              )}
-              onClick={() => toggle(row().kind, row().champion.id, row().on)}
+              class={["third auto", { "on-turn": row().now }]}
+              aria-label={`${label(row())} ${row().champion.name}`}
+              aria-pressed={row().now ? undefined : row().on ? "true" : "false"}
+              ref={tip(() => {
+                const does = row().kind === "ban" ? `Bans ${row().champion.name}` : `Locks in ${row().champion.name}`;
+                return row().now ? does : `${does} when your ${row().kind} comes up`;
+              })}
+              onClick={() => act(row())}
             >
-              <b>{LABEL[row().kind]}</b>
+              <b>{label(row())}</b>
               <span>
                 <ChampionIcon catalog={props.catalog} slug={row().champion.slug} size={20} decorative tip={false} />
                 {row().champion.name}
               </span>
-              <span>{row().on ? "On" : "Off"}</span>
+              <Show when={!row().now}>
+                <span>{row().on ? "On" : "Off"}</span>
+              </Show>
             </button>
           )}
         </For>

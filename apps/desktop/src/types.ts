@@ -1033,7 +1033,9 @@ export type ReplayStep =
     };
 
 /** Where the player stands in the client's queue. */
-export type QueuePhase = "idle" | "lobby" | "searching" | "ready_check" | "accepted" | "playing" | "in_game";
+export type QueuePhase =
+  /** The client runs but cannot queue yet, as while it starts. */
+  "starting" | "idle" | "lobby" | "searching" | "ready_check" | "accepted" | "playing" | "in_game";
 
 /** A player at the end of one minute of a game, from match-v5. */
 export interface Minute {

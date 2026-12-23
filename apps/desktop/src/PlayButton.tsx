@@ -90,7 +90,10 @@ export function PlayButton(props: {
     setPicks((n) => n + 1);
   };
 
-  /** What the button is for: unknown until the first read, then the queue phase, or opening a closed client. */
+  /**
+   * What the button is for: unknown until the first read, then the queue phase, or opening a closed
+   * client. A client still starting keeps the button waiting, whoever opened it.
+   */
   const state = (): QueuePhase | "closed" | "opening" | undefined => {
     const p = phase();
     if (p !== null) return p;
@@ -128,6 +131,7 @@ export function PlayButton(props: {
       case "closed":
         return "Open League";
       case "opening":
+      case "starting":
         return "Opening League";
       case "searching":
         return "Stop";
@@ -144,6 +148,8 @@ export function PlayButton(props: {
   };
   /** Ready to queue: the only time the button wears the session's form. */
   const ready = () => state() === "idle" || state() === "lobby";
+  /** The client is there to queue in: the session's form is read only then, as a game may have been played since. */
+  const there = () => phase() != null && phase() !== "starting";
   const usable = () => ready() || state() === "searching" || state() === "ready_check" || state() === "closed";
   const decline = () => {
     setError("");
@@ -163,7 +169,7 @@ export function PlayButton(props: {
           onClick={() => (state() === "closed" ? open() : void act())}
         >
           <Show when={ready()}>
-            <Icon name="play" size={28} />
+            <Icon name="play" size={32} />
           </Show>
           <span>{label()}</span>
         </button>
@@ -197,22 +203,21 @@ export function PlayButton(props: {
           </For>
         </div>
         <Show when={phase() === "searching"}>
-          <div class="auto-accept">
-            <span class="role-order" aria-hidden="true">
-              Auto-accept
-            </span>
-            <fieldset class="segmented" aria-label="Auto-accept">
-              <button type="button" aria-pressed={auto() ? "true" : "false"} onClick={() => setAccept(true)}>
-                On
-              </button>
-              <button type="button" aria-pressed={auto() ? "false" : "true"} onClick={() => setAccept(false)}>
-                Off
-              </button>
-            </fieldset>
-          </div>
+          <button
+            type="button"
+            class="third auto"
+            aria-label="Auto-accept"
+            aria-pressed={auto() ? "true" : "false"}
+            onClick={() => setAccept(!auto())}
+          >
+            <b>Auto-accept</b>
+            <span>{auto() ? "On" : "Off"}</span>
+          </button>
         </Show>
       </div>
-      <FormRead form={form()} />
+      <Show when={there()}>
+        <FormRead form={form()} />
+      </Show>
       <Show when={error()}>
         <p class="error" role="alert">
           {error()}
