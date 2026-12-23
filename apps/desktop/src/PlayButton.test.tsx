@@ -111,8 +111,8 @@ describe("PlayButton", () => {
     fireEvent.click(await button());
     await waitFor(() => expect(auto()).toBeTruthy());
     expect([auto()?.getAttribute("aria-pressed"), auto()?.textContent]).toEqual(["false", "Auto-acceptOff"]);
-    // After the role pickers, so starting a search moves none of them, and built unlike them.
-    expect(auto()?.previousElementSibling?.className).toBe("roles-pick");
+    // On its own line under the button and the role pickers, so starting a search moves none of them.
+    expect(auto()?.previousElementSibling?.className).toBe("play-row");
     expect(auto()?.className).toBe("third auto");
     fireEvent.click(auto() as HTMLElement);
     await waitFor(() => expect(auto()?.getAttribute("aria-pressed")).toBe("true"));

@@ -202,19 +202,19 @@ export function PlayButton(props: {
             )}
           </For>
         </div>
-        <Show when={phase() === "searching"}>
-          <button
-            type="button"
-            class="third auto"
-            aria-label="Auto-accept"
-            aria-pressed={auto() ? "true" : "false"}
-            onClick={() => setAccept(!auto())}
-          >
-            <b>Auto-accept</b>
-            <span>{auto() ? "On" : "Off"}</span>
-          </button>
-        </Show>
       </div>
+      <Show when={phase() === "searching"}>
+        <button
+          type="button"
+          class="third auto"
+          aria-label="Auto-accept"
+          aria-pressed={auto() ? "true" : "false"}
+          onClick={() => setAccept(!auto())}
+        >
+          <b>Auto-accept</b>
+          <span>{auto() ? "On" : "Off"}</span>
+        </button>
+      </Show>
       <Show when={there()}>
         <FormRead form={form()} />
       </Show>
