@@ -111,10 +111,9 @@ describe("PlayButton", () => {
     fireEvent.click(await button());
     await waitFor(() => expect(auto()).toBeTruthy());
     expect([auto()?.getAttribute("aria-pressed"), auto()?.textContent]).toEqual(["false", "Auto-acceptOff"]);
-    // Beside the button where the role pickers stood, so starting a search moves nothing under them.
-    expect(auto()?.parentElement?.className).toBe("play-row");
-    expect(auto()?.parentElement?.querySelector(".roles-pick")).toBeNull();
-    expect(auto()?.className).toBe("third auto");
+    // After the role pickers in their row, so starting a search moves nothing.
+    expect(auto()?.previousElementSibling?.className).toBe("roles-pick");
+    expect(auto()?.className).toBe("third stacked auto");
     fireEvent.click(auto() as HTMLElement);
     await waitFor(() => expect(auto()?.getAttribute("aria-pressed")).toBe("true"));
     expect(auto()?.textContent).toBe("Auto-acceptOn");
@@ -137,6 +136,12 @@ describe("PlayButton", () => {
     fireEvent.click(await auto());
     await waitFor(async () => expect((await auto()).getAttribute("aria-pressed")).toBe("false"));
     unmount();
+
+    // It lasts the whole search: still there, and still on, while a match found waits for its players.
+    serve("ready_check", true);
+    const found = render(() => <PlayButton games={[]} pollMs={60_000} />);
+    await waitFor(async () => expect((await auto()).getAttribute("aria-pressed")).toBe("true"));
+    found.unmount();
 
     mockIPC((cmd) => {
       if (cmd === "queue_phase") return "searching";
