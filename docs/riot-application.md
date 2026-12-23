@@ -103,7 +103,7 @@ Responses are cached: matches for good, profiles for 2 minutes. The server count
 
 ### League client API (LCU), on the player's computer
 
-Crit knows this API is unsupported and may change without notice. A failed call disables the feature that needed it and nothing else. Every write follows a click. Three writes follow it later, each armed by a click for one use and off by default every time: accepting the match of the search the player is in, and locking in the one champion they named as their ban and as their pick. None is a setting, and none outlives its search or its champion select.
+Crit knows this API is unsupported and may change without notice. A failed call disables the feature that needed it and nothing else. Every write follows a click. Three writes follow it later, each armed by a click and off by default every time: accepting the matches of the search the player is in, until that search ends, and locking in the one champion they named as their ban and as their pick, each once. None is a setting, and none outlives its search or its champion select.
 
 | Endpoint | Method | Use |
 |---|---|---|
@@ -115,7 +115,7 @@ Crit knows this API is unsupported and may change without notice. A failed call 
 | `/lol-perks/v1/pages`, `/lol-perks/v1/pages/{id}`, `/lol-perks/v1/inventory`, `/lol-perks/v1/currentpage` | GET, POST, PUT, DELETE | Rune page import, on a click. When every slot is taken it overwrites the selected page |
 | `/lol-item-sets/v1/item-sets/{summonerId}/sets` | GET, PUT | Item set import, on a click |
 | `/lol-lobby/v2/lobby`, `/lol-lobby/v2/lobby/members/localMember/position-preferences`, `/lol-lobby/v2/lobby/matchmaking/search` | GET, POST, PUT, DELETE | The Play button: make a ranked lobby with the player's two roles, start and stop the search, each on a click |
-| `/lol-matchmaking/v1/ready-check`, `.../accept`, `.../decline` | GET, POST | Accept and Decline, each on a click. With Auto-accept turned on for the running search, Crit accepts that search's match once; it is off at the start of every search |
+| `/lol-matchmaking/v1/ready-check`, `.../accept`, `.../decline` | GET, POST | Accept and Decline, each on a click. With Auto-accept turned on for the running search, Crit accepts each match that search finds, until the search ends; it is off at the start of every search |
 | `/lol-end-of-game/v1/eog-stats-block` | GET | The scoreboard after a game |
 | `/lol-match-history/v1/products/lol/current-summoner/matches`, `/lol-match-history/v1/games/{id}` | GET | The player's own match history, and Groups |
 | `/lol-champion-mastery/v1/local-player/champion-mastery` | GET | The player's champions |
@@ -149,7 +149,7 @@ Duels, which are not in this application, would add `/lol-lobby/v2/lobby/invitat
 | Rule | How Crit meets it |
 |---|---|
 | No unfair advantage; nothing a player could not learn in regular play | The overlay and live screen show the player's own numbers, pre-game static data, and what the Tab scoreboard and kill feed show. No enemy gold, positions, cooldowns or ultimate timers. Questions 10 to 12 ask about the three places Crit repeats or combines visible data |
-| Do not dictate decisions | Builds show alternatives; picks and bans come in threes with their numbers; nothing is imported, queued, accepted or locked in without a click. Auto-accept, auto-ban and auto-pick are each turned on by the player for one use, the ban and the pick for a champion the player chose, and each is off again when a new search or champion select starts (question 15) |
+| Do not dictate decisions | Builds show alternatives; picks and bans come in threes with their numbers; nothing is imported, queued, accepted or locked in without a click. Auto-accept, auto-ban and auto-pick are each turned on by the player, the accept for one search and the ban and the pick for one use on a champion the player chose, and each is off again when a new search or champion select starts (question 15) |
 | No alternative to the ranked ladder; no MMR or Elo | Only league-v4's official ranks. The duel ladder Crit was first built with is gone; duels are ranked only inside a monthly tournament (question 14) |
 | Do not de-anonymize or analyze hidden players | Ranked allies in champion select are never read. Loading-screen lookups use only names the game shows |
 | No Arena or Augment win rates | None |
@@ -183,7 +183,7 @@ Duels, which are not in this application, would add `/lol-lobby/v2/lobby/invitat
 12. May a separate window draw a ring over the game's own skill button for the skill the pre-game build levels next?
 13. May Crit read ability formulas and position icons from CommunityDragon, and play ability clips from Riot's CDN?
 14. Later, and not in this application: may Crit run monthly 1v1 tournaments under the tournament policy? Each month is one tournament per region with sign-up through Riot Sign On, a fixed start and end, 20 players or more with no upper limit, late entry allowed, free entry and no prizes or wagers. During it, a player who joined queues and is paired with another player of the same tournament on similar points; every game would be made from a tournament code, so Riot's servers report the result. The only ranking is that tournament's standings table (3 points a win, 1 off a loss), shown to its players and ended with the month. Nothing carries over but a player's past placements. It holds no rating, no Elo and no ladder outside a tournament. Is that a tournament in Riot's eyes, or an alternative to the ranked ladder? If the second, what would have to change?
-15. May the player arm, by a click and for one use, Crit accepting the match of their running search, and Crit locking in the one champion they chose as their ban or their pick when that turn comes? Each is off by default every time, and none is a standing setting.
+15. May the player arm, by a click, Crit accepting the matches of their running search until it ends, and Crit locking in, once, the one champion they chose as their ban or their pick when that turn comes? Each is off by default every time, and none is a standing setting.
 
 ## 11. Rate limits
 

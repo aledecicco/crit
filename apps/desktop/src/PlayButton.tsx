@@ -32,6 +32,10 @@ function detected(games: GameRecord[]): [Role, Role] {
   return [first, second];
 }
 
+/** In a search, from its start until its game: searching, or a match found and not yet begun. */
+const queued = (phase: QueuePhase | null | undefined) =>
+  phase === "searching" || phase === "ready_check" || phase === "accepted";
+
 /**
  * Queues the player from Crit, dressed by how their session stands, with the reason from their own
  * record in a sentence under it. It describes the
@@ -55,13 +59,13 @@ export function PlayButton(props: {
   /** Until when the button waits for the client after a click on Open League; 0 when it does not. */
   const [openingUntil, setOpeningUntil] = createSignal(0);
   const [error, setError] = createSignal("");
-  /** Whether the match this search finds is accepted for the player. Off at the start of every search. */
+  /** Whether the matches this search finds are accepted for the player. Off at the start of every search. */
   const [auto, setAuto] = createSignal(false);
   const refresh = async () => {
     const next = await queuePhase().catch(() => null);
     setPhase(next);
     if (next !== null || now() >= openingUntil()) setOpeningUntil(0);
-    const armed = next === "searching" ? await fetchArmed().catch(() => null) : null;
+    const armed = queued(next) ? await fetchArmed().catch(() => null) : null;
     setAuto(armed?.accept ?? false);
   };
   const setAccept = (on: boolean) => {
@@ -154,7 +158,10 @@ export function PlayButton(props: {
   const decline = () => {
     setError("");
     declineMatch().then(
-      () => setPhase("searching"),
+      () => {
+        setAuto(false);
+        setPhase("searching");
+      },
       (e) => setError(failure("Could not decline.", e)),
     );
   };
@@ -202,19 +209,19 @@ export function PlayButton(props: {
             )}
           </For>
         </div>
+        <Show when={queued(phase())}>
+          <button
+            type="button"
+            class="third stacked auto"
+            aria-label="Auto-accept"
+            aria-pressed={auto() ? "true" : "false"}
+            onClick={() => setAccept(!auto())}
+          >
+            <b>Auto-accept</b>
+            <span>{auto() ? "On" : "Off"}</span>
+          </button>
+        </Show>
       </div>
-      <Show when={phase() === "searching"}>
-        <button
-          type="button"
-          class="third auto"
-          aria-label="Auto-accept"
-          aria-pressed={auto() ? "true" : "false"}
-          onClick={() => setAccept(!auto())}
-        >
-          <b>Auto-accept</b>
-          <span>{auto() ? "On" : "Off"}</span>
-        </button>
-      </Show>
       <Show when={there()}>
         <FormRead form={form()} />
       </Show>

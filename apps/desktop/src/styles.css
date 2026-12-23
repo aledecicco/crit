@@ -313,6 +313,16 @@ fieldset {
   padding: 7px 12px;
   font-weight: 700;
 }
+/* A lower third stood on end: the label block over its value, each half the height it is given. */
+.third.stacked {
+  flex-direction: column;
+}
+.third.stacked > * {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 
 /* Shell. */
 .app {
@@ -720,6 +730,10 @@ button.third.auto {
 button.third.auto.on-turn b {
   background: var(--live);
   color: #fff;
+}
+/* Beside the role pickers it is as tall as the two of them. */
+.play-row > .third.auto {
+  align-self: stretch;
 }
 button.third.auto[aria-pressed="true"] > span:last-child {
   background: var(--blue);
