@@ -1804,7 +1804,8 @@ tbody tr:hover {
 .feed .theirs .what {
   color: var(--rose);
 }
-.feed .call {
+.feed .call,
+.deaths .call {
   flex: none;
   padding: 2px 6px;
   font-size: 12px;
@@ -1812,7 +1813,8 @@ tbody tr:hover {
   background: var(--text);
   color: var(--ground);
 }
-.feed .theirs .call {
+.feed .theirs .call,
+.deaths .theirs .call {
   background: none;
   outline: 1px solid var(--rose);
   outline-offset: -1px;
@@ -3703,6 +3705,32 @@ tbody tr:hover {
 .deaths > li {
   padding: 10px 12px;
   background: var(--raise);
+}
+/* What went the player's way, and what else was lost, between the deaths: one line each, in the
+   side's tint as the live timeline has it. */
+.deaths > .moment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding-block: 8px;
+}
+.deaths > .moment.ours {
+  background: color-mix(in srgb, var(--blue) 9%, var(--raise));
+}
+.deaths > .moment .time {
+  margin-right: 0;
+}
+.deaths .what {
+  font: 700 15px / 1.1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: var(--track-label);
+}
+.deaths .theirs .what {
+  color: var(--rose);
+}
+.deaths .moment .link {
+  margin-left: auto;
 }
 .deaths .time {
   font: 700 17px var(--display);

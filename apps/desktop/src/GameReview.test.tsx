@@ -97,7 +97,7 @@ describe("GameReview", () => {
     expect(shown.textContent).toContain("2 deaths came against two or more enemies");
     const deaths = within(shown)
       .getAllByRole("listitem")
-      .filter((li) => li.parentElement?.className === "deaths");
+      .filter((li) => li.parentElement?.className === "deaths" && !li.classList.contains("moment"));
     expect(deaths.map((d) => d.querySelector(".time")?.textContent)).toEqual(["6:45", "15:00"]);
     expect(deaths[1]?.textContent).toContain("2,100 gold unspent");
     expect(deaths.map((d) => d.querySelector(".causes .fight")?.textContent ?? null)).toEqual([
@@ -108,6 +108,46 @@ describe("GameReview", () => {
     fireEvent.click(within(deaths[0] as HTMLElement).getByRole("button", { name: "Watch from 6:30" }));
     expect(await screen.findByText("Playing from 6:30")).toBeTruthy();
     expect(watched).toEqual([{ gameId: 42, at: 405 }]);
+  });
+
+  test("tells the game in order, what went the player's way among the deaths", async () => {
+    const { watched } = serve();
+    review(
+      game({
+        deaths: [death({ at: 405 })],
+        feed: [
+          { kind: "kill", at: 200, victim: "MonkeyKing", streak: 2, ace: false },
+          { kind: "assist", at: 300, victim: "MonkeyKing" },
+          { kind: "objective", at: 600, objective: "baron", ours: true, stolen: true, count: 1 },
+          { kind: "objective", at: 700, objective: "tower", ours: false, stolen: false, count: 1 },
+        ],
+        team_kills: kills(900, [true, true, true, false]),
+      }),
+    );
+
+    const shown = await screen.findByRole("region", { name: "Game review" });
+    const rows = within(within(shown).getByRole("list", { name: "Timeline" }))
+      .getAllByRole("listitem")
+      .filter((li) => li.parentElement?.className === "deaths");
+    expect(
+      rows.map((r) => [
+        r.className,
+        r.querySelector(".time")?.textContent,
+        r.querySelector(".what")?.textContent ?? null,
+      ]),
+    ).toEqual([
+      ["moment ours", "3:20", "Killed Wukong"],
+      ["moment ours", "5:00", "Assist on Wukong"],
+      ["", "6:45", null],
+      ["moment ours", "10:00", "Stole Baron"],
+      ["moment theirs", "11:40", "Lost a tower"],
+      ["moment ours", "15:03", "Won a fight 3 for 1"],
+    ]);
+    expect(rows[0]?.querySelector(".call")?.textContent).toBe("Double kill");
+
+    fireEvent.click(within(rows[3] as HTMLElement).getByRole("button", { name: "Watch from 9:45" }));
+    expect(await screen.findByText("Playing from 9:45")).toBeTruthy();
+    expect(watched).toEqual([{ gameId: 42, at: 600 }]);
   });
 
   test("downloads the replay and plays from the moment in one click, saying each step", async () => {
