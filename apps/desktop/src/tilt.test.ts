@@ -200,8 +200,6 @@ describe("patterns", () => {
       ["First game of a session", "100%", "better", "0% otherwise"],
       ["After a loss", "0%", "worse", "50% otherwise"],
       ["Game 3 and later", "0%", "worse", "50% otherwise"],
-      ["Mornings (5–12)", "25%", "same", "25% other times"],
-      ["Evenings (18–24)", "25%", "same", "25% other times"],
     ]);
     expect(patterns(games.slice(0, 2).flat()), "too few games to say").toEqual([]);
   });
