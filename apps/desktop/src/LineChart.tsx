@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { nearest, type PlotOptions, type Point, plot } from "./chart";
 import { tip } from "./Tooltip";
@@ -19,6 +20,8 @@ export function LineChart(
     label?: string;
     /** Fills the width it is given instead of keeping its shape. */
     stretch?: boolean;
+    /** What the lines are painted with: gradients and the like, drawn under everything. */
+    children?: JSX.Element;
   },
 ) {
   const drawn = createMemo(() =>
@@ -53,6 +56,7 @@ export function LineChart(
       onPointerMove={follow}
       onPointerLeave={() => setRead(-1)}
     >
+      {props.children}
       <For each={props.rules ?? []} keyed={false}>
         {(rule, i) => <line class={rule().class} x1="0" x2={props.width} y1={drawn().rules[i]} y2={drawn().rules[i]} />}
       </For>

@@ -283,6 +283,9 @@ components:
   pace-track:
     backgroundColor: "{colors.bar}"
     padding: "14px 16px"
+  gold-chart:
+    backgroundColor: "{colors.raise}"
+    padding: "12px 14px 10px"
   overlay:
     backgroundColor: "{colors.ground}"
     padding: "8px 10px"

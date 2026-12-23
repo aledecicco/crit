@@ -130,6 +130,7 @@ function EntryMark(props: { entry: Entry; version: string; skin: (slug: string) 
   };
   const glyph = (): IconName => {
     const m = props.entry.mark;
+    if (m.kind === "fight") return "fight";
     return m.kind === "objective" ? OBJECTIVE_ICON[m.objective] : "close";
   };
   return (

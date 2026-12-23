@@ -3,7 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { InsightsPage } from "./InsightsPage";
 import { catalog } from "./testing/fixtures";
-import { events, minute, own } from "./testing/timelines";
+import { events, kills, minute, own } from "./testing/timelines";
 import type { OwnGame, Timelines } from "./types";
 
 beforeEach(() => localStorage.clear());
@@ -24,6 +24,8 @@ function history(): OwnGame[] {
       win,
       me,
       events: [...events("ward", 2), ...events("assist", 12), ...(win ? [] : events("death", 3))],
+      // Each win has a fight won with the player in it; each loss one lost without them.
+      kills: win ? kills(600, [true, true, true], { mine: true }) : kills(600, [false, false, false]),
       ...thrown,
     });
   });
@@ -95,6 +97,10 @@ describe("InsightsPage", () => {
     expect(region("How you play").getByRole("img", { name: "Your play style" })).toBeTruthy();
     expect(tiles("How you play")[0]).toBe("Farming70100 is 10 CS a minute to 15:00");
 
+    expect(tiles("Your team's fights")).toEqual([
+      "Fights won with you in them, 20 of 20100%Better0% without you, 0 of 20",
+    ]);
+
     const thrown = region("Where the lead slipped").getByRole("listitem");
     expect(thrown.textContent).toMatch(
       /^Ahri[A-Z][a-z]{2} \d+−3,600gold, 4:00 to 7:00Led by 2,400 at 4:00Watch from 3:45$/,
@@ -143,6 +149,7 @@ describe("InsightsPage", () => {
       ["What wins your games", "true"],
       ["Habits that cost you", "true"],
       ["How you play", "true"],
+      ["Your team's fights", "true"],
       ["Where the lead slipped", "true"],
       ["Experiments", "true"],
     ]);

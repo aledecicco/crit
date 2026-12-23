@@ -373,9 +373,28 @@ pub struct PlayerTimeline {
     pub gold_lead: Vec<i64>,
     /// What the player did and what happened around them, in order.
     pub events: Vec<TimelineEvent>,
+    /// Every champion killed in the game, in order. `None` in timelines kept before kills were.
+    #[serde(default)]
+    pub kills: Option<Vec<TeamKill>>,
     /// The badges the player earned in the game. `None` in timelines kept before badges existed.
     #[serde(default)]
     pub badges: Option<Vec<Badge>>,
+}
+
+/// One champion killed in a game, as the running game's kill feed and Riot's record both tell it.
+/// `at` is milliseconds since the game started.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TeamKill {
+    pub at: u64,
+    /// Whether the one killed was on the enemy team: a kill for the player's team.
+    pub ours: bool,
+    /// Whether the player killed, helped or died.
+    pub mine: bool,
+    /// Everyone in it, each by a number that is theirs for the whole game: the one killed, who
+    /// killed them when a champion did, and who helped.
+    pub who: Vec<u8>,
+    /// Where on the map it was. `None` from the running game, which does not say.
+    pub spot: Option<[i32; 2]>,
 }
 
 /// Something rare a player did in a game, read from Riot's record of it.
@@ -575,11 +594,18 @@ pub enum TimelineEvent {
         at: u64,
         monster: String,
         ours: bool,
+        /// Which dragon, as match-v5 names it: `FIRE_DRAGON`, `ELDER_DRAGON`. `None` for another
+        /// monster, and in timelines kept before dragons were told apart.
+        #[serde(default)]
+        dragon: Option<String>,
     },
     /// A tower or inhibitor, and whether the player's team took it.
     Building {
         at: u64,
         ours: bool,
+        /// An inhibitor, not a tower. `false` in timelines kept before the two were told apart.
+        #[serde(default)]
+        inhibitor: bool,
     },
 }
 

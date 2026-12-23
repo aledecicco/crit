@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
+import { FIGHT_GAP } from "./fights";
 import { against, timeline } from "./liveMoments";
 import { liveView } from "./testing/fixtures";
+import { kills } from "./testing/timelines";
 import type { LiveTrack, Objective } from "./types";
 
 const name = (slug: string) => (slug === "MonkeyKing" ? "Wukong" : slug);
@@ -15,7 +17,7 @@ describe("timeline", () => {
       [480, "item", "Built Luden's Echo"],
       [420, "theirs", "Lost 3 voidgrubs"],
       [330, "theirs", "Killed by Wukong", "Caught by 2"],
-      [300, "ours", "Took Ocean Dragon", "Stolen"],
+      [300, "ours", "Stole Ocean Dragon"],
       [260, "ours", "Assist on Wukong"],
       [200, "ours", "Killed Wukong"],
     ]);
@@ -38,6 +40,56 @@ describe("timeline", () => {
     const keys = (all: typeof entries) => all.filter((e) => e.tone !== "item").map((e) => e.key);
     expect(keys(later)).toEqual(keys(entries));
     expect(new Set(keys(entries)).size).toBe(8);
+  });
+
+  test("tells each fight once it is over, at its last kill, with the kills of each side", () => {
+    const fought = [
+      ...kills(300, [true, true, false, true]),
+      ...kills(400, [false, false, false]),
+      ...kills(500, [true, false, true, false]),
+    ];
+    const view = liveView({ at: 504 + FIGHT_GAP / 1000 + 1, feed: [], deaths: [], built: [], kills: fought });
+    const lines = timeline(view, name);
+    expect(lines.map((l) => [l.at, l.tone, l.text, l.mark.kind, l.key])).toEqual([
+      [503, "even", "Fight 2 for 2", "fight", "fight 500000"],
+      [402, "theirs", "Lost a fight 0 for 3", "fight", "fight 400000"],
+      [303, "ours", "Won a fight 3 for 1", "fight", "fight 300000"],
+    ]);
+    // A fight may not be over while another kill could still join it.
+    const during = timeline({ ...view, at: 503 + FIGHT_GAP / 1000 }, name);
+    expect(during.map((l) => l.text)).toEqual(["Lost a fight 0 for 3", "Won a fight 3 for 1"]);
+    expect(timeline({ ...view, mode: "aram" }, name), "a game without lanes is one long fight").toEqual([]);
+  });
+
+  test("says a steal as one from either side, and names the dragon that gave a team its soul", () => {
+    const taken = (at: number, objective: Objective, ours: boolean, stolen = false) =>
+      ({ kind: "objective", at, objective, ours, stolen, count: 1 }) as const;
+    const view = liveView({
+      deaths: [],
+      built: [],
+      feed: [
+        taken(300, "infernal_dragon", true),
+        taken(600, "cloud_dragon", true),
+        taken(700, "baron", false, true),
+        taken(900, "ocean_dragon", true),
+        taken(1200, "ocean_dragon", false),
+        taken(1500, "ocean_dragon", true, true),
+        taken(1800, "elder_dragon", true),
+        taken(2100, "ocean_dragon", true),
+      ],
+    });
+    expect(timeline(view, name).map((l) => [l.at, l.tone, l.text, ...l.calls])).toEqual([
+      [2100, "ours", "Took Ocean Dragon"],
+      [1800, "ours", "Took Elder Dragon"],
+      [1500, "ours", "Stole Ocean Dragon", "Ocean Soul"],
+      [1200, "theirs", "Lost Ocean Dragon"],
+      [900, "ours", "Took Ocean Dragon"],
+      [700, "theirs", "Baron stolen"],
+      [600, "ours", "Took Cloud Dragon"],
+      [300, "ours", "Took Infernal Dragon"],
+    ]);
+    const unnamed = liveView({ deaths: [], built: [], feed: [1, 2, 3, 4].map((at) => taken(at, "dragon", false)) });
+    expect(timeline(unnamed, name)[0]?.calls).toEqual(["Dragon Soul"]);
   });
 
   test("tells each enemy's power spikes on their side: a legendary built, an ultimate come or grown", () => {

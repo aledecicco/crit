@@ -6,9 +6,9 @@
 use std::path::{Path, PathBuf};
 
 use crit_types::badges::{self, Feats};
-use crit_types::{Badge, GameMode, Role, Spread};
+use crit_types::{Badge, GameMode, Role, Spread, TeamKill};
 use lcu::identity::Identity;
-use lcu::live::{DeathEvent, Kills, LiveGame};
+use lcu::live::{DeathEvent, Kills, LiveGame, Moment};
 use lcu::scoreboard::Teams;
 use serde::{Deserialize, Serialize};
 
@@ -81,6 +81,15 @@ pub struct GameRecord {
     /// record of the game. `None` for games recorded before Crit kept them.
     #[serde(default)]
     pub kills: Option<Kills>,
+    /// The kill feed from the player's side as the game left it: their takedowns and every
+    /// objective with the team that took it and whether it was stolen, which Riot's record of a
+    /// game does not place. `None` for games recorded before Crit kept it.
+    #[serde(default)]
+    pub feed: Option<Vec<Moment>>,
+    /// Every champion killed in the game with who was in each kill, for its fights without Riot's
+    /// record of the game. `None` for games recorded before Crit kept them.
+    #[serde(default)]
+    pub team_kills: Option<Vec<TeamKill>>,
     /// The badges the game itself proved as it was played (`crit_types::badges::PROVABLE`), in the
     /// order badges show. `None` for games recorded before Crit read them.
     #[serde(default)]
@@ -198,6 +207,8 @@ pub struct Tape {
     clear: ClearTimer,
     teams: Option<Teams>,
     kills: Option<Kills>,
+    feed: Vec<Moment>,
+    team_kills: Vec<TeamKill>,
     feats: Feats,
 }
 
@@ -249,6 +260,13 @@ impl Tape {
         self.won = game.won.or(self.won);
         self.teams = Some(game.teams.clone());
         self.kills = Some(game.my_kills.clone());
+        // The kill feed starts over when the game is rejoined: the longer telling is kept.
+        if game.feed.len() >= self.feed.len() {
+            self.feed.clone_from(&game.feed);
+        }
+        if game.kills.len() >= self.team_kills.len() {
+            self.team_kills.clone_from(&game.kills);
+        }
         self.feats = fold(self.feats, game.feats);
     }
 
@@ -279,6 +297,8 @@ impl Tape {
             player: ended.player,
             teams: self.teams,
             kills: self.kills,
+            feed: Some(self.feed),
+            team_kills: Some(self.team_kills),
             badges: Some(badges::proven(&Feats { won: self.won == Some(true), seconds, ..self.feats })),
             goal: ended.goal,
         })
@@ -732,6 +752,32 @@ pub mod tests {
         let mut older = saved;
         older.as_object_mut().unwrap().remove("kills");
         assert_eq!(serde_json::from_value::<GameRecord>(older).unwrap().kills, None, "a game kept before kills were");
+    }
+
+    #[test]
+    fn a_tape_keeps_the_feed_and_every_kill_and_the_longer_telling_when_the_game_is_rejoined() {
+        use lcu::live::Objective;
+        let stolen = Moment::Objective { at: 900, objective: Objective::Baron, ours: true, stolen: true, count: 1 };
+        let kill = |at| TeamKill { at, ours: true, mine: false, who: vec![6, 2], spot: None };
+        let mut tape = Tape::default();
+        let mut game = snapshot(1_000.0, 40, vec![]);
+        game.feed = vec![stolen.clone()];
+        game.kills = vec![kill(300_000), kill(302_000)];
+        tape.update(&game);
+        // Rejoined: the feed starts over, and tells less than was seen.
+        game.game_time = 1_100.0;
+        game.feed = vec![];
+        game.kills = vec![kill(1_050_000)];
+        tape.update(&game);
+
+        let kept = tape.finish(Ended { at: 1, ..Ended::default() }).unwrap();
+        assert_eq!(kept.feed, Some(vec![stolen]));
+        assert_eq!(kept.team_kills, Some(vec![kill(300_000), kill(302_000)]));
+        let mut older = serde_json::to_value(&kept).unwrap();
+        assert_eq!(older["feed"][0]["stolen"], true);
+        older.as_object_mut().unwrap().retain(|key, _| key != "feed" && key != "team_kills");
+        let older: GameRecord = serde_json::from_value(older).unwrap();
+        assert_eq!((older.feed, older.team_kills), (None, None), "a game kept before either was");
     }
 
     #[test]

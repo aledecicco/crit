@@ -443,6 +443,8 @@ function games(now: number, justEnded: boolean): GameRecord[] {
       first_clear: jungle ? [92, 118, 141, 168, 195, 221] : [],
       player: { puuid: "puuid-me", region: "EUW1" },
       teams: null,
+      feed: null,
+      team_kills: null,
       // What the game itself proved: the newest game was won after losing an inhibitor.
       badges: i === 0 && won ? [BADGES.inhibitor] : [],
       // The newest game met the CS goal, the third in a row, as the goal card says.
@@ -530,6 +532,8 @@ function history(now: number): GameRecord[] {
           first_clear: jungle ? [94, 120, 143, 171, 198, 226] : [],
           player: { puuid: "puuid-me", region: "EUW1" },
           teams: null,
+          feed: null,
+          team_kills: null,
           // Recorded before Crit read badges from the game or kept the goal with it.
           badges: null,
           goal: null,
@@ -563,6 +567,100 @@ const BADGES = {
 /** Skill points in the order a Q-max champion takes them, one a level. */
 const SKILL_SLOTS = [1, 2, 3, 1, 1, 4, 1, 2, 1, 2, 4, 2, 2, 3, 3, 4, 3, 3];
 
+/** What a made-up game's moments are drawn from: the same whatever list the game stands in. */
+const seed = (g: GameRecord) => (g.game_id ?? 0) % 1000;
+
+/**
+ * The newer games with what each showed as it was played: its kill feed, one monster in a few
+ * stolen, and every kill. The older ones were recorded before Crit kept either.
+ */
+function taped(records: GameRecord[]): GameRecord[] {
+  return records.map((g) => {
+    if ((g.game_id ?? 0) < 7_400_000_000) return g;
+    const all = beats(g, seed(g));
+    const feed = all.flatMap((b) =>
+      b.taken.flatMap((e): Moment[] => {
+        if (e.kind !== "monster" && e.kind !== "building") return [];
+        const objective =
+          e.kind === "building"
+            ? e.inhibitor
+              ? "inhibitor"
+              : "tower"
+            : e.monster === "DRAGON"
+              ? "infernal_dragon"
+              : "baron";
+        const stolen = e.kind === "monster" && noise(seed(g) + b.at) > 0.75;
+        return [{ kind: "objective", at: Math.round(e.at / 1000), objective, ours: e.ours, stolen, count: 1 }];
+      }),
+    );
+    return { ...g, feed, team_kills: all.flatMap((b) => b.kills.map((k) => ({ ...k, spot: null }))) };
+  });
+}
+
+/** A moment one team got the better of: a fight, and often an objective after it. */
+interface Beat {
+  /** Seconds. */
+  at: number;
+  ours: boolean;
+  /** Gold the moment was worth to the team that won it. */
+  gold: number;
+  kills: OwnGame["timeline"]["kills"] & object;
+  taken: OwnGame["timeline"]["events"];
+}
+
+/** A game's moments, every few minutes from the fifth: most go to the team that won. */
+function beats(g: GameRecord, n: number): Beat[] {
+  const found: Beat[] = [];
+  for (
+    let at = 300 + Math.round(noise(n) * 90), i = 0;
+    at < g.seconds - 90;
+    at += 150 + Math.round(noise(n + i) * 120)
+  ) {
+    i++;
+    const roll = noise(n * 7 + i);
+    const ours = (g.won ?? false) ? roll < 0.68 : roll < 0.36;
+    const size = noise(n * 13 + i);
+    const fight = size > 0.3;
+    const kills = fight
+      ? Array.from({ length: 3 + Math.floor(size * 3) }, (_, k) => ({
+          at: (at + k * 6) * 1000,
+          ours: k % 4 === 3 ? !ours : ours,
+          // The player is in every other fight.
+          mine: i % 2 === 0 && k === 0,
+          who: [1, 6],
+          spot: [7000, 7000] as [number, number],
+        }))
+      : [];
+    const after = (at + 35) * 1000;
+    const pick = noise(n * 17 + i);
+    const taken: Beat["taken"] =
+      pick < 0.3
+        ? []
+        : at > 1500 && pick > 0.85
+          ? [{ kind: "building", at: after, ours, inhibitor: true }]
+          : at > 1200 && pick > 0.7
+            ? [{ kind: "monster", at: after, monster: "BARON_NASHOR", ours }]
+            : pick > 0.5
+              ? [{ kind: "monster", at: after, monster: "DRAGON", ours, dragon: "FIRE_DRAGON" }]
+              : [{ kind: "building", at: after, ours }];
+    found.push({ at, ours, gold: Math.round(500 + size * 1400 + (taken.length > 0 ? 500 : 0)), kills, taken });
+  }
+  return found;
+}
+
+/** The player's team's gold minus the enemy's each minute: each moment's gold comes in over the two minutes after it. */
+function goldLead(g: GameRecord, n: number): number[] {
+  const all = beats(g, seed(g));
+  return g.cs.map((_, m) => {
+    const now = (m + 1) * 60;
+    const won = all.reduce(
+      (sum, b) => sum + (b.ours ? 1 : -1) * b.gold * Math.min(1, Math.max(0, (now - b.at) / 120)),
+      0,
+    );
+    return Math.round(won + Math.sin(m / 3 + n) * 150);
+  });
+}
+
 function events(g: GameRecord, n: number): OwnGame["timeline"]["events"] {
   const minutes = Math.floor(g.seconds / 60);
   const every = (step: number, from: number) =>
@@ -577,6 +675,7 @@ function events(g: GameRecord, n: number): OwnGame["timeline"]["events"] {
     ...g.deaths.map((d) => ({ kind: "death" as const, at: d.at * 1000, x: 0, y: 0, killer: null })),
     ...every(Math.round((g.won ? 85 : 105) + noise(n + 7) * 40), 100).map((at) => ({ kind: "ward" as const, at })),
     ...takedowns,
+    ...beats(g, seed(g)).flatMap((b) => b.taken),
     ...SKILL_SLOTS.slice(0, Math.min(18, minutes)).map((slot, i) => ({
       kind: "skill" as const,
       at: (i + 1) * 80_000,
@@ -614,11 +713,9 @@ function timelines(catalog: Catalog, records: GameRecord[]): OwnGame[] {
           x: 7000,
           y: 7000,
         })),
-        // Level at the start, as games are, then swinging around a lead that grows for the winner.
-        gold_lead: g.cs.map((_, m) =>
-          Math.round(Math.min(1, m / 8) * Math.sin(m / 4 + n) * 1800 + (g.won ? m * 120 : -m * 120)),
-        ),
+        gold_lead: goldLead(g, seed(g)),
         events: events(g, n),
+        kills: beats(g, seed(g)).flatMap((b) => b.kills),
         // A run of four Ninja Recalls and two Plant Yeets up to the latest game, and a shelf of others.
         badges: [
           ...(n % 7 === 0 ? [BADGES.matrix] : []),
@@ -1016,6 +1113,22 @@ const SCRIPT: Moment[] = [
   { kind: "objective", at: 1475, objective: "tower", ours: true, stolen: false, count: 1 },
   { kind: "objective", at: 1560, objective: "elder_dragon", ours: false, stolen: false, count: 1 },
 ];
+/** Every kill of the made-up game, in seconds with whose it was: three fights among them. */
+const KILLS: [at: number, ours: boolean][] = [
+  [204, true],
+  [290, true],
+  [432, false],
+  [605, true],
+  [609, true],
+  [612, false],
+  [615, true],
+  [853, false],
+  [860, false],
+  [866, false],
+  [1065, true],
+  ...[1160, 1162, 1164, 1167, 1170].map((at): [number, boolean] => [at, true]),
+  [1390, false],
+];
 const DEATHS: Death[] = [
   { at: 432, killer: "Kindred", killer_level: 7, level: 5, enemies: 2, unspent_gold: 640 },
   { at: 860, killer: "Zed", killer_level: 11, level: 9, enemies: 1, unspent_gold: 1450 },
@@ -1108,6 +1221,13 @@ function liveView(at: number): LiveView {
     },
     pace: { cs: track(cs, mark.cs), gold: track(gold, mark.gold) },
     feed,
+    kills: KILLS.filter(([at]) => at <= t).map(([at, ours]) => ({
+      at: at * 1000,
+      ours,
+      mine: true,
+      who: [1, 6],
+      spot: null,
+    })),
     built: path.flatMap((s) => (s.at === null ? [] : [{ at: s.at, item: s.item }])),
     deaths,
     badges: t >= 1170 ? [{ id: "penta", title: "Penta", description: "A pentakill" }] : [],
@@ -1594,7 +1714,7 @@ export async function installPreview() {
     if (!duelling || !first.teams) return all;
     return [{ ...first, won: true, goal: null, teams: [one(first.teams[0]), one(first.teams[1])] }, ...rest];
   };
-  let records = latest(withTeams([...games(now, phase === "after"), ...older]));
+  let records = taped(latest(withTeams([...games(now, phase === "after"), ...older])));
   if (form === "cold" || form === "warm") records = coldStarts(records);
   const played: Record<string, boolean[]> = {
     steady: [true],
@@ -1918,7 +2038,7 @@ export async function installPreview() {
 
   const setPhase = async (next: Phase) => {
     phase = next;
-    if (next === "after") records = latest(withTeams([...games(Date.now(), true), ...older]));
+    if (next === "after") records = taped(latest(withTeams([...games(Date.now(), true), ...older])));
     await emit("champ-select", next === "draft" ? select(null) : null);
     await emit("live-game", next === "game" ? players() : null);
     await emit("live-view", next === "game" ? viewAt(gameAt) : null);

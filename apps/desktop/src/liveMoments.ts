@@ -1,14 +1,18 @@
+import { FIGHT_GAP, fights, winner } from "./fights";
+import { hasLanes } from "./modes";
 import { verdict } from "./review";
+import { SOUL_DRAGONS } from "./story";
 import type { Item, LiveTrack, LiveView, Moment, Objective } from "./types";
 
-/** Whose moment a line of the timeline is: the player's side, the enemy's, or an item. */
-export type Tone = "ours" | "theirs" | "item";
+/** Whose moment a line of the timeline is: the player's side, the enemy's, an item, or a fight neither side won. */
+export type Tone = "ours" | "theirs" | "item" | "even";
 
 /** What a line of the timeline shows beside its words. */
 export type Mark =
   | { kind: "champion"; slug: string }
   | { kind: "item"; item: Item }
   | { kind: "objective"; objective: Objective }
+  | { kind: "fight" }
   | { kind: "executed" };
 
 /** One line of the live timeline. */
@@ -59,16 +63,41 @@ export const OBJECTIVE_ICON: Record<Objective, "tower" | "inhibitor" | "monster"
   dragon: "monster",
 };
 
-/** One line of the kill feed as a line of the timeline. */
-function fromFeed(m: Moment, name: (slug: string) => string): Entry {
+/** The soul each elemental dragon gives the team that takes its fourth; a dragon of no known element gives one unnamed. */
+const SOUL: Partial<Record<Objective, string>> = {
+  cloud_dragon: "Cloud Soul",
+  infernal_dragon: "Infernal Soul",
+  ocean_dragon: "Ocean Soul",
+  mountain_dragon: "Mountain Soul",
+  hextech_dragon: "Hextech Soul",
+  chemtech_dragon: "Chemtech Soul",
+  dragon: "Dragon Soul",
+};
+
+/** The dragons that gave a team its soul: the fourth elemental dragon each team took, by its place in the feed. */
+function souls(feed: Moment[]): Set<Moment> {
+  const taken = { ours: 0, theirs: 0 };
+  return new Set(
+    feed.filter(
+      (m) => m.kind === "objective" && SOUL[m.objective] && ++taken[m.ours ? "ours" : "theirs"] === SOUL_DRAGONS,
+    ),
+  );
+}
+
+/** One line of the kill feed as a line of the timeline; `soul` when it is the dragon that gave its team the soul. */
+function fromFeed(m: Moment, name: (slug: string) => string, soul: boolean): Entry {
   if (m.kind === "objective") {
+    const what = TAKEN[m.objective](m.count);
+    const took = m.stolen ? `Stole ${what}` : `Took ${what}`;
+    // A steal reads as one from either side: what was theirs to take went to the other team.
+    const lost = m.stolen ? `${what.replace(/^./, (first) => first.toUpperCase())} stolen` : `Lost ${what}`;
     return {
       key: `${m.objective} ${m.at} ${m.ours}`,
       at: m.at,
       tone: m.ours ? "ours" : "theirs",
       mark: { kind: "objective", objective: m.objective },
-      text: `${m.ours ? "Took" : "Lost"} ${TAKEN[m.objective](m.count)}`,
-      calls: m.stolen ? ["Stolen"] : [],
+      text: m.ours ? took : lost,
+      calls: soul ? [SOUL[m.objective] ?? ""] : [],
     };
   }
   const multikill = m.kind === "kill" ? MULTIKILL[m.streak] : undefined;
@@ -82,13 +111,36 @@ function fromFeed(m: Moment, name: (slug: string) => string): Entry {
   };
 }
 
+const FOUGHT = { ours: "Won a fight", theirs: "Lost a fight", even: "Fight" } as const;
+
+/**
+ * The fights that are over, each at its last kill with the kills of each side, the player's first.
+ * A fight is over once nobody has died for as long as a fight waits for its next kill, so its line
+ * comes that long after it ends. A game without lanes is one long fight and gets none.
+ */
+function fought(view: LiveView): Entry[] {
+  if (!hasLanes(view.mode)) return [];
+  return fights(view.kills)
+    .filter((fight) => fight.end + FIGHT_GAP < view.at * 1000)
+    .map((fight) => ({
+      key: `fight ${fight.at}`,
+      at: Math.floor(fight.end / 1000),
+      tone: winner(fight),
+      mark: { kind: "fight" },
+      text: `${FOUGHT[winner(fight)]} ${fight.ours} for ${fight.theirs}`,
+      calls: [],
+    }));
+}
+
 /**
  * The game so far as one timeline, newest first: the player's kills, assists and deaths, every
- * objective with the side that took it, each item they finished, and each enemy's power spikes. Lines of the same second come
- * latest first too.
+ * objective with the side that took it, a steal said as one and the dragon that gave a soul named for
+ * it, each fight once it is over, each item they finished, and
+ * each enemy's power spikes. Lines of the same second come latest first too.
  */
 export function timeline(view: LiveView, name: (slug: string) => string): Entry[] {
-  const feed = view.feed.map((m) => fromFeed(m, name));
+  const given = souls(view.feed);
+  const feed = view.feed.map((m) => fromFeed(m, name, given.has(m)));
   const deaths = view.deaths.map(
     (d): Entry => ({
       key: `death ${d.at}`,
@@ -120,7 +172,7 @@ export function timeline(view: LiveView, name: (slug: string) => string): Entry[
       calls: s.item ? [] : [s.level === 6 ? "Ultimate" : "Ultimate up"],
     }),
   );
-  return [...feed, ...deaths, ...built, ...spikes]
+  return [...feed, ...fought(view), ...deaths, ...built, ...spikes]
     .map((e, order) => ({ e, order }))
     .toSorted((a, b) => b.e.at - a.e.at || b.order - a.order)
     .map(({ e }) => e);

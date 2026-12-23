@@ -2,7 +2,7 @@
 //! game runs. Reads what the overlay needs about the local player.
 
 use crit_types::badges::{ASSISTS_IN_A_ROW, Feats};
-use crit_types::{Ability, GameMode, RiotId, Role};
+use crit_types::{Ability, GameMode, RiotId, Role, TeamKill};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -50,6 +50,8 @@ pub struct LiveGame {
     pub feats: Feats,
     /// The kill feed's takedowns by the local player and every objective taken, oldest first.
     pub feed: Vec<Moment>,
+    /// Every champion killed so far as the kill feed told it, oldest first.
+    pub kills: Vec<TeamKill>,
     /// The runes the local player wears; `None` when the game does not say.
     pub runes: Option<Runes>,
 }
@@ -66,7 +68,7 @@ pub struct Runes {
 }
 
 /// A line of the kill feed, from the local player's side. Their deaths are `LiveGame::my_deaths`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Moment {
     /// The local player killed `victim`, a champion. `streak` is the multikill it made, from 2 for
@@ -80,7 +82,7 @@ pub enum Moment {
 }
 
 /// What the kill feed says was taken: an epic monster, a tower or an inhibitor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Objective {
     Tower,
@@ -632,6 +634,7 @@ pub fn read(data: &Value) -> Result<Snapshot, ParseError> {
         my_kills: my_kills(&events, &raw.all_players, me),
         feats: feats(&events, &raw.all_players, me, won, raw.game_data.game_time),
         feed: feed(&events, &raw.all_players, me),
+        kills: kills(&events, &raw.all_players, me),
         won,
         players,
         teams: ["ORDER", "CHAOS"].map(|side| {
@@ -855,6 +858,37 @@ pub fn whole(time: f64) -> u32 {
     #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "game time is positive and small")]
     let at = time.max(0.0) as u32;
     at
+}
+
+/// Every champion killed, with who the kill feed named in it. A killer that is no champion, a
+/// turret or a monster, is left out of who.
+fn kills(events: &[RawEvent], players: &[RawPlayer], me: &RawPlayer) -> Vec<TeamKill> {
+    let number = |name: &str| {
+        let at = players.iter().position(|p| named(players, name).is_some_and(|n| n.riot_id == p.riot_id))?;
+        u8::try_from(at + 1).ok()
+    };
+    let mine = number(&me.riot_id);
+    events
+        .iter()
+        .filter_map(|e| {
+            let RawEvent::ChampionKill { time, killer, victim, assisters } = e else { return None };
+            let died = named(players, victim)?;
+            let who: Vec<u8> = [victim, killer].into_iter().chain(assisters).filter_map(|name| number(name)).collect();
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "game time is positive and small"
+            )]
+            let at = (time.max(0.0) * 1000.0) as u64;
+            Some(TeamKill {
+                at,
+                ours: died.team != me.team,
+                mine: mine.is_some_and(|m| who.contains(&m)),
+                who,
+                spot: None,
+            })
+        })
+        .collect()
 }
 
 /// Voidgrubs one team takes within this many seconds of the first make one line of the feed.
@@ -1388,6 +1422,30 @@ mod tests {
         data["allPlayers"][0]["summonerSpells"]["summonerSpellTwo"]["rawDisplayName"] =
             "GeneratedTip_SummonerSpell_SummonerSmite_DisplayName".into();
         assert_eq!(parse(&data).unwrap().feats.smiteless_steals, 0, "a jungler's steal may be Smite's");
+    }
+
+    #[test]
+    fn every_kill_is_kept_with_who_was_in_it_and_whose_it_was() {
+        let at = |mut event: serde_json::Value, time: f64| {
+            event["EventTime"] = time.into();
+            event
+        };
+        let events = [
+            at(kill("Myself", "Foe", &["Friend"]), 300.4),
+            at(kill("Foe", "Friend", &[]), 305.0),
+            at(kill("Turret_TOrder_L1", "Foe", &[]), 310.0),
+            at(kill("Foe", "Nobody", &[]), 311.0),
+        ];
+        let kill = |at, ours, mine, who: &[u8]| TeamKill { at, ours, mine, who: who.to_vec(), spot: None };
+        assert_eq!(
+            parse(&feed(&events)).unwrap().kills,
+            [
+                kill(300_400, true, true, &[3, 1, 2]),
+                kill(305_000, false, false, &[2, 3]),
+                kill(310_000, true, false, &[3]),
+            ],
+            "the one killed first, a turret's kill names nobody else, a kill of nobody known is left out"
+        );
     }
 
     #[test]

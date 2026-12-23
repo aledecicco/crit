@@ -114,6 +114,7 @@ mod tests {
             opponent: vec![],
             gold_lead: vec![],
             events,
+            kills: None,
             badges: None,
         }
     }

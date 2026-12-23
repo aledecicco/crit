@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
-use crit_types::{Badge, Benchmark, GameMode, RankFilter, Spread, badges};
+use crit_types::{Badge, Benchmark, GameMode, RankFilter, Spread, TeamKill, badges};
 use lcu::live::{LiveGame, Moment};
 use serde::Serialize;
 use tauri::{Emitter, Manager};
@@ -33,6 +33,8 @@ pub struct LiveView {
     pub pace: Pace,
     /// The kill feed from the player's side, oldest first. Their deaths are `deaths`.
     pub feed: Vec<Moment>,
+    /// Every champion killed so far, oldest first: what the game's fights are read from.
+    pub kills: Vec<TeamKill>,
     /// Each finished item the player holds that they got while Crit watched, oldest first.
     pub built: Vec<Built>,
     /// Each death so far, as the after-game review keeps them.
@@ -248,6 +250,7 @@ impl Screen {
                 gold: track(points(|m| m.1, self.earned), benchmark.map(|b| b.gold.as_slice())),
             },
             feed: game.feed.clone(),
+            kills: game.kills.clone(),
             built,
             deaths: self.deaths.clone(),
             badges: badges::secured(&game.feats),
@@ -562,6 +565,7 @@ mod tests {
             my_deaths: vec![death.clone()],
             feats: Feats { pentas: 1, deaths: 0, seconds: 1_300, ..Feats::default() },
             feed: vec![Moment::Objective { at: 300, objective: Objective::Tower, ours: true, stolen: false, count: 1 }],
+            kills: vec![TeamKill { at: 250_000, ours: true, mine: false, who: vec![6, 2], spot: None }],
             ..at(401.0, 1_450, &[])
         };
         game.teams[0].players.push(history::tests::line("Zed", 9));
@@ -580,6 +584,7 @@ mod tests {
         let badges: Vec<_> = view.badges.iter().map(|b| b.id.as_str()).collect();
         assert_eq!(badges, ["penta"], "Immortal waits for the end");
         assert_eq!(view.feed, game.feed);
+        assert_eq!(view.kills, game.kills);
         assert_eq!((view.path, view.next), (vec![], None), "no build to follow");
     }
 
@@ -699,6 +704,7 @@ mod tests {
             score: Score { level: 1, kills: 0, deaths: 0, assists: 0, cs: 0, vision: 0, gold: 0 },
             pace: Pace { cs: track(), gold: track() },
             feed: vec![],
+            kills: vec![],
             built: vec![],
             deaths: vec![],
             badges: vec![],

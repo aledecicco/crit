@@ -585,6 +585,8 @@ export interface LiveView {
   pace: { cs: LiveTrack; gold: LiveTrack };
   /** Oldest first. */
   feed: Moment[];
+  /** Every champion killed so far, oldest first: what the game's fights are read from. */
+  kills: TeamKill[];
   /** Each finished item the player holds that they got while Crit watched, oldest first. */
   built: { at: number; item: Item }[];
   /** Each death so far, oldest first. */
@@ -955,6 +957,10 @@ export interface GameRecord {
    * The badges the game itself proved as it was played, the few its scoreboard and kill feed can
    * show; null for games recorded before Crit read them.
    */
+  /** The kill feed from the player's side as the game left it; null for games recorded before Crit kept it. */
+  feed: Moment[] | null;
+  /** Every champion killed in the game with who was in each kill; null for games recorded before Crit kept them. */
+  team_kills: TeamKill[] | null;
   badges: Badge[] | null;
   /** How the focus goal went; null without a goal, in a game too short to count, or one recorded before Crit kept it. */
   goal: GoalResult | null;
@@ -1054,8 +1060,27 @@ export type TimelineEvent =
   | { kind: "kill" | "assist"; at: number; x: number; y: number }
   | { kind: "death"; at: number; x: number; y: number; killer: ChampionId | null }
   | { kind: "ward" | "ward_kill"; at: number }
-  | { kind: "monster"; at: number; monster: string; ours: boolean }
-  | { kind: "building"; at: number; ours: boolean };
+  /**
+   * `dragon` is which dragon, as match-v5 names it (FIRE_DRAGON, ELDER_DRAGON), where the record
+   * says; `stolen` is set from what Crit saw in the game, since Riot's record does not place a steal.
+   */
+  | { kind: "monster"; at: number; monster: string; ours: boolean; dragon?: string | null; stolen?: boolean }
+  /** A tower, or an inhibitor; timelines kept before the two were told apart say neither. */
+  | { kind: "building"; at: number; ours: boolean; inhibitor?: boolean };
+
+/** One champion killed in a game, as the running game's kill feed and Riot's record both tell it. */
+export interface TeamKill {
+  /** Milliseconds since the game started. */
+  at: number;
+  /** A kill for the player's team. */
+  ours: boolean;
+  /** Whether the player killed, helped or died. */
+  mine: boolean;
+  /** Everyone in it, each by a number that is theirs for the whole game. */
+  who: number[];
+  /** Where on the map; null from the running game, which does not say. */
+  spot: [x: number, y: number] | null;
+}
 
 /** One of the player's games from match-v5, minute by minute and event by event. */
 export interface PlayerTimeline {
@@ -1073,6 +1098,8 @@ export interface PlayerTimeline {
   /** The player's team's gold minus the enemy's, each minute. */
   gold_lead: number[];
   events: TimelineEvent[];
+  /** Every champion killed in the game; null in timelines kept before kills were. */
+  kills: TeamKill[] | null;
   /** Badges earned in the game; null in timelines kept before badges existed. */
   badges: Badge[] | null;
 }

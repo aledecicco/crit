@@ -8,6 +8,7 @@ import { openConstruction } from "./construction";
 import { GameHighlights, GameReview } from "./GameReview";
 import { catalog } from "./testing/fixtures";
 import { death, game } from "./testing/games";
+import { kills } from "./testing/timelines";
 import type { Badge, GameRecord, ReplayOpened, ReplayStep } from "./types";
 
 afterEach(async () => {
@@ -83,7 +84,13 @@ describe("GameReview", () => {
 
   test("explains each death and opens the replay just before it", async () => {
     const { watched } = serve();
-    review(game({ deaths: [death({ at: 405, enemies: 3 }), death({ at: 900, enemies: 2, unspent_gold: 2100 })] }));
+    review(
+      game({
+        deaths: [death({ at: 405, enemies: 3 }), death({ at: 900, enemies: 2, unspent_gold: 2100 })],
+        // The first death opened a fight the team went on to lose.
+        team_kills: kills(405, [false, false, true, false]),
+      }),
+    );
 
     const shown = await screen.findByRole("region", { name: "Game review" });
     expect(shown.querySelector("h3")?.textContent).toBe("Ahri vs Wukong Win · 30:34");
@@ -93,8 +100,12 @@ describe("GameReview", () => {
       .filter((li) => li.parentElement?.className === "deaths");
     expect(deaths.map((d) => d.querySelector(".time")?.textContent)).toEqual(["6:45", "15:00"]);
     expect(deaths[1]?.textContent).toContain("2,100 gold unspent");
+    expect(deaths.map((d) => d.querySelector(".causes .fight")?.textContent ?? null)).toEqual([
+      "Your team then lost a fight, 1 for 3",
+      null,
+    ]);
 
-    fireEvent.click(within(shown).getByRole("button", { name: "Watch from 6:30" }));
+    fireEvent.click(within(deaths[0] as HTMLElement).getByRole("button", { name: "Watch from 6:30" }));
     expect(await screen.findByText("Playing from 6:30")).toBeTruthy();
     expect(watched).toEqual([{ gameId: 42, at: 405 }]);
   });
