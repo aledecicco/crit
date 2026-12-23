@@ -57,7 +57,7 @@ describe("GroupsPage", () => {
     ]);
 
     expect(card.querySelector(".lineups")?.textContent).toBe("Played more than once2–1Ahri, Wukong");
-    expect(card.querySelector(".best")?.textContent).toBe("Best here: your Ahri 3–2, Mako's Wukong 3–1.");
+    expect(card.querySelector(".plays .tag")).toBeNull();
 
     await user.click(getByRole("button", { name: "Name it" }));
     await user.type(getByLabelText("Group name"), "Thursdays");
@@ -118,6 +118,19 @@ describe("GroupsPage", () => {
     (await findByRole("button", { name: "You" })).click();
     expect(opened).toEqual(["Mako#EUW", "Me#EUW"]);
     expect(queryByRole("button", { name: "Ghost" })).toBeNull();
+  });
+
+  it("marks a member's best champion among the ones they play", async () => {
+    const group = found(null);
+    group.groups[0]?.members[1]?.champions.push({ champion: 103, games: 5, wins: 5 });
+    mockIPC(() => group);
+    const { findByRole } = render(() => <GroupsPage catalog={catalog} />);
+    const card = await findByRole("region");
+    expect([...card.querySelectorAll(".plays li")].map((li) => li.textContent)).toEqual([
+      "Ahri3–2",
+      "Wukong3–1",
+      "AhriBest5–0",
+    ]);
   });
 
   it("shows no groups when the match history cannot be read", async () => {

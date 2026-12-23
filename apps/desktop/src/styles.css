@@ -5650,6 +5650,16 @@ tbody tr:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A name that opens its player is the same name, underlined under the pointer. */
+.group button.player {
+  align-self: flex-start;
+  max-width: 100%;
+  color: inherit;
+  font-family: inherit;
+  font-weight: inherit;
+  text-align: left;
+  text-transform: inherit;
+}
 .group .plays {
   margin: 0;
   padding: 4px 12px 6px;
@@ -5707,11 +5717,15 @@ tbody tr:hover {
 .group .lineups span {
   margin-left: 10px;
 }
-.group .best {
-  margin: 16px 0 0;
+/* A player's best champion here: its record at full strength under a small tag. */
+.group .plays .best .wl {
+  color: var(--text);
 }
-.group .shape {
-  color: var(--dim);
+.group .plays .tag {
+  color: var(--blue-ink);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
 }
 /* Five side by side set what they play a size down, so a long champion name still reads whole. */
 .group .roster:has(> :nth-child(5)) .plays {
