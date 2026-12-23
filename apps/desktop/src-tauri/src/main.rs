@@ -1086,7 +1086,8 @@ async fn accept_match() -> Result<(), Error> {
 
 /// Declines the match found, on the player's click.
 #[tauri::command]
-async fn decline_match() -> Result<(), Error> {
+async fn decline_match(handle: tauri::AppHandle) -> Result<(), Error> {
+    change_armed(&handle, |armed| armed.accept = false);
     Ok(lcu::lobby::decline(&client_rest().await?).await?)
 }
 
@@ -1156,8 +1157,8 @@ async fn lock_armed(handle: &tauri::AppHandle, select: Option<&ChampSelect>) {
 const ACCEPT_POLL: Duration = Duration::from_secs(1);
 const ACCEPT_FRESH: Duration = Duration::from_secs(5);
 
-/// Accepts the match found while the player has that armed, once, for the app's life. The client
-/// is asked nothing while nothing is armed.
+/// Accepts each match found while the player has that armed, until the search ends, for the app's
+/// life. The client is asked nothing while nothing is armed.
 fn follow_armed_accept(handle: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut since: Option<tokio::time::Instant> = None;
@@ -1180,7 +1181,7 @@ fn follow_armed_accept(handle: tauri::AppHandle) {
                     Err(e) => tracing::warn!("armed: could not accept the match found: {e}"),
                 }
             }
-            if answer != armed::Accept::Wait {
+            if answer == armed::Accept::Off {
                 change_armed(&handle, |armed| armed.accept = false);
             }
         }

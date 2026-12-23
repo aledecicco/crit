@@ -1,6 +1,6 @@
-//! What the player armed by a click, each for one use: accepting the match of the search they are
-//! in, and locking in a ban or a pick in the champion select they are in. Every one starts off,
-//! goes off once used or once it can no longer be used, and none is kept between runs.
+//! What the player armed by a click: accepting the matches of the search they are in, for as long
+//! as it lasts, and locking in a ban or a pick in the champion select they are in, each once. Every
+//! one starts off, goes off once it can no longer be used, and none is kept between runs.
 
 use std::sync::{Mutex, PoisonError};
 
@@ -11,7 +11,7 @@ use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct Armed {
-    /// Accept the match this search finds.
+    /// Accept every match this search finds, until it ends.
     pub accept: bool,
     /// The champion to ban when the player's ban comes up.
     pub ban: Option<ChampionId>,
@@ -26,11 +26,11 @@ pub struct Armed {
 /// What an armed accept does at a look at the queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Accept {
-    /// Still searching.
+    /// Still searching, or the match is answered and the other players have yet to.
     Wait,
     /// A match waits for the player's answer.
     Now,
-    /// The search is over without a match to answer, or the player answered it themself.
+    /// The search is over: stopped, left, or in its game.
     Off,
 }
 
@@ -41,7 +41,7 @@ impl Armed {
     pub const fn on_queue(phase: Option<Phase>, fresh: bool) -> Accept {
         match phase {
             Some(Phase::ReadyCheck) => Accept::Now,
-            Some(Phase::Searching) => Accept::Wait,
+            Some(Phase::Searching | Phase::Accepted) => Accept::Wait,
             Some(Phase::Idle | Phase::Lobby) | None if fresh => Accept::Wait,
             _ => Accept::Off,
         }
@@ -125,10 +125,11 @@ mod tests {
     }
 
     #[test]
-    fn an_armed_accept_answers_the_match_of_its_search_and_no_other() {
+    fn an_armed_accept_answers_every_match_of_its_search_and_no_other() {
         assert_eq!(Armed::on_queue(Some(Phase::Searching), false), Accept::Wait);
         assert_eq!(Armed::on_queue(Some(Phase::ReadyCheck), false), Accept::Now);
-        for over in [Phase::Idle, Phase::Lobby, Phase::Accepted, Phase::Playing, Phase::InGame] {
+        assert_eq!(Armed::on_queue(Some(Phase::Accepted), false), Accept::Wait, "another player may decline");
+        for over in [Phase::Idle, Phase::Lobby, Phase::Playing, Phase::InGame] {
             assert_eq!(Armed::on_queue(Some(over), false), Accept::Off, "{over:?}");
         }
         assert_eq!(Armed::on_queue(None, false), Accept::Off, "the client closed");
@@ -140,7 +141,6 @@ mod tests {
             assert_eq!(Armed::on_queue(early, true), Accept::Wait, "{early:?}");
         }
         assert_eq!(Armed::on_queue(Some(Phase::InGame), true), Accept::Off);
-        assert_eq!(Armed::on_queue(Some(Phase::Accepted), true), Accept::Off, "answered by hand");
     }
 
     #[test]
