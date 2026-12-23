@@ -53,8 +53,9 @@ function moments(s: Story): Moment[] {
  * between the teams as a chart with each team's fights and objectives under it, the lane at ten
  * minutes, the minutes the gold moved most with what happened in them, each other fight, a jump
  * into the replay from any of them, and the player's numbers beside their usual on the champion.
- * Riot's record of the game tells all of it; without the stats server, or until Riot has the game,
- * what the game showed as it was played tells its fights and objectives, with no gold and no lane.
+ * Riot's record of the game tells all of it. Until Riot has the game, what it showed as it was
+ * played tells its fights and objectives, with no gold and no lane; without the stats server the
+ * gold is drawn from those too, for any game.
  */
 export function GameStory(props: { game: GameRecord; name: (slug: string) => string; online?: boolean }) {
   const data = createMemo(() =>
@@ -63,7 +64,7 @@ export function GameStory(props: { game: GameRecord; name: (slug: string) => str
   const found = () => {
     const all = data()?.games ?? [];
     const own = all.find((g) => g.ended_at === props.game.ended_at);
-    const timeline = own ? withSteals(own.timeline, props.game) : recorded(props.game);
+    const timeline = own ? withSteals(own.timeline, props.game) : recorded(props.game, !props.online);
     if (!timeline) return null;
     const told = story(
       timeline,

@@ -54,6 +54,7 @@ describe("GameStory", () => {
   it("tells the fights and objectives the game showed when Riot's record of it is not there", async () => {
     const calls: unknown[] = [];
     mockIPC((cmd, args) => {
+      if (cmd === "timelines") return { available: true, games: [], missing: 1 };
       if (cmd === "watch_moment") {
         calls.push(args);
         return "watching";
@@ -70,7 +71,7 @@ describe("GameStory", () => {
       ],
       feed: [{ kind: "objective" as const, at: 630, objective: "baron" as const, ours: true, stolen: true, count: 1 }],
     };
-    const { getByRole } = render(() => <GameStory game={seen} name={name} />);
+    const { getByRole } = render(() => <GameStory game={seen} name={name} online />);
     const section = await waitFor(() => getByRole("region", { name: "How the game went" }));
     expect(section.querySelector(".story-summary")?.textContent).toBe(
       "Your team won 1 of the game's 3 fights, and you were in 1 of them. It lost 1 you were not in.",
@@ -113,10 +114,21 @@ describe("GameStory", () => {
     const { queryByRole } = render(() => (
       <>
         <GameStory game={record} name={name} online />
-        <GameStory game={record} name={name} />
       </>
     ));
     await Promise.resolve();
     expect(queryByRole("region", { name: "How the game went" })).toBeNull();
+  });
+
+  it("draws the gold of any recorded game from what it showed when there is no record to ask", async () => {
+    const seen = { ...record, seconds: 1800, won: true, team_kills: kills(600, [true, true, true], { mine: true }) };
+    const drawn = render(() => <GameStory game={seen} name={name} />);
+    const section = await waitFor(() => drawn.getByRole("region", { name: "How the game went" }));
+    expect(section.querySelector(".gold-graph .gold-lines")).not.toBeNull();
+    expect(section.querySelector(".gold-graph figcaption")).not.toBeNull();
+    drawn.unmount();
+    const old = render(() => <GameStory game={{ ...record, seconds: 1800 }} name={name} />);
+    const before = await waitFor(() => old.getByRole("region", { name: "How the game went" }));
+    expect(before.querySelector(".gold-graph .gold-lines")).not.toBeNull();
   });
 });

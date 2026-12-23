@@ -32,13 +32,61 @@ function events(game: GameRecord): TimelineEvent[] {
   return [...feed, ...deaths].sort((a, b) => a.at - b.at);
 }
 
+/** What each thing a team took is worth to it in gold, about. */
+const KILL = 300;
+const BUILDING = 550;
+const INHIBITOR = 250;
+const TAKEN: Record<string, number> = { BARON_NASHOR: 1500, RIFTHERALD: 300, DRAGON: 150, HORDE: 60 };
+
+/** Numbers from zero to one that are the same every time for one game. */
+function seeded(seed: number): () => number {
+  let state = seed >>> 0 || 1;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+/**
+ * The gold between the teams each minute, drawn from what the game showed: every kill, building
+ * and monster moves it toward the team that took it, and the farm between them drifts toward the
+ * team that won.
+ */
+function drawnGold(game: GameRecord, found: TimelineEvent[]): number[] {
+  const side = (ours: boolean) => (ours ? 1 : -1);
+  const kills =
+    game.team_kills?.map((k) => ({ at: k.at, gold: side(k.ours) * KILL })) ??
+    found.flatMap((e) =>
+      e.kind === "kill" ? [{ at: e.at, gold: KILL }] : e.kind === "death" ? [{ at: e.at, gold: -KILL }] : [],
+    );
+  const taken = found.flatMap((e) =>
+    e.kind === "building"
+      ? [{ at: e.at, gold: side(e.ours) * (e.inhibitor ? INHIBITOR : BUILDING) }]
+      : e.kind === "monster"
+        ? [{ at: e.at, gold: side(e.ours) * (TAKEN[e.monster] ?? 0) }]
+        : [],
+  );
+  const moves = [...kills, ...taken];
+  const next = seeded(game.ended_at);
+  const toward = game.won === null ? 0 : side(game.won) * 45;
+  let farm = 0;
+  return Array.from({ length: Math.ceil(game.seconds / 60) }, (_, i) => {
+    farm += toward + (next() - 0.5) * 260;
+    const until = (i + 1) * 60_000;
+    return Math.round(farm + moves.reduce((sum, m) => (m.at <= until ? sum + m.gold : sum), 0));
+  });
+}
+
 /**
  * A game as its story reads one, from what it showed as it was played: every kill, the player's
  * takedowns and deaths, and each objective with who took it and whether it was stolen. It has no
- * gold and no lane. Null for a game recorded before Crit kept its kills and its feed.
+ * lane. Its gold is what the client's match history gave the game, or with `gold` and none kept,
+ * drawn from those. Null for a game with none of them: one recorded before Crit kept its kills
+ * and its feed, with no gold kept and none asked for.
  */
-export function recorded(game: GameRecord): PlayerTimeline | null {
-  if (game.feed === null && game.team_kills === null) return null;
+export function recorded(game: GameRecord, gold = false): PlayerTimeline | null {
+  if (!gold && game.feed === null && game.team_kills === null && game.gold_lead === null) return null;
+  const found = events(game);
   return {
     match_id: "",
     champion: 0,
@@ -48,8 +96,8 @@ export function recorded(game: GameRecord): PlayerTimeline | null {
     runes: [],
     me: [],
     opponent: [],
-    gold_lead: [],
-    events: events(game),
+    gold_lead: game.gold_lead ?? (gold ? drawnGold(game, found) : []),
+    events: found,
     kills: game.team_kills,
     badges: null,
   };

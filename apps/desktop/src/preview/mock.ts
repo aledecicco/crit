@@ -445,6 +445,7 @@ function games(now: number, justEnded: boolean): GameRecord[] {
       teams: null,
       feed: null,
       team_kills: null,
+      gold_lead: null,
       // What the game itself proved: the newest game was won after losing an inhibitor.
       badges: i === 0 && won ? [BADGES.inhibitor] : [],
       // The newest game met the CS goal, the third in a row, as the goal card says.
@@ -534,6 +535,7 @@ function history(now: number): GameRecord[] {
           teams: null,
           feed: null,
           team_kills: null,
+          gold_lead: null,
           // Recorded before Crit read badges from the game or kept the goal with it.
           badges: null,
           goal: null,

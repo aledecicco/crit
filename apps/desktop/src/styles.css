@@ -650,7 +650,10 @@ footer p {
   display: flex;
   align-items: center;
   gap: 8px;
+  justify-content: center;
   min-height: 72px;
+  /* As wide as Play with its triangle, whatever it says next: nothing beside it moves on a click. */
+  min-width: 180px;
   padding: 0 28px;
   background: var(--live);
   border: 0;
@@ -719,6 +722,10 @@ footer p {
 /* Armed for one use: what it does, on what, and whether it is on. */
 button.third.auto {
   align-self: center;
+}
+/* During a search it stands where the role pickers stood, a step off the button. */
+.play-row > button.third.auto {
+  margin-left: 8px;
 }
 /* The same lock on the player's own turn: a plain action, in Play's red. */
 button.third.auto.on-turn b {

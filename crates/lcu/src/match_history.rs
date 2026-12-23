@@ -266,6 +266,72 @@ pub async fn game(rest: &Rest, game_id: u64) -> Result<Option<Value>, Error> {
     Ok(Some(response.json().await?))
 }
 
+/// Where the client answers the minutes of game `game_id` of its match history.
+#[must_use]
+pub fn timeline_uri(game_id: u64) -> String {
+    format!("/lol-match-history/v1/game-timelines/{game_id}")
+}
+
+/// The minutes of game `game_id` from the client's match history. `None` when the history does
+/// not have them, as for a game it has not filed yet or no longer keeps.
+///
+/// # Errors
+/// When the client cannot be reached.
+pub async fn timeline(rest: &Rest, game_id: u64) -> Result<Option<Value>, Error> {
+    let response = rest.request(reqwest::Method::GET, &timeline_uri(game_id)).send().await?;
+    if !response.status().is_success() {
+        return Ok(None);
+    }
+    Ok(Some(response.json().await?))
+}
+
+#[derive(Deserialize)]
+struct RawMinutes {
+    frames: Vec<RawFrame>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawFrame {
+    /// Milliseconds since the game started.
+    timestamp: u64,
+    #[serde(default)]
+    participant_frames: std::collections::HashMap<String, RawParticipantFrame>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawParticipantFrame {
+    participant_id: u32,
+    total_gold: i32,
+}
+
+/// The player's team's gold minus the enemy's at each minute of `game`, then at its end, from the
+/// `minutes` the client's match history answers for it: what Riot's record of the game gives as
+/// its gold lead. `me(puuid, champion)` picks out the player. `None` for a game of another shape,
+/// one the player is not in, or minutes that count no one's gold.
+#[must_use]
+pub fn gold_lead(game: &Value, minutes: &Value, me: impl Fn(&str, ChampionId) -> bool) -> Option<Vec<i32>> {
+    let raw = Raw::deserialize(game).ok()?;
+    let frames = RawMinutes::deserialize(minutes).ok()?.frames;
+    let puuid = |id: u32| {
+        raw.participant_identities.iter().find(|i| i.participant_id == id).map_or("", |i| i.player.puuid.as_str())
+    };
+    let mine = raw.participants.iter().find(|p| me(puuid(p.participant_id), ChampionId(p.champion_id)))?.team_id;
+    let ours = |id: u32| raw.participants.iter().find(|p| p.participant_id == id).map(|p| p.team_id == mine);
+    let lead: Vec<i32> = frames
+        .iter()
+        .filter(|f| f.timestamp > 0 && !f.participant_frames.is_empty())
+        .map(|f| {
+            f.participant_frames
+                .values()
+                .filter_map(|p| Some(if ours(p.participant_id)? { p.total_gold } else { -p.total_gold }))
+                .sum()
+        })
+        .collect();
+    (!lead.is_empty()).then_some(lead)
+}
+
 /// The signed-in player's latest games as the client's match history lists them.
 ///
 /// # Errors
@@ -669,6 +735,27 @@ mod tests {
             (ChampionId(222), ChampionId(412), "Support")
         );
         assert_eq!(laners(&history(), "puuid-caps"), None, "no enemy played mid");
+    }
+
+    #[test]
+    fn reads_the_gold_between_the_teams_each_minute() {
+        let frame = |at: u64, gold: [i32; 2]| {
+            json!({ "timestamp": at, "participantFrames": {
+                "1": { "participantId": 1, "totalGold": gold[0] },
+                "6": { "participantId": 6, "totalGold": gold[1] }
+            } })
+        };
+        let game = json!({
+            "participants": [participant(1, 100, 412, "BOTTOM", "DUO_SUPPORT"), participant(6, 200, 222, "BOTTOM", "DUO_CARRY")],
+            "participantIdentities": [identity(1, "puuid-support", "Support"), identity(6, "puuid-rekkles", "Rekkles")]
+        });
+        let minutes =
+            json!({ "frames": [frame(0, [500, 500]), frame(60_000, [700, 640]), frame(95_000, [900, 1_300])] });
+        assert_eq!(gold_lead(&game, &minutes, |puuid, _| puuid == "puuid-support"), Some(vec![60, -400]));
+        assert_eq!(gold_lead(&game, &minutes, |_, champion| champion == ChampionId(222)), Some(vec![-60, 400]));
+        assert_eq!(gold_lead(&game, &minutes, |_, _| false), None, "the player is not in it");
+        assert_eq!(gold_lead(&game, &json!({ "frames": [frame(0, [500, 500])] }), |_, _| true), None);
+        assert_eq!(gold_lead(&game, &json!({}), |_, _| true), None);
     }
 
     #[tokio::test]

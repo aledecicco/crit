@@ -205,7 +205,7 @@ describe("GameReview", () => {
     serve();
     review(game({ game_id: null, opponent: null, won: null }));
     const shown = await screen.findByRole("region", { name: "Game review" });
-    expect(shown.textContent).toMatch(/^Ahri\s+· 30:34No deaths\.$/);
+    expect(shown.textContent).toMatch(/^Ahri\s+· 30:34How the game went.*No deaths\.$/);
     cleanup();
 
     review(game({ game_id: null, deaths: [death()] }));

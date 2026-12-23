@@ -90,6 +90,11 @@ pub struct GameRecord {
     /// record of the game. `None` for games recorded before Crit kept them.
     #[serde(default)]
     pub team_kills: Option<Vec<TeamKill>>,
+    /// The player's team's gold minus the enemy's at each minute and then at the end, from the
+    /// client's match history once it files the game. `None` until then, and for a game it no
+    /// longer keeps.
+    #[serde(default)]
+    pub gold_lead: Option<Vec<i32>>,
     /// The badges the game itself proved as it was played (`crit_types::badges::PROVABLE`), in the
     /// order badges show. `None` for games recorded before Crit read them.
     #[serde(default)]
@@ -107,6 +112,12 @@ impl GameRecord {
     pub fn wants_scoreboard(&self) -> bool {
         self.game_id.is_some()
             && self.teams.as_ref().is_none_or(|teams| teams.iter().flat_map(|t| &t.players).all(|p| p.gold.is_none()))
+    }
+
+    /// Whether the client's match history could still give the game its gold, minute by minute.
+    #[must_use]
+    pub fn wants_gold(&self) -> bool {
+        self.game_id.is_some() && self.gold_lead.is_none()
     }
 
     /// Whether a scoreboard's line read from elsewhere is the player's own: by PUUID, or by
@@ -299,6 +310,7 @@ impl Tape {
             kills: self.kills,
             feed: Some(self.feed),
             team_kills: Some(self.team_kills),
+            gold_lead: None,
             badges: Some(badges::proven(&Feats { won: self.won == Some(true), seconds, ..self.feats })),
             goal: ended.goal,
         })
@@ -390,6 +402,14 @@ impl History {
         }
         game.teams = Some(teams);
         game.settle();
+        true
+    }
+
+    /// Keeps the gold between the teams, minute by minute, on the latest game with the client's id
+    /// `game_id`. `false` when no such game is kept.
+    pub fn fill_gold(&mut self, game_id: u64, lead: Vec<i32>) -> bool {
+        let Some(game) = self.games.iter_mut().rev().find(|g| g.game_id == Some(game_id)) else { return false };
+        game.gold_lead = Some(lead);
         true
     }
 

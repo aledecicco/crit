@@ -150,6 +150,8 @@ export function PlayButton(props: {
   const ready = () => state() === "idle" || state() === "lobby";
   /** The client is there to queue in: the session's form is read only then, as a game may have been played since. */
   const there = () => phase() != null && phase() !== "starting";
+  /** In a queue or past it: the roles are chosen, and what stands beside the button is for the match. */
+  const queued = () => !ready() && there();
   const usable = () => ready() || state() === "searching" || state() === "ready_check" || state() === "closed";
   const decline = () => {
     setError("");
@@ -178,43 +180,45 @@ export function PlayButton(props: {
             Decline
           </button>
         </Show>
-        <div class="roles-pick">
-          <For each={[0, 1] as const}>
-            {(i) => (
-              <fieldset class="segmented" aria-label={i === 0 ? "First role" : "Second role"}>
-                <span class="role-order" aria-hidden="true">
-                  {i === 0 ? "1st" : "2nd"}
-                </span>
-                <For each={ROLES}>
-                  {(r) => (
-                    <button
-                      type="button"
-                      aria-label={ROLE_LABEL[r]}
-                      ref={tip(() => ROLE_LABEL[r])}
-                      aria-pressed={roles()[i] === r ? "true" : "false"}
-                      onClick={() => pick(i, r)}
-                    >
-                      <LaneIcon lane={r} size={18} />
-                    </button>
-                  )}
-                </For>
-              </fieldset>
-            )}
-          </For>
-        </div>
+        <Show when={phase() === "searching"}>
+          <button
+            type="button"
+            class="third auto"
+            aria-label="Auto-accept"
+            aria-pressed={auto() ? "true" : "false"}
+            onClick={() => setAccept(!auto())}
+          >
+            <b>Auto-accept</b>
+            <span>{auto() ? "On" : "Off"}</span>
+          </button>
+        </Show>
+        <Show when={!queued()}>
+          <div class="roles-pick">
+            <For each={[0, 1] as const}>
+              {(i) => (
+                <fieldset class="segmented" aria-label={i === 0 ? "First role" : "Second role"}>
+                  <span class="role-order" aria-hidden="true">
+                    {i === 0 ? "1st" : "2nd"}
+                  </span>
+                  <For each={ROLES}>
+                    {(r) => (
+                      <button
+                        type="button"
+                        aria-label={ROLE_LABEL[r]}
+                        ref={tip(() => ROLE_LABEL[r])}
+                        aria-pressed={roles()[i] === r ? "true" : "false"}
+                        onClick={() => pick(i, r)}
+                      >
+                        <LaneIcon lane={r} size={18} />
+                      </button>
+                    )}
+                  </For>
+                </fieldset>
+              )}
+            </For>
+          </div>
+        </Show>
       </div>
-      <Show when={phase() === "searching"}>
-        <button
-          type="button"
-          class="third auto"
-          aria-label="Auto-accept"
-          aria-pressed={auto() ? "true" : "false"}
-          onClick={() => setAccept(!auto())}
-        >
-          <b>Auto-accept</b>
-          <span>{auto() ? "On" : "Off"}</span>
-        </button>
-      </Show>
       <Show when={there()}>
         <FormRead form={form()} />
       </Show>

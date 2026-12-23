@@ -961,6 +961,8 @@ export interface GameRecord {
   feed: Moment[] | null;
   /** Every champion killed in the game with who was in each kill; null for games recorded before Crit kept them. */
   team_kills: TeamKill[] | null;
+  /** The player's team's gold minus the enemy's each minute, then at the end, from the client's match history; null until it has filed the game. */
+  gold_lead: number[] | null;
   badges: Badge[] | null;
   /** How the focus goal went; null without a goal, in a game too short to count, or one recorded before Crit kept it. */
   goal: GoalResult | null;
