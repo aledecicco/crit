@@ -30,7 +30,7 @@ export function OneThing(props: { game: GameRecord; name: string; online?: boole
       <Show when={found()}>
         {(thing) => (
           <section class="one-thing" aria-label="The one thing">
-            <h4>The one thing</h4>
+            <h5>The one thing</h5>
             <p>{thing().text}</p>
             <button type="button" onClick={() => void adopt()}>
               Make “{describeGoal(thing().goal)}” my focus goal

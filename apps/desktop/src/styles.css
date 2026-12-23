@@ -1815,18 +1815,13 @@ tbody tr:hover {
 .feed .theirs .what {
   color: var(--rose);
 }
-/* Who else was in it, after the words. */
-.deaths .company {
-  color: var(--dim);
-}
-/* Who fought, a side each: the player's team in blue, the enemy in rose, the dead struck through. */
+/* Who was in it, a side each: the player's team in blue, the enemy in rose, the dead struck
+   through, the player bold. The same on every line that has people. */
 .deaths .sides {
-  /* Under the line, so Watch from stays on it. */
-  order: 1;
+  grid-column: 3 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: 2px 14px;
-  flex-basis: 100%;
   font-size: 13px;
 }
 .deaths .sides > span {
@@ -1838,7 +1833,7 @@ tbody tr:hover {
 .deaths .sides > .theirs {
   color: var(--rose);
 }
-.deaths .sides > .theirs::before {
+.deaths .sides > .ours + .theirs::before {
   content: "vs";
   color: var(--dim);
 }
@@ -1864,7 +1859,8 @@ tbody tr:hover {
   color: var(--ground);
 }
 .feed .theirs .call,
-.deaths .theirs .call {
+.deaths .theirs .call,
+.deaths .death .call {
   background: none;
   outline: 1px solid var(--rose);
   outline-offset: -1px;
@@ -2766,12 +2762,14 @@ tbody tr:hover {
 }
 .story-summary {
   margin: 0 0 10px;
-  font-size: 16px;
+  font: 700 22px / 1.15 var(--display);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
 }
 /* The gold between the teams: a line over the level rule, blue above it and rose below, with the
    turning points shaded behind. Under it a row a team of what it did, then the times. */
 .gold-graph {
-  margin: 0 0 10px;
+  margin: 0 0 2px;
   padding: 12px 14px 10px;
   background: var(--raise);
 }
@@ -2802,27 +2800,21 @@ tbody tr:hover {
 .gold-plot {
   position: relative;
 }
-.gold-plot .turn {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: color-mix(in srgb, var(--text) 7%, transparent);
-}
 .gold-lines {
   position: relative;
   display: block;
   width: 100%;
   height: 220px;
 }
-/* What happened, on the line where it happened: a small point in its side's color, quiet until
-   it is one that turned the game. */
+/* What happened, on the line where it happened: every point the same square in its side's color,
+   ringed in the panel so it sits on the line. One that turned the game has a hairline to its words. */
 .gold-plot .pin {
   position: absolute;
-  width: 5px;
-  height: 5px;
-  margin: -2.5px 0 0 -2.5px;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
   background: var(--blue);
-  opacity: 0.75;
+  box-shadow: 0 0 0 2px var(--raise);
 }
 .gold-plot .pin.theirs {
   background: var(--rose);
@@ -2832,24 +2824,17 @@ tbody tr:hover {
 }
 .gold-plot .pin:hover,
 .gold-plot .pin:focus-visible {
-  opacity: 1;
+  z-index: 2;
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }
-/* One that turned the game: larger, ringed in the panel so it sits on the line, with a hairline
-   to its words. */
 .gold-plot .pin.turned {
-  width: 9px;
-  height: 9px;
-  margin: -4.5px 0 0 -4.5px;
   z-index: 1;
-  opacity: 1;
-  box-shadow: 0 0 0 2px var(--raise);
 }
 .gold-plot .pin.turned::before {
   content: "";
   position: absolute;
-  left: 4px;
+  left: 3.5px;
   bottom: calc(100% + 2px);
   width: 1px;
   height: calc(var(--stem, 12px) - 2px);
@@ -2886,6 +2871,31 @@ tbody tr:hover {
 .gold-plot .pin[data-flag="below"] .flag {
   top: calc(100% + 12px);
   bottom: auto;
+}
+/* The pointer's reading: a hairline at its second of the game with a ring where it meets the line,
+   and the time and the gold there written at the end of the legend. */
+.gold-plot .cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  margin-left: -0.5px;
+  background: color-mix(in srgb, var(--text) 45%, transparent);
+  pointer-events: none;
+}
+.gold-plot .cursor i {
+  position: absolute;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid var(--text);
+  box-sizing: border-box;
+}
+.gold-graph figcaption .reading {
+  margin-left: auto;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 .gold-lines polyline {
   vector-effect: non-scaling-stroke;
@@ -2994,7 +3004,8 @@ tbody tr:hover {
   align-items: baseline;
   gap: 4px 10px;
   justify-self: stretch;
-  margin: 0;
+  max-width: none;
+  margin: 0 0 2px;
   padding: 10px 12px;
   background: var(--raise);
   border-left: 3px solid var(--line);
@@ -3039,18 +3050,104 @@ tbody tr:hover {
   color: var(--text);
   font-weight: 700;
 }
+/* The one thing, a line of the story like the lane's: its name, the fact, and the goal it offers. */
 .one-thing {
-  margin: 12px 0;
-  padding: 14px 16px;
-  border: 1px solid var(--live);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--raise);
+  border-left: 3px solid var(--live);
 }
-.one-thing h4 {
-  margin: 0 0 4px;
+.one-thing h5 {
+  margin: 0;
   color: var(--live);
+  font: 700 13px var(--display);
+  letter-spacing: var(--track-micro);
+  text-transform: uppercase;
 }
 .one-thing p {
-  margin: 0 0 10px;
+  flex: 1 1 240px;
+  max-width: none;
+  margin: 0;
+}
+/* The game's score: fights and each kind of objective, the player's team against the enemy. */
+.story-score {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0 0 2px;
+}
+.story-score > div {
+  flex: 1 1 110px;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--raise);
+}
+.story-score > .fights {
+  flex: 2 1 200px;
+}
+.story-score dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font: 700 12px var(--display);
+  letter-spacing: var(--track-micro);
+  text-transform: uppercase;
+}
+.story-score dd {
+  margin: 0;
+}
+.story-score dd:first-of-type {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font: 700 26px / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.story-score dd span {
+  color: var(--dim);
   font-size: 16px;
+}
+.story-score .ours {
+  color: var(--blue-ink);
+}
+.story-score .theirs {
+  color: var(--rose);
+}
+/* Each fight in order as a square: won, lost or even, hollow for one the player was not in. */
+.story-score .pips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 4px;
+}
+.story-score .pips i {
+  width: 10px;
+  height: 10px;
+  background: var(--dim);
+  color: var(--dim);
+}
+.story-score .pips .ours {
+  background: var(--blue);
+  color: var(--blue);
+}
+.story-score .pips .theirs {
+  background: var(--rose);
+  color: var(--rose);
+}
+.story-score .pips .without {
+  background: none;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.story-score .note {
+  color: var(--dim);
+  font-size: 13px;
 }
 
 /* Pages. */
@@ -3833,59 +3930,62 @@ tbody tr:hover {
   display: grid;
   gap: 2px;
 }
+/* Every line of the timeline is one grid: its time, a sign of what it was in its side's color, what
+   happened in the display face with its calls, and Watch from at the end; who was in it and why
+   sit under the words. A bar down the left says whose it was. */
 .deaths > li {
-  padding: 10px 12px;
+  display: grid;
+  grid-template-columns: 46px 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 9px 12px 9px 9px;
   background: var(--raise);
+  border-left: 3px solid var(--line);
 }
-/* What went the player's way, and what else was lost, between the deaths: one line each, in the
-   side's tint as the live timeline has it. */
-.deaths > .moment {
+.deaths > .ours {
+  border-left-color: var(--blue);
+}
+.deaths > .theirs,
+.deaths > .death {
+  border-left-color: var(--rose);
+}
+.deaths .time {
+  font: 700 16px var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.deaths .glyph {
+  display: flex;
+  color: var(--dim);
+}
+.deaths > .ours .glyph {
+  color: var(--blue-ink);
+}
+.deaths > .theirs .glyph,
+.deaths > .death .glyph {
+  color: var(--rose);
+}
+.deaths .head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 4px 10px;
-  padding-block: 8px;
-}
-.deaths > .moment.ours {
-  background: color-mix(in srgb, var(--blue) 9%, var(--raise));
-}
-.deaths > .moment .time {
-  margin-right: 0;
+  min-width: 0;
 }
 .deaths .what {
   font: 700 15px / 1.1 var(--display);
   text-transform: uppercase;
   letter-spacing: var(--track-label);
 }
-.deaths .theirs .what {
-  color: var(--rose);
-}
-.deaths .moment .link {
-  margin-left: auto;
-}
-.deaths .time {
-  font: 700 17px var(--display);
-  margin-right: 10px;
-  font-variant-numeric: tabular-nums;
+.deaths .meta {
+  grid-column: 3 / -1;
+  margin: 0;
 }
 .causes {
-  margin: 4px 0;
-  padding-left: 18px;
+  grid-column: 3 / -1;
+  margin: 0;
+  padding-left: 16px;
   color: var(--dim);
-}
-.pattern {
-  font-weight: 600;
-}
-/* Why, beside who: the one reason a death is put down to, as the timeline tags it. */
-.deaths .why {
-  margin-left: 10px;
-  padding: 2px 6px;
-  outline: 1px solid var(--rose);
-  outline-offset: -1px;
-  font: 700 12px var(--display);
-  text-transform: uppercase;
-  letter-spacing: var(--track-micro);
-  color: var(--rose);
+  font-size: 13px;
 }
 .after-now .game-review > h3 {
   display: none;
@@ -6358,6 +6458,37 @@ tbody tr:hover {
 .tip-card {
   display: grid;
   gap: 6px;
+}
+/* A point of the gold chart: its side down the left, how the gold moved in that side's color. */
+.tip-card.mark {
+  margin: -8px -10px;
+  padding: 8px 10px 8px 9px;
+  border-left: 3px solid var(--blue);
+  min-width: 200px;
+}
+.tip-card.mark.theirs {
+  border-left-color: var(--rose);
+}
+.tip-card.mark.even {
+  border-left-color: var(--dim);
+}
+.tip-card.mark .tip-head b {
+  font-family: var(--display);
+  letter-spacing: var(--track-micro);
+  text-transform: uppercase;
+}
+.tip-gold {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.tip-gold span {
+  display: block;
+}
+.tip-gold b.ours {
+  color: var(--blue-ink);
+}
+.tip-gold b.theirs {
+  color: var(--rose);
 }
 /* An item's card holds its width while its stats load in under the name. */
 .tip-card.item {

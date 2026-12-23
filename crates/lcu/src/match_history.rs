@@ -388,6 +388,18 @@ pub struct Cast {
     pub me: bool,
 }
 
+/// One objective a team took, with the players the record credits it to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Taken {
+    /// Seconds since the game started.
+    pub at: u32,
+    /// Taken by the player's team.
+    pub ours: bool,
+    /// Who took it, then who helped, by the numbers the game's kills know them by. Empty when
+    /// minions did.
+    pub who: Vec<u8>,
+}
+
 /// What the client's match history tells of a game minute by minute, as a recorded game keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Told {
@@ -400,6 +412,8 @@ pub struct Told {
     /// The player's takedowns and every objective, as the running game's kill feed tells them.
     /// It says of no monster that it was stolen: Riot's record does not.
     pub feed: Vec<Moment>,
+    /// Every objective with who took it, in order.
+    pub taken: Vec<Taken>,
 }
 
 /// Seconds between two voidgrubs one team took as one camp.
@@ -447,7 +461,16 @@ pub fn told(
     let mut events: Vec<&RawEvent> = frames.iter().flat_map(|f| &f.events).collect();
     events.sort_by_key(|e| e.timestamp);
 
-    let (mut team_kills, mut feed) = (Vec::new(), Vec::new());
+    let (mut team_kills, mut feed, mut taken) = (Vec::new(), Vec::new(), Vec::new());
+    // Who the record credits an objective to: the taker, then the helpers, of the side that took it.
+    let credited = |e: &RawEvent, ours: bool| -> Vec<u8> {
+        [e.killer_id]
+            .into_iter()
+            .chain(e.assisting_participant_ids.iter().copied())
+            .filter(|&id| of(id).is_some_and(|p| (p.team_id == team) == ours))
+            .filter_map(|id| u8::try_from(id).ok())
+            .collect()
+    };
     // The player's kills so far that each fell within the gap of the one before.
     let mut run: (u64, u8) = (0, 0);
     for e in events {
@@ -481,13 +504,9 @@ pub fn told(
             "BUILDING_KILL" => {
                 let objective =
                     if e.building_type == "INHIBITOR_BUILDING" { Objective::Inhibitor } else { Objective::Tower };
-                feed.push(Moment::Objective {
-                    at: seconds(e.timestamp),
-                    objective,
-                    ours: e.team_id != team,
-                    stolen: false,
-                    count: 1,
-                });
+                let (at, ours) = (seconds(e.timestamp), e.team_id != team);
+                taken.push(Taken { at, ours, who: credited(e, ours) });
+                feed.push(Moment::Objective { at, objective, ours, stolen: false, count: 1 });
             }
             "ELITE_MONSTER_KILL" => {
                 let (Some(objective), Some(killer)) = (monster(&e.monster_type, &e.monster_sub_type), of(e.killer_id))
@@ -495,6 +514,7 @@ pub fn told(
                     continue;
                 };
                 let (at, ours) = (seconds(e.timestamp), killer.team_id == team);
+                taken.push(Taken { at, ours, who: credited(e, ours) });
                 // Voidgrubs one team took together are one line, as the running game's feed has them.
                 if let Some(Moment::Objective { at: last, objective: Objective::Voidgrub, ours: theirs, count, .. }) =
                     feed.last_mut()
@@ -522,7 +542,7 @@ pub fn told(
             })
         })
         .collect();
-    Some(Told { cast, gold_lead: gold_lead(game, minutes, me), team_kills, feed })
+    Some(Told { cast, gold_lead: gold_lead(game, minutes, me), team_kills, feed, taken })
 }
 
 /// The signed-in player's latest games as the client's match history lists them.
@@ -1004,6 +1024,10 @@ mod tests {
                 Moment::Objective { at: 59, objective: Objective::Voidgrub, ours: true, stolen: false, count: 2 },
             ]
         );
+        // Every objective names a time, a side and only players of that side.
+        assert_eq!(told.taken.len(), 5, "{:?}", told.taken);
+        assert_eq!(told.taken.iter().map(|t| t.ours).collect::<Vec<_>>(), [true, false, false, true, true]);
+        assert!(told.taken.iter().all(|t| t.who.iter().all(|&id| (id <= 5) == t.ours)), "{:?}", told.taken);
         assert!(super::told(&game, &minutes, |_, _| false, slug).is_none(), "the player is not in it");
     }
 

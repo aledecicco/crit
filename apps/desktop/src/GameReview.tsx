@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { createDeferred, createSignal, For, Show } from "solid-js";
 import { fetchClipKills, fetchTimelines, makeClips, readClip, saveStory, submitGame } from "./api";
 import { BadgePlate } from "./BadgePlates";
@@ -10,16 +11,16 @@ import { GamePart } from "./GamePart";
 import { GameStory } from "./GameStory";
 import { GoalVerdict } from "./GoalCard";
 import { useLean } from "./lean";
-import { type Entry, kept } from "./liveMoments";
+import { Icon, type IconName } from "./icons";
+import { type Entry, fallen, kept, OBJECTIVE_ICON, type Sides } from "./liveMoments";
 import { hasLanes } from "./modes";
 import { OneThing } from "./OneThing";
 import { PLACE_TEXT, type Place, places } from "./place";
 import { LEAD, stepText, UNAVAILABLE, watchFrom } from "./replay";
-import { causes, PATTERN_TEXT, pattern, verdict } from "./review";
+import { causes, verdict } from "./review";
 import { failure } from "./States";
 import { toast, toastFailure } from "./Toast";
 import type { Badge, Death, GameRecord } from "./types";
-import { ConstructionNote } from "./UnderConstruction";
 import { cutStory, streakName } from "./upright";
 
 function Result(props: { won: boolean | null }) {
@@ -53,8 +54,10 @@ export function GameHighlights(props: {
 }
 
 /**
- * One of the player's games looked back on: the clear, the boards, the one thing, clips, a note and
- * the game in order, each death told in full among what went the player's way. A game without lanes shows the player's part in it against their own team instead.
+ * One of the player's games looked back on: the boards, how it went with the one thing to work on,
+ * clips, and the game in order, every line of it built the same way: its time, a sign of what it
+ * was, what happened, who was in it on each side, and for a death why. A game without lanes shows
+ * the player's part in it against their own team instead.
  */
 export function GameReview(props: {
   game: GameRecord;
@@ -137,8 +140,6 @@ export function GameReview(props: {
     },
     { loadingValue: [] as Fight[] },
   );
-  // What the deaths have in common is advice for a lane: in a game of one long fight it says nothing.
-  const repeated = () => pattern(props.game.deaths);
   // The boards, the story and the one thing measure a game by its lane and the usual pace of its role.
   const laned = () => hasLanes(props.game.mode);
 
@@ -153,83 +154,110 @@ export function GameReview(props: {
         <GameBoards endedAt={props.game.ended_at} online={props.online} />
       </Show>
       <Show when={laned()}>
-        <GameStory game={props.game} name={props.name} online={props.online} onPick={pick} />
-        <OneThing game={props.game} name={props.name(props.game.champion)} online={props.online} />
+        <GameStory game={props.game} name={props.name} online={props.online} onPick={pick}>
+          <OneThing game={props.game} name={props.name(props.game.champion)} online={props.online} />
+        </GameStory>
       </Show>
       <Show when={!laned()}>
         <GamePart game={props.game} name={props.name} />
       </Show>
-      <Show when={props.game.game_id}>
-        {(id) =>
-          underConstruction("clips") ? (
-            <ConstructionNote feature="clips" />
-          ) : (
-            <Clips gameId={id()} champion={props.name(props.game.champion)} />
-          )
-        }
+      <Show when={!underConstruction("clips") && props.game.game_id}>
+        {(id) => <Clips gameId={id()} champion={props.name(props.game.champion)} />}
       </Show>
       <Show when={props.game.deaths.length === 0}>
         <p>No deaths.</p>
       </Show>
       <Show when={lines().length > 0}>
-        <Show when={laned() && repeated()}>{(p) => <p class="pattern">{PATTERN_TEXT[p().cause](p().count)}</p>}</Show>
         <ol class="deaths" aria-label="Timeline" ref={listed}>
-          <For each={lines()}>
-            {(line) =>
-              "moment" in line ? (
-                <li class={["moment", line.moment.tone, { picked: picked() === keyOf(line) }]} data-line={keyOf(line)}>
-                  <span class="time">{clock(line.at)}</span>
-                  <span class="what">{line.moment.text}</span>
-                  <For each={line.moment.calls}>{(call) => <span class="call">{call}</span>}</For>
-                  <Show when={line.moment.company}>{(company) => <span class="company">{company()}</span>}</Show>
-                  <Show when={line.moment.sides}>
-                    {(sides) => (
-                      <span class="sides">
-                        <For each={sides()}>
-                          {(side, i) => (
-                            <span class={i() === 0 ? "ours" : "theirs"}>
-                              <For each={side}>
-                                {(fighter) => (
-                                  <span class={{ died: fighter.died, me: fighter.me }}>{fighter.name}</span>
-                                )}
-                              </For>
-                            </span>
-                          )}
-                        </For>
-                      </span>
-                    )}
-                  </Show>
-                  <Show when={props.game.game_id !== null}>
-                    <button type="button" class="link" disabled={watching()} onClick={() => void watch(line.at)}>
-                      Watch from {clock(Math.max(0, line.at - LEAD))}
-                    </button>
-                  </Show>
-                  <Show when={opened()?.at === line.at}>
-                    <p class="meta" role="status">
-                      {opened()?.text}
-                    </p>
-                  </Show>
-                </li>
-              ) : (
-                deathLine(line.death)
-              )
-            }
-          </For>
+          <For each={lines()}>{(line) => ("moment" in line ? momentLine(line.moment) : deathLine(line.death))}</For>
         </ol>
       </Show>
     </section>
   );
 
-  function deathLine(death: Death) {
+  /** One line of the timeline: every kind of moment is laid out by this. */
+  function Line(line: {
+    id: string;
+    at: number;
+    tone: Entry["tone"] | "death";
+    icon: IconName;
+    text: string;
+    calls: string[];
+    sides?: Sides;
+    children?: JSX.Element;
+  }) {
     return (
-      <li class={{ picked: picked() === keyOf({ death }) }} data-line={keyOf({ death })}>
-        <span class="time">{clock(death.at)}</span>
-        <span>{death.killer ? `Killed by ${props.name(death.killer)}` : "Executed"}</span>
-        <Show
-          when={death.killer ? verdict(death, props.name, { place: where().get(death.at), lean: lean(death) }) : null}
-        >
-          {(v) => <span class="why">{v().reason}</span>}
+      <li class={["line", line.tone, { picked: picked() === line.id }]} data-line={line.id}>
+        <span class="time">{clock(line.at)}</span>
+        <span class="glyph">
+          <Icon name={line.icon} size={16} />
+        </span>
+        <span class="head">
+          <span class="what">{line.text}</span>
+          <For each={line.calls}>{(call) => <span class="call">{call}</span>}</For>
+        </span>
+        <Show when={props.game.game_id !== null}>
+          <button type="button" class="link" disabled={watching()} onClick={() => void watch(line.at)}>
+            Watch from {clock(Math.max(0, line.at - LEAD))}
+          </button>
         </Show>
+        <Show when={line.sides}>
+          {(sides) => (
+            <span class="sides">
+              <For each={sides()}>
+                {(side, i) => (
+                  <Show when={side.length > 0}>
+                    <span class={i() === 0 ? "ours" : "theirs"}>
+                      <For each={side}>
+                        {(fighter) => <span class={{ died: fighter.died, me: fighter.me }}>{fighter.name}</span>}
+                      </For>
+                    </span>
+                  </Show>
+                )}
+              </For>
+            </span>
+          )}
+        </Show>
+        {line.children}
+        <Show when={opened()?.at === line.at}>
+          <p class="meta" role="status">
+            {opened()?.text}
+          </p>
+        </Show>
+      </li>
+    );
+  }
+
+  function momentLine(moment: Entry) {
+    const mark = moment.mark;
+    const icon: IconName =
+      mark.kind === "objective" ? OBJECTIVE_ICON[mark.objective] : mark.kind === "fight" ? "fight" : "sword";
+    return (
+      <Line
+        id={keyOf({ moment })}
+        at={moment.at}
+        tone={moment.tone}
+        icon={icon}
+        text={moment.text}
+        calls={moment.calls}
+        sides={moment.sides}
+      />
+    );
+  }
+
+  function deathLine(death: Death) {
+    const why = () =>
+      death.killer ? verdict(death, props.name, { place: where().get(death.at), lean: lean(death) }) : null;
+    return (
+      <Line
+        id={keyOf({ death })}
+        at={death.at}
+        tone="death"
+        icon="close"
+        text={death.killer ? `Killed by ${props.name(death.killer)}` : "Executed"}
+        calls={[why()?.reason ?? []].flat()}
+        sides={fallen(props.game, death, props.name)}
+      >
         <ul class="causes">
           <Show when={where().get(death.at)}>{(place) => <li class="place">{PLACE_TEXT[place()]}</li>}</Show>
           <For each={causes(death, props.name)}>{(c) => <li class={c.cause}>{c.text}</li>}</For>
@@ -241,17 +269,7 @@ export function GameReview(props: {
             )}
           </Show>
         </ul>
-        <Show when={props.game.game_id !== null}>
-          <button type="button" class="link" disabled={watching()} onClick={() => void watch(death.at)}>
-            Watch from {clock(Math.max(0, death.at - LEAD))}
-          </button>
-        </Show>
-        <Show when={opened()?.at === death.at}>
-          <p class="meta" role="status">
-            {opened()?.text}
-          </p>
-        </Show>
-      </li>
+      </Line>
     );
   }
 }

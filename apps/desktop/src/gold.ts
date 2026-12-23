@@ -20,6 +20,8 @@ export interface Mark {
   glyphs: IconName[];
   /** The mark in a sentence, its time first. */
   text: string;
+  /** The same sentence without its time. */
+  told: string;
   /** The mark in a few words, to write on the chart: "Fight 3–1 · Dragon". */
   label: string;
 }
@@ -45,7 +47,7 @@ const WRITTEN = 5;
 const APART = 0.12;
 
 /** The gold between the teams at one second, between the minutes that count it. */
-function leadAt(lead: readonly Point[], at: number): number {
+export function leadAt(lead: readonly Point[], at: number): number {
   const next = lead.findIndex(([x]) => x >= at);
   if (next < 0) return lead.at(-1)?.[1] ?? 0;
   const [to, before] = [lead[next], lead[next - 1]];
@@ -185,6 +187,7 @@ function marks(t: PlayerTimeline, end: number): Mark[] {
       side: first.side,
       glyphs: [...new Set(group.map((part) => part.glyph))],
       text: `${clock(at)} · ${sentence(first.side, group)}`,
+      told: sentence(first.side, group),
       label: label(group),
     };
   });

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  fightsText,
   fightText,
   happenedText,
   laneText,
@@ -12,6 +11,7 @@ import {
   swings,
   swingText,
   takes,
+  tally,
 } from "./story";
 import { events, kills, minute, timeline } from "./testing/timelines";
 import type { TimelineEvent } from "./types";
@@ -204,16 +204,6 @@ describe("fights", () => {
     const told = story(t, []);
     expect(told.fights).toEqual({ all: 3, won: 1, lost: 1, mine: 1, lostWithout: 1 });
     expect(told.fought.map((f) => f.at)).toEqual([390_000, 450_000, 1_200_000]);
-    expect(fightsText(told.fights)).toBe(
-      "Your team won 1 of the game's 3 fights, and you were in 1 of them. It lost 1 you were not in.",
-    );
-    expect(fightsText({ all: 2, won: 2, lost: 0, mine: 2, lostWithout: 0 })).toBe(
-      "Your team won 2 of the game's 2 fights, and you were in all of them.",
-    );
-    expect(fightsText({ all: 4, won: 0, lost: 4, mine: 0, lostWithout: 4 })).toBe(
-      "Your team won 0 of the game's 4 fights, and you were in none of them. It lost 4 you were not in.",
-    );
-    expect(fightsText({ all: 1, won: 1, lost: 0, mine: 1, lostWithout: 0 }), "one fight is no tally").toBeNull();
     expect(story(timeline({ kills: null }), []).fights.all, "a game kept before every kill was").toBe(0);
   });
 });
@@ -277,4 +267,23 @@ describe("takes", () => {
     expect(told.costly).toEqual([{ at: 27 * 60, lost: ["Baron"] }]);
     expect(fightText({ at: 0, end: 0, ours: 2, theirs: 2, mine: true })).toBe("A fight went 2 kills each.");
   });
+});
+
+it("counts each kind of objective a team each, and leaves out a kind nobody took", () => {
+  const counted = tally(
+    timeline({
+      events: [
+        { kind: "building", at: 100_000, ours: true },
+        { kind: "building", at: 200_000, ours: false },
+        { kind: "building", at: 300_000, ours: true },
+        { kind: "monster", at: 400_000, monster: "DRAGON", ours: false },
+        { kind: "monster", at: 500_000, monster: "HORDE", ours: true },
+      ],
+    }),
+  );
+  expect(counted.map((c) => [c.label, c.ours, c.theirs])).toEqual([
+    ["Towers", 2, 1],
+    ["Dragons", 0, 1],
+    ["Voidgrubs", 1, 0],
+  ]);
 });

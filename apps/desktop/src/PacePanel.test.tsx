@@ -47,6 +47,7 @@ function game(champion: string, role: Role, at20: number, won: boolean | null = 
     team_kills: null,
     gold_lead: null,
     cast: null,
+    taken: null,
     opponent: null,
     won,
     seconds: minutes * 60,

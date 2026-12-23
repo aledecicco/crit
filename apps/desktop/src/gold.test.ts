@@ -49,7 +49,7 @@ describe("goldGraph", () => {
         ],
       }),
     );
-    expect(graph?.marks.map(({ label: _, ...mark }) => mark)).toEqual([
+    expect(graph?.marks.map(({ label: _, told: __, ...mark }) => mark)).toEqual([
       {
         at: 600,
         side: "ours",

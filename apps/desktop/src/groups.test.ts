@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { aloneText, bestPicks, groupTitle, streakText, wonShare } from "./groups";
 import type { Group } from "./types";
 
-const member = (name: string, me = false): Group["members"][number] => ({ name, riot_id: null, me, role: null, champions: [] });
+const member = (name: string, me = false): Group["members"][number] => ({
+  name,
+  riot_id: null,
+  me,
+  role: null,
+  champions: [],
+});
 const group = (name: string | null, others: string[]): Group => ({
   key: "k",
   name,

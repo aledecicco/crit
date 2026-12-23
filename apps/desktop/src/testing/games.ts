@@ -106,6 +106,7 @@ export const game = (overrides: Partial<GameRecord> = {}): GameRecord => ({
   team_kills: null,
   gold_lead: null,
   cast: null,
+  taken: null,
   badges: null,
   goal: null,
   ...overrides,

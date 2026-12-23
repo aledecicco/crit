@@ -73,11 +73,11 @@ beforeEach(() => openConstruction());
 afterEach(() => openConstruction(false));
 
 describe("GameReview", () => {
-  test("under construction, says so in place of the clips and leaves the boards out", async () => {
+  test("under construction, leaves the clips and the boards out", async () => {
     openConstruction(false);
     render(() => <GameReview game={game({ game_id: 7 })} name={(slug) => slug} onChange={() => {}} online />);
-    expect(await screen.findByText("Highlight clips")).toBeTruthy();
-    expect(screen.getByText("Under construction")).toBeTruthy();
+    await screen.findByRole("region", { name: "Game review" });
+    expect(screen.queryByText("Under construction")).toBeNull();
     expect(screen.queryByRole("button", { name: "Make highlight clips" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Put this game on the boards" })).toBeNull();
   });
@@ -94,10 +94,14 @@ describe("GameReview", () => {
 
     const shown = await screen.findByRole("region", { name: "Game review" });
     expect(shown.querySelector("h3")?.textContent).toBe("Ahri vs Wukong Win · 30:34");
-    expect(shown.textContent).toContain("2 deaths came against two or more enemies");
     const deaths = within(shown)
       .getAllByRole("listitem")
-      .filter((li) => li.parentElement?.className === "deaths" && !li.classList.contains("moment"));
+      .filter((li) => li.parentElement?.className === "deaths" && li.classList.contains("death"));
+    // A death is headed like every other line: what happened, then why as a call.
+    expect(deaths.map((d) => [d.querySelector(".what")?.textContent, d.querySelector(".call")?.textContent])).toEqual([
+      ["Killed by Wukong", "Caught by 3"],
+      ["Killed by Wukong", "Caught by 2"],
+    ]);
     expect(deaths.map((d) => d.querySelector(".time")?.textContent)).toEqual(["6:45", "15:00"]);
     expect(deaths[1]?.textContent).toContain("2,100 gold unspent");
     expect(deaths.map((d) => d.querySelector(".causes .fight")?.textContent ?? null)).toEqual([
@@ -136,12 +140,12 @@ describe("GameReview", () => {
         r.querySelector(".what")?.textContent ?? null,
       ]),
     ).toEqual([
-      ["moment ours", "3:20", "Killed Wukong"],
-      ["moment ours", "5:00", "Assist on Wukong"],
-      ["", "6:45", null],
-      ["moment ours", "10:00", "Stole Baron"],
-      ["moment theirs", "11:40", "Lost a tower"],
-      ["moment ours", "15:03", "Won a fight 3 for 1"],
+      ["line ours", "3:20", "Killed Wukong"],
+      ["line ours", "5:00", "Assist on Wukong"],
+      ["line death", "6:45", "Killed by Wukong"],
+      ["line ours", "10:00", "Stole Baron"],
+      ["line theirs", "11:40", "Lost a tower"],
+      ["line ours", "15:03", "Won a fight 3 for 1"],
     ]);
     expect(rows[0]?.querySelector(".call")?.textContent).toBe("Double kill");
 
@@ -224,8 +228,8 @@ describe("GameReview", () => {
     );
     const shown = await screen.findByRole("region", { name: "Game review" });
     const lines = () => [...shown.querySelectorAll(".deaths > li")];
-    expect(lines().map((li) => li.querySelector(".company")?.textContent)).toContain("With Jinx");
-    const fight = lines().find((li) => li.querySelector(".sides"));
+    expect(lines().map((li) => li.querySelector(".sides")?.textContent)).toContain("AhriJinxZed");
+    const fight = lines().find((li) => li.querySelector(".what")?.textContent?.includes("fight"));
     expect([...(fight?.querySelectorAll(".sides > span") ?? [])].map((side) => side.textContent)).toEqual([
       "AhriJinx",
       "ZedWukong",

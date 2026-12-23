@@ -97,6 +97,9 @@ pub struct GameRecord {
     /// history: with it, a kill says who was in it. `None` until the history has filed the game.
     #[serde(default)]
     pub cast: Option<Vec<lcu::match_history::Cast>>,
+    /// Every objective with who took it; `None` until the client's match history has told it.
+    #[serde(default)]
+    pub taken: Option<Vec<lcu::match_history::Taken>>,
     /// The badges the game itself proved as it was played (`crit_types::badges::PROVABLE`), in the
     /// order badges show. `None` for games recorded before Crit read them.
     #[serde(default)]
@@ -121,7 +124,11 @@ impl GameRecord {
     #[must_use]
     pub fn wants_gold(&self) -> bool {
         self.game_id.is_some()
-            && (self.gold_lead.is_none() || self.team_kills.is_none() || self.feed.is_none() || self.cast.is_none())
+            && (self.gold_lead.is_none()
+                || self.team_kills.is_none()
+                || self.feed.is_none()
+                || self.cast.is_none()
+                || self.taken.is_none())
     }
 
     /// Whether a scoreboard's line read from elsewhere is the player's own: by PUUID, or by
@@ -316,6 +323,7 @@ impl Tape {
             team_kills: Some(self.team_kills),
             gold_lead: None,
             cast: None,
+            taken: None,
             badges: Some(badges::proven(&Feats { won: self.won == Some(true), seconds, ..self.feats })),
             goal: ended.goal,
         })
@@ -408,7 +416,10 @@ impl History {
     /// its steals. `false` when nothing was kept.
     pub fn fill_gold(&mut self, game_id: u64, told: lcu::match_history::Told) -> bool {
         let Some(game) = self.games.iter_mut().rev().find(|g| g.game_id == Some(game_id)) else { return false };
-        let before = (game.gold_lead.is_some(), game.team_kills.is_some(), game.feed.is_some(), game.cast.is_some());
+        let before = (
+            game.gold_lead.is_some(),
+            game.team_kills.is_some() && game.feed.is_some() && game.cast.is_some() && game.taken.is_some(),
+        );
         if game.gold_lead.is_none() {
             game.gold_lead = told.gold_lead;
         }
@@ -417,7 +428,8 @@ impl History {
             game.cast = Some(told.cast);
         }
         game.feed.get_or_insert(told.feed);
-        before != (game.gold_lead.is_some(), true, true, true)
+        game.taken.get_or_insert(told.taken);
+        before != (game.gold_lead.is_some(), true)
     }
 
     /// The games of the player `owner`, oldest first: the ones recorded on their account, and the

@@ -142,6 +142,33 @@ export function takes(t: PlayerTimeline): Take[] {
     });
 }
 
+/** How many of one kind of objective each team took. */
+export interface Count {
+  label: string;
+  glyph: Take["glyph"];
+  ours: number;
+  theirs: number;
+}
+
+const KINDS: { label: string; glyph: Take["glyph"]; is: (take: Take) => boolean }[] = [
+  { label: "Towers", glyph: "tower", is: (take) => take.glyph === "tower" },
+  { label: "Inhibitors", glyph: "inhibitor", is: (take) => take.glyph === "inhibitor" },
+  { label: "Dragons", glyph: "monster", is: (take) => /dragon|soul/i.test(take.name) },
+  { label: "Voidgrubs", glyph: "monster", is: (take) => /voidgrub/.test(take.name) },
+  { label: "Heralds", glyph: "monster", is: (take) => /Herald/.test(take.name) },
+  { label: "Barons", glyph: "monster", is: (take) => /Baron/.test(take.name) },
+];
+
+/** The game's objectives counted by kind, a team each; a kind neither team took is left out. */
+export function tally(t: PlayerTimeline): Count[] {
+  const all = takes(t);
+  return KINDS.flatMap(({ label, glyph, is }) => {
+    const of = all.filter(is);
+    const ours = of.filter((take) => take.ours).length;
+    return of.length > 0 ? [{ label, glyph, ours, theirs: of.length - ours }] : [];
+  });
+}
+
 function happened(t: PlayerTimeline, from: number, to: number): Happened {
   const fought = fights(t.kills ?? []).filter((fight) => fight.at >= from && fight.at < to);
   const found: Happened = {
@@ -283,14 +310,6 @@ export function laneText(l: Lane): string {
 }
 
 const TEAM = { ours: "Your team", theirs: "The enemy" } as const;
-
-/** The game's fights in a sentence, from two fights: how many the player's team won and how many the player was in. */
-export function fightsText(f: Story["fights"]): string | null {
-  if (f.all < 2) return null;
-  const mine = f.mine === f.all ? "all of them" : f.mine === 0 ? "none of them" : `${f.mine} of them`;
-  const without = f.lostWithout > 0 ? ` It lost ${f.lostWithout} you were not in.` : "";
-  return `Your team won ${f.won} of the game's ${f.all} fights, and you were in ${mine}.${without}`;
-}
 
 /** One fight in a sentence. */
 export function fightText(fight: Fight): string {

@@ -32,9 +32,9 @@ describe("GameStory", () => {
     answer({ available: true, games: [told], missing: 0 });
     const { getByRole } = render(() => <GameStory game={record} name={name} online />);
     const section = await waitFor(() => getByRole("region", { name: "How the game went" }));
-    expect(section.querySelector(".story-summary")?.textContent).toBe(
-      "You lost from 2,400 gold ahead at 8:00. Your team won 1 of the game's 2 fights, and you were in none of them. It lost 1 you were not in.",
-    );
+    expect(section.querySelector(".story-summary")?.textContent).toBe("You lost from 2,400 gold ahead at 8:00.");
+    const score = [...section.querySelectorAll(".story-score > div")].map((div) => div.textContent);
+    expect(score[0]?.trim()).toBe("Fights1–1You were in 0 of 2");
     expect(section.querySelector(".story-lane")?.textContent).toBe(
       "10:00Lane against Zed420 gold ahead, same CS, same level",
     );
@@ -46,8 +46,8 @@ describe("GameStory", () => {
     ]);
     expect(section.querySelector(".story-usual")).toBeNull();
     // The gold between the teams stands over the moments, its turning points shaded and Baron marked.
-    const graph = section.querySelector(".story-summary + .gold-graph") as HTMLElement;
-    expect(graph.querySelectorAll(".turn").length).toBe(2);
+    const graph = section.querySelector(".story-score + .gold-graph") as HTMLElement;
+    expect(graph.querySelectorAll(".turn").length).toBe(0);
     expect([...graph.querySelectorAll(".pin .sr-only")].map((row) => row.textContent)).toEqual([
       "7:00 · Your team won a fight, 3 kills for none. You got a double kill.",
       "21:00 · The enemy won a fight, 3 kills for 1, and took Baron.",
@@ -76,9 +76,8 @@ describe("GameStory", () => {
     };
     const { getByRole } = render(() => <GameStory game={seen} name={name} online />);
     const section = await waitFor(() => getByRole("region", { name: "How the game went" }));
-    expect(section.querySelector(".story-summary")?.textContent).toBe(
-      "Your team won 1 of the game's 3 fights, and you were in 1 of them. It lost 1 you were not in.",
-    );
+    expect(section.querySelector(".story-score .fights")?.textContent?.trim()).toBe("Fights1–1You were in 1 of 3");
+    expect([...section.querySelectorAll(".story-score .pips i")].map((pip) => pip.className)).toHaveLength(3);
     // No gold without Riot's record: the marks stand alone over the game's length.
     expect(section.querySelector(".gold-lines, .gold-graph figcaption")).toBeNull();
     expect([...section.querySelectorAll(".gold-marks li")].map((li) => li.textContent)).toEqual([

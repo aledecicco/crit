@@ -1,11 +1,10 @@
-import { createEffect, createMemo, createUniqueId, For, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
 import { plot } from "./chart";
 import { clock } from "./format";
-import { goldGraph, leadText, type Mark, pins } from "./gold";
+import { goldGraph, leadAt, leadText, type Mark, type Pin, pins } from "./gold";
 import { Icon } from "./icons";
 import { LineChart } from "./LineChart";
-import type { Swing } from "./story";
-import { tip } from "./Tooltip";
+import { TipCard, tip } from "./Tooltip";
 import type { PlayerTimeline } from "./types";
 
 const BOX = { width: 600, height: 220 };
@@ -15,6 +14,9 @@ const PAD = 34;
 const EVERY = 5;
 /** Gold a lead reaches before its most is written beside the chart. */
 const WRITTEN = 500;
+
+/** How near the pointer comes to a point, in pixels, before the reading stands on it. */
+const SNAP = 6;
 
 /** 4,230 as 4.2K. */
 const thousands = (gold: number) => `${(Math.abs(gold) / 1000).toFixed(1)}K`;
@@ -86,14 +88,14 @@ function settle(plot: HTMLElement) {
  * The gold between the teams over one game, minute by minute: above the level line the player's
  * team led, below it the enemy. Every fight, objective, steal, soul and multikill is a point on the
  * line where it happened, and the few the gold moved most around are written there with how far it
- * moved. The turning points are shaded, the pointer reads a minute, and under the line each team
- * has a row of what it did, each said on hover.
+ * moved. A rule follows the pointer along the line, second by second, with the time and the gold
+ * there written over the chart; near a point it stands on the point, which says on hover what it
+ * was, when, and where it left the gold.
  * A game known only from what it showed as it was played has the rows alone, over its length.
  * Nothing for a game with neither.
  */
 export function GoldGraph(props: {
   timeline: PlayerTimeline;
-  swings: Swing[];
   /** Told the second of the game a mark stands at, when the player picks it: its marks are then buttons. */
   onPick?: (at: number) => void;
 }) {
@@ -144,6 +146,18 @@ export function GoldGraph(props: {
           Array.from({ length: Math.floor(g().end / 60 / EVERY) }, (_, i) => (i + 1) * EVERY * 60).filter(
             (at) => g().end - at >= 60,
           );
+        /** The second of the game under the pointer: the point's own when the pointer is on or near one. */
+        const [read, setRead] = createSignal<number | null>(null);
+        const follow = (e: PointerEvent) => {
+          const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          if (box.width === 0) return;
+          const at = Math.min(g().end, Math.max(0, ((e.clientX - box.left) / box.width) * g().end));
+          const near = g()
+            .marks.map((mark) => mark.at)
+            .filter((mark) => (Math.abs(mark - at) / g().end) * box.width <= SNAP)
+            .sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0];
+          setRead(near ?? at);
+        };
         /** What makes a mark a button, when the player can pick one. */
         const picks = (mark: Mark) =>
           props.onPick
@@ -158,6 +172,16 @@ export function GoldGraph(props: {
                 },
               }
             : {};
+        /** What a point says on hover: what it was and when, the sentence of it, and how the gold moved around it. */
+        const card = (pin: Pin) => (
+          <TipCard class={`mark ${pin.mark.side}`} name={pin.mark.label} meta={clock(pin.mark.at)}>
+            <p class="tip-text">{pin.mark.told}</p>
+            <p class="tip-gold">
+              <b class={pin.change < 0 ? "theirs" : "ours"}>{moved(pin.change)}</b> gold over the next two minutes
+              <span>{leadText(Math.round(pin.lead))}</span>
+            </p>
+          </TipCard>
+        );
         const Row = (row: { label: string; marks: Mark[] }) => (
           <Show when={row.marks.length > 0}>
             <ul class="gold-marks" aria-label={row.label}>
@@ -183,16 +207,19 @@ export function GoldGraph(props: {
               <figcaption>
                 <span class="ally">Your team ahead</span>
                 <span class="enemy">Enemy ahead</span>
+                <Show when={read() !== null}>
+                  <output class="reading">
+                    {clock(Math.floor(read() ?? 0))} · {leadText(Math.round(leadAt(g().lead, read() ?? 0)))}
+                  </output>
+                </Show>
               </figcaption>
-              <div class="gold-plot" ref={settled}>
-                <For each={props.swings}>
-                  {(swing) => (
-                    <span
-                      class="turn"
-                      style={{ left: across(swing.from * 60), right: `calc(100% - ${across(swing.to * 60)})` }}
-                    />
-                  )}
-                </For>
+              <div
+                class="gold-plot"
+                ref={settled}
+                onPointerEnter={follow}
+                onPointerMove={follow}
+                onPointerLeave={() => setRead(null)}
+              >
                 <LineChart
                   class="gold-lines"
                   width={BOX.width}
@@ -204,7 +231,6 @@ export function GoldGraph(props: {
                     { class: "area", points: [...g().lead, [g().end, 0]] },
                   ]}
                   rules={[{ class: "level", y: 0 }]}
-                  says={(i) => `${clock(g().lead[i]?.[0] ?? 0)} · ${leadText(g().lead[i]?.[1] ?? 0)}`}
                   label="Gold between the teams"
                 >
                   <defs>
@@ -221,7 +247,7 @@ export function GoldGraph(props: {
                       style={{ left: across(pin.mark.at), top: down(pin.lead) }}
                       data-weight={Math.abs(pin.change)}
                       data-flag={pin.mark.side === "theirs" ? "below" : "above"}
-                      ref={tip(() => pin.mark.text)}
+                      ref={tip(() => card(pin))}
                       {...picks(pin.mark)}
                     >
                       <span class="sr-only">{pin.mark.text}</span>
@@ -233,6 +259,11 @@ export function GoldGraph(props: {
                     </span>
                   )}
                 </For>
+                <Show when={read() !== null}>
+                  <span class="cursor" style={{ left: across(read() ?? 0) }} aria-hidden="true">
+                    <i style={{ top: down(leadAt(g().lead, read() ?? 0)) }} />
+                  </span>
+                </Show>
                 <Peak side="ally" sign={1} />
                 <Peak side="enemy" sign={-1} />
               </div>
