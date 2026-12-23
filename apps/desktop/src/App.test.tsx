@@ -198,6 +198,8 @@ async function openChampions(user: ReturnType<typeof userEvent.setup>) {
 
 beforeEach(() => {
   calls = [];
+  // Each test is a first run of Crit: no game reviewed before it.
+  localStorage.clear();
 });
 afterEach(async () => {
   openConstruction(false);
@@ -794,6 +796,18 @@ describe("App", () => {
 
     await user.click(screen.getByRole("button", { name: "Next game" }));
     expect(await screen.findByRole("region", { name: "Play" })).toBeTruthy();
+    expect(tab("Home")).toBeTruthy();
+  });
+
+  test("does not come back to a game's review when Crit is opened again", async () => {
+    serve({ games: [game({ ended_at: NOW - 60_000, champion: "Ahri", won: false })] });
+    const first = render(() => <App now={() => NOW} />);
+    expect(await screen.findByRole("heading", { name: "Defeat" })).toBeTruthy();
+    first.unmount();
+
+    render(() => <App now={() => NOW} />);
+    expect(await screen.findByRole("region", { name: "Play" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Defeat" })).toBeNull();
     expect(tab("Home")).toBeTruthy();
   });
 
