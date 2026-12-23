@@ -6,6 +6,7 @@ import type { Role } from "./types";
 // Icons drawn for Crit on a 24 grid with a 2px stroke, so they share one weight. Each is a function:
 // a JSX element is one DOM node, and a second icon of the same name would take it from the first.
 const PATHS = {
+  equal: () => <path d="M5 9h14M5 15h14" />,
   play: () => <path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none" />,
   search: () => (
     <>

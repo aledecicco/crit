@@ -56,7 +56,11 @@ function Gap(props: { by: number; standing: NonNullable<LiveTrack["standing"]> }
     <b class={["gap", props.standing]}>
       <Show
         when={props.standing !== "even"}
-        fallback={props.by === 0 ? "Even" : `${props.by > 0 ? "+" : "−"}${whole(Math.abs(props.by))}`}
+        fallback={
+          <Show when={props.by !== 0} fallback={<Icon name="equal" size={14} label="even" />}>
+            {`${props.by > 0 ? "+" : "−"}${whole(Math.abs(props.by))}`}
+          </Show>
+        }
       >
         <Icon name={props.standing === "ahead" ? "up" : "down"} size={14} label={props.standing} />
         {whole(Math.abs(props.by))}

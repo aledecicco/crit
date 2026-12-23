@@ -440,7 +440,7 @@ const sideOf = (by: number): Side => (by > 0 ? "ahead" : by < 0 ? "behind" : "ev
 
 /**
  * How far the player is from a mark, `by` above it or below: ahead with an up arrow, behind with a
- * down arrow, in the side colours; even signed and uncoloured, or "Even" when level. Colour is never
+ * down arrow, in the side colours; even signed and uncoloured, an equals mark when level. Colour is never
  * the only signal.
  */
 function Gap(props: { by: number; side: Side; unit?: "s" }) {
@@ -450,7 +450,14 @@ function Gap(props: { by: number; side: Side; unit?: "s" }) {
   };
   return (
     <b class={["gap", props.side]}>
-      <Show when={props.side !== "even"} fallback={props.by === 0 ? "Even" : `${props.by > 0 ? "+" : "−"}${amount()}`}>
+      <Show
+        when={props.side !== "even"}
+        fallback={
+          <Show when={props.by !== 0} fallback={<Icon name="equal" size={12} label="even" />}>
+            {`${props.by > 0 ? "+" : "−"}${amount()}`}
+          </Show>
+        }
+      >
         <Icon name={props.side === "ahead" ? "up" : "down"} size={12} label={props.side} />
         {amount()}
       </Show>

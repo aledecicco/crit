@@ -219,7 +219,8 @@ describe("Overlay", () => {
     expect(gap()?.querySelector("svg")).toBeNull();
 
     await update({ ...midGame(), pace: { cs: 70, typical, standing: "even" } });
-    expect(gap()?.textContent).toBe("Even");
+    expect(gap()?.textContent, "no word and no number: a mark").toBe("");
+    expect(within(gap() as HTMLElement).getByLabelText("even")).toBeTruthy();
   });
 
   test("names the first clear from its first second, then times each camp against the fastest", async () => {
@@ -242,7 +243,8 @@ describe("Overlay", () => {
     expect(clear()?.textContent).toBe("First clear 1:43.3 1/6");
 
     await update({ ...midGame(), clear: { camp: 6, at: 203.4, best: 203.4, goal: null, over: false } });
-    expect(clear()?.textContent).toBe("First clear 3:23.4 Even");
+    expect(clear()?.textContent).toBe("First clear 3:23.4 ");
+    expect(within(clear() as HTMLElement).getByLabelText("even")).toBeTruthy();
 
     await update({ ...midGame(), clear: null });
     expect(clear()).toBeNull();
@@ -266,7 +268,8 @@ describe("Overlay", () => {
     expect(within(gold() as HTMLElement).getByLabelText("behind")).toBeTruthy();
 
     await update({ ...midGame(), gold: { earned: 5420, expected: 5420, standing: "even" } });
-    expect(gold()?.textContent).toBe("Gold 5,420 Even");
+    expect(gold()?.textContent).toBe("Gold 5,420 ");
+    expect(within(gold() as HTMLElement).getByLabelText("even")).toBeTruthy();
   });
 
   test("stays faint and still until Tab holds it forward, then drags with the mouse", async () => {
@@ -326,13 +329,14 @@ describe("Overlay", () => {
     const rival = () => document.querySelector(".rival");
     const farm = () => document.querySelector(".rival-cs");
     await update({ ...midGame(), opponent: { champion: "Kindred", level: 9, cs: 60 } });
-    expect(rival()?.textContent).toBe("Level 9 Even Kindred 9");
+    expect(rival()?.textContent).toBe("Level 9  Kindred 9");
+    expect(within(rival() as HTMLElement).getByLabelText("even")).toBeTruthy();
     expect(farm()?.textContent, "the game counts theirs in tens").toBe("Lane CS 66 +6 Kindred 60");
     expect(farm()?.querySelector(".gap")?.className).toBe("gap even");
 
     // The game tells only part of an enemy jungler's CS, so a jungler's lane widget is the level row alone.
     await update({ ...midGame(), cs: 110, opponent: { champion: "Kindred", level: 9, cs: null } });
-    expect(rival()?.textContent).toBe("Level 9 Even Kindred 9");
+    expect(rival()?.textContent).toBe("Level 9  Kindred 9");
     expect(farm()).toBeNull();
 
     await update({ ...midGame(), cs: 41, opponent: { champion: "Kindred", level: 8, cs: 60 } });
