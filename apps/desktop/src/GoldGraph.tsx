@@ -1,4 +1,4 @@
-import { createMemo, createUniqueId, For, Show } from "solid-js";
+import { createEffect, createMemo, createUniqueId, For, onCleanup, Show } from "solid-js";
 import { plot } from "./chart";
 import { clock } from "./format";
 import { goldGraph, leadText, type Mark, pins } from "./gold";
@@ -20,6 +20,67 @@ const WRITTEN = 500;
 const thousands = (gold: number) => `${(Math.abs(gold) / 1000).toFixed(1)}K`;
 /** A change in the gold as the player's team saw it: +1.6K, −0.9K. */
 const moved = (gold: number) => `${gold < 0 ? "−" : "+"}${thousands(gold)}`;
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** From a turning point to its words, and between two rows of words. */
+const STEM = 12;
+const ROW_GAP = 4;
+/** Room kept clear around anything written. */
+const CLEAR = 3;
+
+const overlap = (a: Box, b: Box) =>
+  a.x < b.x + b.w + CLEAR && b.x < a.x + a.w + CLEAR && a.y < b.y + b.h + CLEAR && b.y < a.y + a.h + CLEAR;
+
+/**
+ * Puts each turning point's words where they cover nothing: over the point for the player's team
+ * and under it for the enemy when that is free, else a row further out, else the other side, kept
+ * inside the plot. The heaviest turn chooses first; the peaks and every point stand where they are.
+ */
+function settle(plot: HTMLElement) {
+  const frame = plot.getBoundingClientRect();
+  if (frame.width === 0) return;
+  const within = (el: Element): Box => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left - frame.left, y: r.top - frame.top, w: r.width, h: r.height };
+  };
+  const taken = [...plot.querySelectorAll(".peak, .pin")].map(within);
+  const turned = [...plot.querySelectorAll<HTMLElement>(".pin.turned")].sort(
+    (a, b) => Number(b.dataset.weight) - Number(a.dataset.weight),
+  );
+  for (const pin of turned) {
+    const flag = pin.querySelector<HTMLElement>(".flag");
+    if (!flag) continue;
+    const at = within(pin);
+    const [w, h] = [flag.offsetWidth, flag.offsetHeight];
+    const x = Math.min(Math.max(0, at.x + at.w / 2 - w / 2), frame.width - w);
+    const sides = pin.classList.contains("theirs") ? [false, true] : [true, false];
+    const tries = [0, 1, 2, 3].flatMap((row) =>
+      sides.map((above) => {
+        const stem = STEM + row * (h + ROW_GAP);
+        return { above, stem, box: { x, y: above ? at.y - stem - h : at.y + at.h + stem, w, h } };
+      }),
+    );
+    const free = (box: Box) => box.y >= 0 && box.y + h <= frame.height && !taken.some((other) => overlap(box, other));
+    const own = taken.findIndex((box) => box.x === at.x && box.y === at.y);
+    const others = own < 0 ? [] : taken.splice(own, 1);
+    const found = tries.find((t) => free(t.box)) ?? tries[0];
+    taken.push(...others);
+    if (!found) continue;
+    pin.dataset.flag = found.above ? "above" : "below";
+    pin.style.setProperty("--stem", `${found.stem}px`);
+    flag.style.left = `${found.box.x - at.x}px`;
+    flag.style.top = `${found.box.y - at.y}px`;
+    flag.style.bottom = "auto";
+    flag.style.transform = "none";
+    taken.push(found.box);
+  }
+}
 
 /**
  * The gold between the teams over one game, minute by minute: above the level line the player's
@@ -61,7 +122,19 @@ export function GoldGraph(props: { timeline: PlayerTimeline; swings: Swing[] }) 
           const y = BOX.height - PAD - ((lead - low) / (high - low || 1)) * (BOX.height - 2 * PAD);
           return `${(y / BOX.height) * 100}%`;
         };
-        const share = (seconds: number) => Math.min(seconds, g().end) / g().end;
+        /** Keeps the turning points' words clear of each other as the game shown or the chart's width changes. */
+        let plotted: HTMLElement | undefined;
+        const run = () => plotted && settle(plotted);
+        const watching = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(run);
+        onCleanup(() => watching?.disconnect());
+        createEffect(
+          () => g(),
+          () => queueMicrotask(run),
+        );
+        const settled = (plot: HTMLElement) => {
+          plotted = plot;
+          watching?.observe(plot);
+        };
         const times = () =>
           Array.from({ length: Math.floor(g().end / 60 / EVERY) }, (_, i) => (i + 1) * EVERY * 60).filter(
             (at) => g().end - at >= 60,
@@ -87,7 +160,7 @@ export function GoldGraph(props: { timeline: PlayerTimeline; swings: Swing[] }) 
                 <span class="ally">Your team ahead</span>
                 <span class="enemy">Enemy ahead</span>
               </figcaption>
-              <div class="gold-plot">
+              <div class="gold-plot" ref={settled}>
                 <For each={props.swings}>
                   {(swing) => (
                     <span
@@ -122,10 +195,12 @@ export function GoldGraph(props: { timeline: PlayerTimeline; swings: Swing[] }) 
                     <span
                       class={["pin", pin.mark.side, { turned: pin.turned }]}
                       style={{ left: across(pin.mark.at), top: down(pin.lead) }}
+                      data-weight={Math.abs(pin.change)}
+                      data-flag={pin.mark.side === "theirs" ? "below" : "above"}
                       ref={tip(() => pin.mark.text)}
                     >
                       <Show when={pin.turned}>
-                        <span class={["flag", { left: share(pin.mark.at) < 0.16, right: share(pin.mark.at) > 0.84 }]}>
+                        <span class="flag">
                           {pin.mark.label} <b>{moved(pin.change)}</b>
                         </span>
                       </Show>
