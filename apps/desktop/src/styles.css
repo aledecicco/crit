@@ -721,9 +721,6 @@ button.third.auto.on-turn b {
   background: var(--live);
   color: #fff;
 }
-.play-row > .third.auto {
-  margin-left: 12px;
-}
 button.third.auto[aria-pressed="true"] > span:last-child {
   background: var(--blue);
   color: #fff;
