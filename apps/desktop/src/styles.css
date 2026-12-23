@@ -714,6 +714,31 @@ footer p {
 button.third.auto {
   align-self: center;
 }
+/* Beside the role pickers and built like them: its name over its two states. */
+.auto-accept {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.auto-accept .role-order {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  font-family: var(--display);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.auto-accept .segmented > * {
+  flex: 1;
+}
+.auto-accept .segmented > [aria-pressed="false"]:not(:hover) {
+  background: rgb(12 13 18 / 0.8);
+}
 button.third.auto[aria-pressed="true"] > span:last-child {
   background: var(--blue);
   color: #fff;
