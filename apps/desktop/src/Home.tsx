@@ -1,5 +1,5 @@
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
-import { championArt, fetchPatchNotes } from "./api";
+import { championArt, fetchParty, fetchPatchNotes } from "./api";
 import { ChampionCards } from "./ChampionCards";
 import { championName } from "./catalog";
 import { underConstruction } from "./construction";
@@ -10,14 +10,16 @@ import { GameRow } from "./GameRow";
 import { GoalCard } from "./GoalCard";
 import type { GameLine } from "./gameline";
 import { Icon, type IconName } from "./icons";
+import { PartyLine } from "./Party";
 import { PlayButton } from "./PlayButton";
 import { mainRoles } from "./pool";
 import { ago, rankLabel, riotIdText, winRate } from "./profile";
 import { Empty } from "./States";
+import { share } from "./share";
 import { favouriteSkins, ownSkin } from "./skins";
 import { tip } from "./Tooltip";
 import { ROLE_LABEL, type TierRow } from "./tier";
-import type { Catalog, GameRecord, Me, QueuePhase, Role, Verdict } from "./types";
+import type { Catalog, GameRecord, Me, Party, QueuePhase, Role, Verdict } from "./types";
 
 /** Champions shown on the home row. */
 const POOL_SIZE = 5;
@@ -152,6 +154,9 @@ function PatchForYou(props: { catalog: Catalog; mine: string[]; onGo: (to: Desti
   );
 }
 
+/** The phases the player sits in a lobby through: who is in it with them is read only then. */
+const IN_LOBBY: (QueuePhase | null)[] = ["lobby", "searching", "ready_check", "accepted"];
+
 /** The idle home: the next game first, then the player's own champions, games and the patch. */
 export function Home(props: Props) {
   const now = () => (props.now ?? Date.now)();
@@ -179,6 +184,16 @@ export function Home(props: Props) {
     if (queue() === "ready_check" || queue() === "accepted") return "Match found";
     return "Queue up";
   };
+  // Who is in the lobby with the player, read each time the button reads the queue.
+  const [party, setParty] = createSignal<Party | null>(null);
+  const onPhase = (phase: QueuePhase | null) => {
+    setQueue(phase);
+    if (!IN_LOBBY.includes(phase)) return void setParty(null);
+    fetchParty().then(
+      (now) => setParty((before) => share(before, now)),
+      () => setParty(null),
+    );
+  };
 
   return (
     <article class="home">
@@ -195,7 +210,18 @@ export function Home(props: Props) {
             <Show when={props.me !== undefined}>
               <Rank me={props.me ?? null} now={now()} onOpenPlayer={props.onOpenPlayer} />
             </Show>
-            <PlayButton games={props.games} now={props.now} onPhase={setQueue} />
+            <Show when={party()}>
+              {(p) => (
+                <PartyLine
+                  party={p()}
+                  catalog={props.catalog}
+                  mine={mine()[0]}
+                  onOpenPlayer={props.onOpenPlayer}
+                  onOpenGroups={() => props.onGo("groups")}
+                />
+              )}
+            </Show>
+            <PlayButton games={props.games} now={props.now} onPhase={onPhase} />
           </div>
         </section>
         <aside class="rundown" aria-label="Rundown">

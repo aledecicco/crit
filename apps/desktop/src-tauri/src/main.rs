@@ -20,6 +20,7 @@ mod history;
 mod hud;
 mod live_view;
 mod overlay;
+mod party;
 mod patch_calls;
 mod patch_notes;
 mod player;
@@ -1144,6 +1145,17 @@ async fn queue_phase() -> Option<lcu::lobby::Phase> {
     lcu::lobby::phase(&client_rest().await.ok()?).await.ok()
 }
 
+/// The lobby the player is in, when someone is in it with them. `None` otherwise, and while the
+/// client is closed.
+#[tauri::command]
+async fn party(
+    parties: tauri::State<'_, party::Parties>,
+    store: tauri::State<'_, groups::Store>,
+) -> Result<Option<party::Party>, Error> {
+    let Ok(rest) = client_rest().await else { return Ok(None) };
+    Ok(parties.now(&rest, &store).await)
+}
+
 /// Opens League through the Riot Client, on the player's click.
 #[tauri::command]
 fn open_league() -> Result<(), Error> {
@@ -2210,6 +2222,7 @@ fn setup(app: &mut tauri::App, browser_args: &str) -> Result<(), Box<dyn std::er
     let data_dir = app.path().app_data_dir()?;
     app.manage(Goals::open(goals::book_path(&data_dir)));
     app.manage(groups::Store::open(groups::book_path(&data_dir)));
+    app.manage(party::Parties::default());
     app.manage(duel::Arena::default());
     follow_duels(app.handle().clone());
     app.manage(GameLog::open(history::history_path(&data_dir)));
@@ -2303,6 +2316,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             save_story,
             play,
             queue_phase,
+            party,
             open_league,
             accept_match,
             decline_match,

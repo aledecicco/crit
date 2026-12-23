@@ -74,7 +74,7 @@ Four features are built but shut in the app behind an Under construction screen.
 
 **Insights.** From the player's own games: which early numbers go with their wins, recurring mistakes, where leads slipped, and build experiments the player runs on themselves.
 
-**Play button.** Joins and leaves the queue and accepts or declines a ready check through the client's lobby endpoints, each on a click. Beside it, session form: the player's own win rate in their current situation (their first game, after losses, deep in a session, late at night), worded fresh, cold, warmed up, steady, tilted or tired, with both win rates in a sentence under it. It reports the past and never predicts or blocks a game.
+**Play button.** Joins and leaves the queue and accepts or declines a ready check through the client's lobby endpoints, each on a click. In a lobby with friends it shows who they are, the roles they picked and how the games played together went. Beside it, session form: the player's own win rate in their current situation (their first game, after losses, deep in a session, late at night), worded fresh, cold, warmed up, steady, tilted or tired, with both win rates in a sentence under it. It reports the past and never predicts or blocks a game.
 
 **Badges.** Rare things a player did in a game, such as a pentakill, read from match-v5's challenges and participant stats. Seven that the game's own scoreboard and kill feed already show are read from the Live Client Data API, so a game shows them before Riot has it.
 
@@ -115,6 +115,7 @@ Crit knows this API is unsupported and may change without notice. A failed call 
 | `/lol-perks/v1/pages`, `/lol-perks/v1/pages/{id}`, `/lol-perks/v1/inventory`, `/lol-perks/v1/currentpage` | GET, POST, PUT, DELETE | Rune page import, on a click. When every slot is taken it overwrites the selected page |
 | `/lol-item-sets/v1/item-sets/{summonerId}/sets` | GET, PUT | Item set import, on a click |
 | `/lol-lobby/v2/lobby`, `/lol-lobby/v2/lobby/members/localMember/position-preferences`, `/lol-lobby/v2/lobby/matchmaking/search` | GET, POST, PUT, DELETE | The Play button: make a ranked lobby with the player's two roles, start and stop the search, each on a click |
+| `/lol-lobby/v2/lobby`, `/lol-summoner/v2/summoners/puuid/{puuid}` | GET | Who is in the player's own lobby with them, beside the Play button: their names, icons and picked roles, and the record of the games they played together |
 | `/lol-matchmaking/v1/ready-check`, `.../accept`, `.../decline` | GET, POST | Accept and Decline, each on a click. With Auto-accept turned on for the running search, Crit accepts each match that search finds, until the search ends; it is off at the start of every search |
 | `/lol-end-of-game/v1/eog-stats-block` | GET | The scoreboard after a game |
 | `/lol-match-history/v1/products/lol/current-summoner/matches`, `/lol-match-history/v1/games/{id}` | GET | The player's own match history, and Groups |
@@ -122,7 +123,7 @@ Crit knows this API is unsupported and may change without notice. A failed call 
 | `/lol-replays/v1/metadata/{id}`, `.../create`, `/lol-replays/v1/rofls/{id}/download`, `.../watch` | GET, POST | Download and open a replay, on a click |
 | `/lol-game-settings/v1/game-settings` | PATCH | Turn on the Replay API, on the same click |
 
-Duels, which are not in this application, would add `/lol-lobby/v2/lobby/invitations`, `/lol-lobby/v2/received-invitations`, `/lol-lobby/v1/lobby/custom/start-champ-select` and `/lol-summoner/v2/summoners/puuid/{puuid}`. The code is in the repo and cannot run while the feature is shut.
+Duels, which are not in this application, would add `/lol-lobby/v2/lobby/invitations`, `/lol-lobby/v2/received-invitations` and `/lol-lobby/v1/lobby/custom/start-champ-select`. The code is in the repo and cannot run while the feature is shut.
 
 ### Game client APIs, on the player's computer
 

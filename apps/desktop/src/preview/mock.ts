@@ -7,6 +7,7 @@ import { championById, championBySlug } from "../catalog";
 // without its server. `?client=closed` closes the League client two hours ago, leaving the player
 // it last showed; Open League brings it up six seconds after the click, and it can queue six seconds
 // after that. `?client=starting` is a client that cannot queue yet.
+// `?queue=lobby` sits in a lobby, with two friends unless `?party=0..4` says how many.
 // `?form=steady|tilted|tired|cold|warm` sets the session the Play button reads. In the draft,
 // `?stage=bans|declared|pick|locked` shows the ban phase, the ban phase with the player's champion
 // declared, the player still to pick, or their pick locked in;
@@ -1979,6 +1980,33 @@ export async function installPreview() {
           if (starting) return "starting";
           if (queued) return "searching";
           return params.get("queue") ?? (phase === "game" || loading ? "in_game" : "idle");
+        case "party": {
+          // The friends in the lobby: two of them unless `?party=` says how many, none at 0.
+          const count = Math.min(4, Number(params.get("party") ?? 2));
+          if (count < 1) return null;
+          const all = groups(catalog, now, groupNames);
+          const five = all.groups[1];
+          const known = all.groups.find((g) => g.members.length === count + 1) ?? null;
+          const roles: Role[][] = [
+            ["MIDDLE", "JUNGLE"],
+            ["TOP", "MIDDLE"],
+            ["JUNGLE", "TOP"],
+            ["BOTTOM"],
+            ["UTILITY", "BOTTOM"],
+          ];
+          return {
+            queue_id: count > 1 ? 440 : 420,
+            members: (known ?? { members: five?.members.slice(0, count + 1) ?? [] }).members.map((m, i) => ({
+              name: m.name,
+              riot_id: m.riot_id,
+              icon: m.me ? me.profile_icon : 10 + ((m.name.length * 7) % 18),
+              me: m.me,
+              leader: i === 1,
+              roles: roles[i] ?? [],
+            })),
+            group: known,
+          };
+        }
         case "open_league":
           // The client takes a while to start, as League's does.
           setTimeout(() => {

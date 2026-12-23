@@ -32,6 +32,7 @@ import type {
   Me,
   ModeStats,
   Overlay,
+  Party,
   PatchCalls,
   PatchNotes,
   Prefs,
@@ -227,6 +228,8 @@ export const signOut = () => invoke<void>("sign_out");
 export const watchMoment = (gameId: number, at: number, onStep: (step: ReplayStep) => void) =>
   invoke<ReplayOpened>("watch_moment", { gameId, at, onStep: steps(onStep) });
 
+/** The lobby the player is in, when someone is in it with them; null otherwise. */
+export const fetchParty = () => invoke<Party | null>("party");
 /** The client's queue state; null while the client is closed. */
 export const queuePhase = () => invoke<QueuePhase | null>("queue_phase");
 /** Starts League through the Riot Client, without waiting for the client to open. */

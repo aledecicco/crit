@@ -643,6 +643,130 @@ footer p {
 .home .stage-body {
   padding-left: 0;
 }
+/* The lobby as a lineup: a face a player, the player first, cut on the diagonal where the next begins. */
+.party {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  min-width: 0;
+}
+.lineup {
+  --cut: 22px;
+  --seam: 4px;
+  display: grid;
+  grid-template-columns: repeat(var(--players), minmax(0, 148px));
+  gap: 4px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* A player who joins wipes in from the left, once, each a beat after the one before. */
+.lineup li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  animation: party-in 360ms var(--ease) calc(var(--nth) * 70ms) backwards;
+}
+@keyframes party-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+.lineup .face {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  height: 112px;
+  min-height: 0;
+  /* Each face leans into the next one's column and is cut a seam short of where the next begins. */
+  margin-right: calc(-1 * (var(--cut) + 4px));
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 0;
+  background: var(--bar);
+  color: var(--text);
+  font-family: var(--display);
+  font-weight: 700;
+  text-align: left;
+  text-transform: uppercase;
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--seam)) 0, calc(100% - var(--cut) - var(--seam)) 100%, 0 100%);
+}
+.lineup li:first-child .face {
+  clip-path: polygon(0 0, calc(100% - var(--seam)) 0, calc(100% - var(--cut) - var(--seam)) 100%, 0 100%);
+}
+.lineup li:last-child .face {
+  margin-right: 0;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%);
+}
+.lineup .face:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.lineup .face:focus-visible {
+  outline-offset: -4px;
+}
+.lineup .art {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+  transition: transform 400ms var(--ease);
+}
+.lineup .face:hover:not(:disabled) .art {
+  transform: scale(1.06);
+}
+.lineup .face::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(rgb(12 13 18 / 0.6), transparent 34%, transparent 50%, rgb(12 13 18 / 0.94));
+}
+/* The roles clear the cut corner at the top left, the name the one at the bottom right. */
+.lineup .lanes {
+  display: flex;
+  gap: 6px;
+  min-height: 16px;
+}
+.lineup li:not(:first-child) .lanes {
+  padding-left: var(--cut);
+}
+.lineup .who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.lineup li:not(:last-child) .who {
+  padding-right: calc(var(--cut) + var(--seam));
+}
+.lineup .who img {
+  flex: none;
+}
+.lineup .who strong {
+  overflow: hidden;
+  font-size: 20px;
+  line-height: 1.05;
+  letter-spacing: var(--track-name);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The run the games together are on: your side's blue when it is wins, rose when losses. */
+.party .third.run > span {
+  color: var(--blue-ink);
+}
+.party .third.run.bad > span {
+  color: var(--rose);
+}
 .play {
   display: grid;
   gap: 12px;
