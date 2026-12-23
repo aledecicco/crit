@@ -1,12 +1,12 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, For, Loading, Show } from "solid-js";
 import { fetchTimelines } from "./api";
+import { winner } from "./fights";
 import { whole } from "./format";
 import { GoldGraph } from "./GoldGraph";
 import { goldGraph } from "./gold";
-import { recorded, withSteals } from "./recorded";
-import { winner } from "./fights";
 import { Icon } from "./icons";
+import { recorded, withSteals } from "./recorded";
 import { laneText, story, summary, tally } from "./story";
 import type { GameRecord, Timelines } from "./types";
 
