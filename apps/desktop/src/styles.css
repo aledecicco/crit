@@ -347,6 +347,10 @@ fieldset {
   height: 100%;
   transition: filter 150ms;
 }
+/* Only the logo lights up: the block behind its slanted edge stays the bar. */
+button.brand:hover:not(:disabled) {
+  background: none;
+}
 .brand:hover img {
   filter: brightness(1.12);
 }
