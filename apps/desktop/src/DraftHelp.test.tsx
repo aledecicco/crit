@@ -80,7 +80,7 @@ describe("DraftHelp", () => {
     expect(within(section).getByRole("heading").textContent).toBe("Picks for you");
     expect(within(section).getByText("Top")).toBeTruthy();
     const items = await within(section).findAllByRole("listitem");
-    expect(items.map((i) => i.textContent)).toEqual(["AhriWin rate vs Wukong60.0%You 0–0As Top 50.0%"]);
+    expect(items.map((i) => i.textContent)).toEqual(["AhriWin rate vs Wukong60.0%You 0W 0LAs Top 50.0%"]);
     expect(asked).toContainEqual({ champions: [103, 62], role: "TOP", rank: "ALL" });
 
     within(section).getByRole("button", { name: "Ahri" }).click();
@@ -99,7 +99,7 @@ describe("DraftHelp", () => {
     const picks = await screen.findByRole("region", { name: "Picks for you" });
     // Under the reason, what else the draft says of the pick: here the lane, which is even.
     expect((await within(picks).findAllByRole("listitem")).map((i) => i.textContent)).toEqual([
-      "AhriWin rate with Wukong58.0%You 0–0As Top 50.0%Vs Wukong 50.0%",
+      "AhriWin rate with Wukong58.0%You 0W 0LAs Top 50.0%Vs Wukong 50.0%",
     ]);
   });
 
@@ -169,9 +169,11 @@ describe("DraftHelp", () => {
       enemy_bans: [],
     };
     render(() => <BanHelp select={select} catalog={catalog} snapshot={snapshot} rank="ALL" onOpen={() => {}} />);
-    expect(await screen.findByText("Ahri wins 40.0% against")).toBeTruthy();
+    expect(await screen.findByText("Hard for Ahri")).toBeTruthy();
     const bans = screen.getByRole("list", { name: "Bans to consider" });
-    expect(within(bans).getAllByRole("listitem")[0]?.textContent).toBe("WukongAhri wins 40.0% against");
+    expect(within(bans).getAllByRole("listitem")[0]?.textContent).toBe(
+      "WukongHard for Ahri50.0% As TopYou vs Wukong 0W 0LAhri vs Wukong 40.0%",
+    );
   });
 
   test("shows how each team's damage splits, and marks the pick that deals what the team lacks", async () => {
@@ -204,7 +206,7 @@ describe("DraftHelp", () => {
     ));
     const picks = await screen.findByRole("region", { name: "Picks for you" });
     expect((await within(picks).findAllByRole("listitem")).map((i) => i.textContent)).toEqual([
-      "AhriWin rate vs WukongBalances your damage60.0%You 0–0As Top 50.0%",
+      "AhriWin rate vs WukongBalances your damage60.0%You 0W 0LAs Top 50.0%",
     ]);
     expect(screen.getByText("Your team's damage").parentElement?.textContent).toBe(
       "Your team's damage80% physical15% magic5% true",
@@ -222,7 +224,7 @@ describe("DraftHelp", () => {
     render(() => <DraftHelp select={select} catalog={catalog} snapshot={snapshot} rank="ALL" onOpen={() => {}} />);
     const picks = await screen.findByRole("region", { name: "Picks for you" });
     expect((await within(picks).findAllByRole("listitem")).map((i) => i.textContent)).toEqual([
-      "AhriWin rate as Top50.0%You 0–0",
+      "AhriWin rate as Top50.0%You 0W 0L",
     ]);
   });
 
@@ -274,7 +276,7 @@ describe("DraftHelp", () => {
       within(bans)
         .getAllByRole("listitem")
         .map((li) => li.textContent),
-    ).toEqual(["Wukong50.0%"]);
+    ).toEqual(["WukongStrong as Top50.0% As TopYou vs Wukong 0W 0LYour pick vs Wukong —"]);
     within(bans).getByRole("button").click();
     await vi.waitFor(() => expect(hovered).toEqual([{ kind: "ban", champion: 62 }]));
     expect(onOpen, "hovered in the client, the page stays").not.toHaveBeenCalled();
@@ -321,15 +323,15 @@ describe("DraftHelp", () => {
     const picks = await screen.findByRole("region", { name: "Picks for you" });
     expect((await within(picks).findAllByRole("listitem")).map((i) => i.textContent)).toEqual([
       // The player's own record on the champion in the lane stands under it.
-      "WukongNo win rate yet this patchYou 1–0",
-      "AhriNo win rate yet this patchYou 0–0",
+      "WukongNo win rate yet this patch—You 1W 0L",
+      "AhriNo win rate yet this patch—You 0W 0L",
     ]);
     const bans = screen.getByRole("list", { name: "Bans to consider" });
     expect(
       within(bans)
         .getAllByRole("listitem")
         .map((li) => li.textContent),
-    ).toEqual(["Ahri"]);
+    ).toEqual(["AhriBanned often as Top— As TopYou vs Ahri 0W 0LYour pick vs Ahri —"]);
   });
 
   test("reads the shape of both teams, and marks the pick that balances the player's damage", async () => {

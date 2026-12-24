@@ -2296,39 +2296,6 @@ tbody tr:hover {
   outline: 1px dashed var(--dim);
 }
 /* Bans to consider: a lower third over a short list as the picks', a row a ban with why at its end. */
-.ban-picks {
-  display: grid;
-  justify-items: start;
-  gap: 12px;
-}
-.ban-picks ol {
-  display: grid;
-  gap: 2px;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.ban-picks button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 0;
-  padding: 6px 14px 6px 6px;
-  border: 0;
-  background: var(--raise);
-  text-align: left;
-  font-variant-numeric: tabular-nums;
-}
-.ban-picks button .dim {
-  margin-left: auto;
-  text-align: right;
-}
-.ban-picks .name {
-  font: 700 17px var(--display);
-  text-transform: uppercase;
-}
 .ready-check {
   display: flex;
   align-items: center;
@@ -2620,7 +2587,16 @@ tbody tr:hover {
 .suggestions .rate {
   grid-column: 3;
   grid-row: 1 / span 2;
+  display: grid;
+  justify-items: end;
+  gap: 4px;
   font-size: 22px;
+}
+/* What a ban's number is: the champion's win rate in the lane. */
+.suggestions .rate small {
+  font-size: 11px;
+  letter-spacing: var(--track-micro);
+  color: var(--dim);
 }
 /* What else is known of a pick, under its reason: the player's own record on it and more records
    of the draft, in the same four columns under every pick, each label in Dim over its number in
@@ -3609,28 +3585,17 @@ tbody tr:hover {
 .build-body dl {
   display: grid;
   align-content: start;
-  gap: 20px;
+  gap: 4px;
   margin: 0;
 }
 .build-parts {
   display: grid;
-  gap: 20px;
+  gap: 4px;
 }
-/* Wide enough, the two parts sit side by side under one rule, a rule between them: before the
-   game on the left, in it on the right. */
+/* Wide enough, the two parts sit side by side: before the game on the left, in it on the right. */
 @container build (min-width: 760px) {
   .build-parts {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 0;
-    padding-top: 16px;
-    border-top: 1px solid var(--line);
-  }
-  .build-parts dl:first-child {
-    padding-right: 24px;
-  }
-  .build-parts dl:last-child {
-    padding-left: 24px;
-    border-left: 1px solid var(--line);
   }
 }
 .build-body dt {
@@ -3639,6 +3604,17 @@ tbody tr:hover {
   text-transform: uppercase;
   letter-spacing: var(--track-micro);
   color: var(--dim);
+}
+/* Each section after the runes is a panel as a rune tree is: its name over a rule, then what it
+   holds on the panel itself. */
+.build-body .part {
+  padding: 10px 12px 12px;
+  background: var(--raise);
+}
+.build-body .part dt {
+  margin-bottom: 10px;
+  padding: 6px 0 13px;
+  border-bottom: 1px solid var(--line);
 }
 .build-body dd {
   min-width: 0;
@@ -3756,10 +3732,11 @@ tbody tr:hover {
   gap: 8px;
   font-size: 13px;
 }
+/* Spells and starting items stand as a tree's runes do: the icon, then the name. */
 .tiles {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 10px 24px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3767,11 +3744,9 @@ tbody tr:hover {
 .tiles li {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 14px 4px 4px;
-  background: var(--raise);
-  font: 700 15px var(--display);
-  line-height: 1;
+  gap: 12px;
+  font: 700 16px var(--display);
+  line-height: 1.1;
   text-transform: uppercase;
   letter-spacing: var(--track-name);
 }
@@ -3779,10 +3754,11 @@ tbody tr:hover {
 .core-path img {
   background: var(--bar);
 }
-/* The core items in buying order: a Ground step number on each icon, a Dim arrow between. */
+/* The core items in buying order: a Ground step number on each icon, a rail from each to the next. */
 .core-path {
+  --gap: 22px;
   display: flex;
-  gap: 22px;
+  gap: var(--gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3814,11 +3790,14 @@ tbody tr:hover {
   font-size: 11px;
   text-align: center;
 }
-.core-path .icon {
+.core-path li + li::after {
+  content: "";
   position: absolute;
-  top: 13px;
-  left: -18px;
-  color: var(--dim);
+  top: 19px;
+  right: calc(50% + 20px);
+  width: calc(100% - 40px + var(--gap));
+  height: 2px;
+  background: var(--line);
 }
 .max-line {
   display: flex;
@@ -3861,7 +3840,7 @@ tbody tr:hover {
   color: var(--text);
 }
 .skills td {
-  background: var(--raise);
+  background: var(--bar);
 }
 .skills td.taken {
   background: var(--blue);
