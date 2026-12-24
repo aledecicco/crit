@@ -212,6 +212,9 @@ export function DraftHelp(props: Props & { part?: "picks" | "read" }) {
   );
 }
 
+/** How many records stand under a pick. */
+const FACTS = 4;
+
 /**
  * Up to three champions the player plays, best for this game first, each with the reason it stands
  * there and the win rate behind it: against an enemy the draft shows, with a teammate, against the
@@ -239,28 +242,35 @@ function Picks(props: Props & { role: Role; missing: Damage | null }) {
     const dealt = championSplit({ champion: c.id, role: props.role }, props.snapshot);
     return (dealt ? mostly(dealt) : damageOf(c)) === props.missing;
   };
-  /** The player's own finished games on the champion in this role. */
+  /** The player's own finished games on the champion in this role, wins to losses. */
   const own = (c: ChampionSummary) => {
     const mine = games().filter(
       (g) => g.role === props.role && g.won !== null && championBySlug(props.catalog, g.champion)?.id === c.id,
     );
     const wins = mine.filter((g) => g.won).length;
-    return mine.length > 0 ? [{ label: "You", value: `${wins}–${mine.length - wins}` }] : [];
+    return { label: "You", value: `${wins}–${mine.length - wins}` };
   };
-  /** What else is known of the pick: the player's own record on it, then up to three more records of the draft. */
-  const also = (s: Suggestion, c: ChampionSummary) => [
-    ...own(c),
-    ...s.also.slice(0, 3).flatMap((r) =>
-      r.kind === "role"
-        ? []
-        : [
-            {
-              label: `${r.kind === "synergy" ? "With" : "Vs"} ${champion(r.champion)?.name ?? "them"}`,
-              value: percent(r.wins / r.games),
-            },
-          ],
-    ),
-  ];
+  /**
+   * What stands under every pick, the same from one to the next: the player's own record on it,
+   * the champion's in the role where another record leads, then the draft's other records.
+   */
+  const also = (s: Suggestion, c: ChampionSummary) =>
+    [
+      own(c),
+      ...(s.estimate !== null && s.reason !== null && s.reason.kind !== "role"
+        ? [{ label: `As ${ROLE_LABEL[props.role]}`, value: percent(s.wins / s.games) }]
+        : []),
+      ...s.also.flatMap((r) =>
+        r.kind === "role"
+          ? []
+          : [
+              {
+                label: `${r.kind === "synergy" ? "With" : "Vs"} ${champion(r.champion)?.name ?? "them"}`,
+                value: percent(r.wins / r.games),
+              },
+            ],
+      ),
+    ].slice(0, FACTS);
   const why = (s: Suggestion): { label: string; rate: number | null } => {
     if (s.estimate === null) return { label: "No win rate yet this patch", rate: null };
     const r = s.reason;
@@ -313,17 +323,15 @@ function Picks(props: Props & { role: Role; missing: Damage | null }) {
                             </Show>
                           </span>
                           <Show when={why(s()).rate}>{(rate) => <b class="rate">{percent(rate())}</b>}</Show>
-                          <Show when={also(s(), c()).length > 0}>
-                            <span class="also">
-                              <For each={also(s(), c())} keyed={(more) => more.label}>
-                                {(more) => (
-                                  <span>
-                                    {more().label} <b>{more().value}</b>
-                                  </span>
-                                )}
-                              </For>
-                            </span>
-                          </Show>
+                          <span class="also">
+                            <For each={also(s(), c())} keyed={(more) => more.label}>
+                              {(more) => (
+                                <span>
+                                  <small>{more().label}</small> <b>{more().value}</b>
+                                </span>
+                              )}
+                            </For>
+                          </span>
                         </li>
                       )}
                     </Show>

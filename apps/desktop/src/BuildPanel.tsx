@@ -317,14 +317,18 @@ function RuneTree(props: { style: RuneStyleView; primary?: boolean }) {
   return (
     <div class={["tree", props.primary ? "primary" : "secondary"]}>
       <p class="tree-head">
-        <img src={runeIcon(props.style.icon)} alt="" width="20" height="20" />
+        <img src={runeIcon(props.style.icon)} alt="" width="24" height="24" />
         {props.style.name}
       </p>
       <ul aria-label={props.style.name}>
         <For each={props.style.runes} keyed={false}>
           {(rune, i) => (
-            <li class={{ keystone: keystone(i) }} ref={runeTip(rune)}>
-              <RuneIcon rune={rune()} size={keystone(i) ? 48 : 28} decorative tip={false} />
+            <li
+              class={{ keystone: keystone(i) }}
+              style={keystone(i) ? { "--art": `url("${runeIcon(rune().icon)}")` } : undefined}
+              ref={runeTip(rune)}
+            >
+              <RuneIcon rune={rune()} size={keystone(i) ? 56 : 32} decorative tip={false} />
               {rune().name}
             </li>
           )}

@@ -2623,23 +2623,34 @@ tbody tr:hover {
   font-size: 22px;
 }
 /* What else is known of a pick, under its reason: the player's own record on it and more records
-   of the draft, the label in Dim and its number in Paper. */
+   of the draft, in the same four columns under every pick, each label in Dim over its number in
+   Paper. */
 .suggestions .also {
   grid-column: 2 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 12px;
   margin: 8px 0 2px;
-  padding: 6px 0 0;
+  padding: 7px 0 0;
   border-top: 1px solid var(--line);
-  font-size: 12px;
   font-weight: 700;
-  letter-spacing: var(--track-micro);
-  color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
+.suggestions .also > span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.suggestions .also small {
+  overflow: hidden;
+  font-size: 11px;
+  letter-spacing: var(--track-micro);
+  color: var(--dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .suggestions .also b {
-  margin-left: 4px;
+  font-size: 16px;
   color: var(--text);
 }
 /* The pick read against the draft: the clock's table, a row a champion of the draft. */
@@ -3633,24 +3644,30 @@ tbody tr:hover {
   min-width: 0;
   margin: 0;
 }
+/* The rune page as two paths and the shards: each tree a panel under its own name, its runes nodes
+   on a rail down from the keystone, which stands largest over a ghost of its own icon. */
 .rune-tree {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-areas: "primary secondary" "primary shards";
-  align-content: start;
-  gap: 16px 24px;
+  grid-template-rows: auto 1fr;
+  gap: 4px;
 }
 @container build (min-width: 1280px) {
   .rune-tree {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-areas: "primary secondary shards";
+    grid-template-rows: auto;
   }
 }
 .tree {
-  --icon: 28px;
+  --icon: 32px;
+  --rung: 10px;
+  padding: 10px 12px 12px;
+  background: var(--raise);
 }
 .tree.primary {
-  --icon: 48px;
+  --icon: 56px;
   grid-area: primary;
 }
 .tree.secondary {
@@ -3658,11 +3675,12 @@ tbody tr:hover {
 }
 .tree.shards {
   --icon: 20px;
+  --rung: 6px;
   grid-area: shards;
 }
 .tree ul {
   display: grid;
-  gap: 6px;
+  gap: var(--rung);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3672,48 +3690,70 @@ tbody tr:hover {
 .tree li {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   font-family: var(--display);
   text-transform: uppercase;
   line-height: 1.1;
 }
 .tree-head {
-  min-height: 20px;
-  margin: 0 0 8px;
-  font-size: 15px;
+  min-height: 24px;
+  margin: 0 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: var(--track-label);
+  letter-spacing: var(--track-micro);
+  color: var(--dim);
 }
 .tree-head img {
-  margin-inline: calc((var(--icon) - 20px) / 2);
+  margin-inline: calc((var(--icon) - 24px) / 2);
 }
 .tree li {
-  font-size: 15px;
+  position: relative;
+  font-size: 16px;
+  font-weight: 700;
   letter-spacing: var(--track-name);
 }
 .tree li img {
-  margin-inline: calc((var(--icon) - 28px) / 2);
+  flex: none;
+  margin-inline: calc((var(--icon) - 32px) / 2);
 }
-.tree.primary .tree-head,
-.tree.primary li {
-  padding-inline: 6px;
+/* The rail: each rune hangs from the one over it. */
+.tree:not(.shards) li + li::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: calc(var(--icon) / 2 - 1px);
+  width: 2px;
+  height: var(--rung);
+  background: var(--line);
 }
 .tree li.keystone {
-  margin-bottom: 2px;
-  padding-block: 6px;
-  background: var(--raise);
-  font-size: 20px;
-  font-weight: 700;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 0 -6px 0;
+  padding: 8px 6px;
+  background: var(--bar);
+  font-size: 24px;
+}
+.tree li.keystone::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: -28px;
+  width: 132px;
+  height: 132px;
+  z-index: -1;
+  translate: 0 -50%;
+  background: var(--art) center / contain no-repeat;
+  opacity: 0.16;
 }
 .tree li.keystone img,
 .tree.shards li img {
   margin-inline: 0;
 }
-.tree.shards .tree-head {
-  padding-left: calc(var(--icon) + 10px);
-  color: var(--dim);
-}
 .tree.shards li {
+  gap: 8px;
   font-size: 13px;
 }
 .tiles {

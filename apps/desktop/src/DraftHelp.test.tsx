@@ -80,7 +80,7 @@ describe("DraftHelp", () => {
     expect(within(section).getByRole("heading").textContent).toBe("Picks for you");
     expect(within(section).getByText("Top")).toBeTruthy();
     const items = await within(section).findAllByRole("listitem");
-    expect(items.map((i) => i.textContent)).toEqual(["AhriWin rate vs Wukong60.0%"]);
+    expect(items.map((i) => i.textContent)).toEqual(["AhriWin rate vs Wukong60.0%You 0–0As Top 50.0%"]);
     expect(asked).toContainEqual({ champions: [103, 62], role: "TOP", rank: "ALL" });
 
     within(section).getByRole("button", { name: "Ahri" }).click();
@@ -99,7 +99,7 @@ describe("DraftHelp", () => {
     const picks = await screen.findByRole("region", { name: "Picks for you" });
     // Under the reason, what else the draft says of the pick: here the lane, which is even.
     expect((await within(picks).findAllByRole("listitem")).map((i) => i.textContent)).toEqual([
-      "AhriWin rate with Wukong58.0%Vs Wukong 50.0%",
+      "AhriWin rate with Wukong58.0%You 0–0As Top 50.0%Vs Wukong 50.0%",
     ]);
   });
 
@@ -204,7 +204,7 @@ describe("DraftHelp", () => {
     ));
     const picks = await screen.findByRole("region", { name: "Picks for you" });
     expect((await within(picks).findAllByRole("listitem")).map((i) => i.textContent)).toEqual([
-      "AhriWin rate vs WukongBalances your damage60.0%",
+      "AhriWin rate vs WukongBalances your damage60.0%You 0–0As Top 50.0%",
     ]);
     expect(screen.getByText("Your team's damage").parentElement?.textContent).toBe(
       "Your team's damage80% physical15% magic5% true",
@@ -222,7 +222,7 @@ describe("DraftHelp", () => {
     render(() => <DraftHelp select={select} catalog={catalog} snapshot={snapshot} rank="ALL" onOpen={() => {}} />);
     const picks = await screen.findByRole("region", { name: "Picks for you" });
     expect((await within(picks).findAllByRole("listitem")).map((i) => i.textContent)).toEqual([
-      "AhriWin rate as Top50.0%",
+      "AhriWin rate as Top50.0%You 0–0",
     ]);
   });
 
@@ -322,7 +322,7 @@ describe("DraftHelp", () => {
     expect((await within(picks).findAllByRole("listitem")).map((i) => i.textContent)).toEqual([
       // The player's own record on the champion in the lane stands under it.
       "WukongNo win rate yet this patchYou 1–0",
-      "AhriNo win rate yet this patch",
+      "AhriNo win rate yet this patchYou 0–0",
     ]);
     const bans = screen.getByRole("list", { name: "Bans to consider" });
     expect(
