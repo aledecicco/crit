@@ -650,7 +650,7 @@ footer p {
   justify-items: start;
   min-width: 0;
 }
-.lineup {
+.party-faces {
   --cut: 22px;
   --seam: 4px;
   display: grid;
@@ -662,7 +662,7 @@ footer p {
   list-style: none;
 }
 /* A player who joins wipes in from the left, once, each a beat after the one before. */
-.lineup li {
+.party-faces li {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -674,7 +674,7 @@ footer p {
     transform: translateX(-16px);
   }
 }
-.lineup .face {
+.party-faces .face {
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -697,21 +697,21 @@ footer p {
   text-transform: uppercase;
   clip-path: polygon(var(--cut) 0, calc(100% - var(--seam)) 0, calc(100% - var(--cut) - var(--seam)) 100%, 0 100%);
 }
-.lineup li:first-child .face {
+.party-faces li:first-child .face {
   clip-path: polygon(0 0, calc(100% - var(--seam)) 0, calc(100% - var(--cut) - var(--seam)) 100%, 0 100%);
 }
-.lineup li:last-child .face {
+.party-faces li:last-child .face {
   margin-right: 0;
   clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%);
 }
-.lineup .face:disabled {
+.party-faces .face:disabled {
   opacity: 1;
   cursor: default;
 }
-.lineup .face:focus-visible {
+.party-faces .face:focus-visible {
   outline-offset: -4px;
 }
-.lineup .art {
+.party-faces .art {
   position: absolute;
   inset: 0;
   z-index: -2;
@@ -721,10 +721,10 @@ footer p {
   object-position: 50% 22%;
   transition: transform 400ms var(--ease);
 }
-.lineup .face:hover:not(:disabled) .art {
+.party-faces .face:hover:not(:disabled) .art {
   transform: scale(1.06);
 }
-.lineup .face::before {
+.party-faces .face::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -732,27 +732,27 @@ footer p {
   background: linear-gradient(rgb(12 13 18 / 0.6), transparent 34%, transparent 50%, rgb(12 13 18 / 0.94));
 }
 /* The roles clear the cut corner at the top left, the name the one at the bottom right. */
-.lineup .lanes {
+.party-faces .lanes {
   display: flex;
   gap: 6px;
   min-height: 16px;
 }
-.lineup li:not(:first-child) .lanes {
+.party-faces li:not(:first-child) .lanes {
   padding-left: var(--cut);
 }
-.lineup .who {
+.party-faces .who {
   display: flex;
   align-items: center;
   gap: 6px;
   max-width: 100%;
 }
-.lineup li:not(:last-child) .who {
+.party-faces li:not(:last-child) .who {
   padding-right: calc(var(--cut) + var(--seam));
 }
-.lineup .who img {
+.party-faces .who img {
   flex: none;
 }
-.lineup .who strong {
+.party-faces .who strong {
   overflow: hidden;
   font-size: 20px;
   line-height: 1.05;

@@ -36,7 +36,7 @@ export function PartyLine(props: {
   const icon = (m: PartyMember) => profileIcon(props.catalog.version, m.icon);
   return (
     <section class="party" aria-label="Party">
-      <ul class="lineup" style={{ "--players": props.party.members.length }}>
+      <ul class="party-faces" style={{ "--players": props.party.members.length }}>
         <For each={props.party.members}>
           {(m) => (
             <li style={{ "--nth": props.party.members.indexOf(m) }}>
