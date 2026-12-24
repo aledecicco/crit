@@ -337,7 +337,7 @@ Don't:
 - Don't rely on `tabular-nums` to align Saira numbers.
 - Don't return to the navy-and-gold sidebar look this system replaced.
 - Don't colour rarity the loot way (gold, purple, blue): tiers step from Dim to Paper so blue keeps meaning your side.
-Components (50): Logo, Buttons, Lower Thirds (signature), Ready-Check Bar, Stages, Standings (Champions list), Champion Kit, Build Tabs, Build Body, Verdict Tiles, Badge Plates, Rundown Rows, Goal Card, Lineups, Draft Help, The Clock, Against Their Five, Crit's Predictions, Earlier Patches, Duels, Chips and Tiers, Tooltips, Toast, Tabs, Sortable Columns (+25 more in DESIGN.md)
+Components (52): Logo, Buttons, Lower Thirds (signature), Ready-Check Bar, Stages, Standings (Champions list), Champion Kit, Your Champion, First Clear, Build Tabs, Build Body, Verdict Tiles, Badge Plates, Rundown Rows, Goal Card, Lineups, Draft Help, The Clock, Against Their Five, Crit's Predictions, Earlier Patches, Duels, Chips and Tiers, Tooltips, Toast, Tabs, Sortable Columns (+25 more in DESIGN.md)
 Map: docs/brand/
 Map: docs/brand/build.py
 Full: .impeccable/design-full.md (read a section when you need its detail)

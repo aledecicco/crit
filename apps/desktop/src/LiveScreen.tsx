@@ -15,41 +15,6 @@ import { causes, verdict } from "./review";
 import { itemTip } from "./Tooltip";
 import type { LiveTrack, LiveView } from "./types";
 
-/**
- * The player's numbers now, as lower thirds on the in-game stage: the respawn countdown first while
- * dead. No game clock: the game shows its own, and the timeline carries the times that matter.
- */
-export function LiveThirds(props: { view: LiveView }) {
-  const s = () => props.view.score;
-  return (
-    <section class="thirds live-thirds" aria-label="Your numbers">
-      <Show when={props.view.respawn}>
-        {(respawn) => (
-          <span class="third respawn">
-            <b>Respawn</b>
-            <span>{clock(respawn())}</span>
-          </span>
-        )}
-      </Show>
-      <span class="third">
-        <b>K / D / A</b>
-        <span>
-          {s().kills} / {s().deaths} / {s().assists}
-        </span>
-      </span>
-      {/* CS and gold stand on the pace charts under the stage, each beside what is usual: not here too. */}
-      <span class="third">
-        <b>Vision</b>
-        <span>{s().vision}</span>
-      </span>
-      <span class="third">
-        <b>Level</b>
-        <span>{s().level}</span>
-      </span>
-    </section>
-  );
-}
-
 /** A gap to the middle of players, as the overlay draws it: an arrow and a number outside the middle half. */
 function Gap(props: { by: number; standing: NonNullable<LiveTrack["standing"]> }) {
   return (
@@ -111,12 +76,35 @@ function PaceTrack(props: { label: string; track: LiveTrack }) {
   );
 }
 
-/** CS and gold earned over the game so far, against players on the champion and role this patch. */
-export function LivePace(props: { pace: LiveView["pace"] }) {
+/** One number with no line to draw, built like a pace track: its label, then the number where the line would be. */
+function Figure(props: { label: string; value: string; class?: string }) {
   return (
-    <section class="live-pace" aria-label="Pace">
-      <PaceTrack label="CS" track={props.pace.cs} />
-      <PaceTrack label="Gold" track={props.pace.gold} />
+    <div class={["live-figure", props.class]}>
+      <span class="third">
+        <b>{props.label}</b>
+      </span>
+      <strong>{props.value}</strong>
+    </div>
+  );
+}
+
+/**
+ * The player's numbers now, in one strip under the stage: the respawn countdown first while dead,
+ * the score, level and vision, then CS and gold earned, each beside what is usual for the champion
+ * and role this patch and over a line from the first minute. No game clock: the game shows its own.
+ */
+export function LiveNumbers(props: { view: LiveView }) {
+  const s = () => props.view.score;
+  return (
+    <section class="live-numbers" aria-label="Your numbers">
+      <Show when={props.view.respawn}>
+        {(respawn) => <Figure class="respawn" label="Respawn" value={clock(respawn())} />}
+      </Show>
+      <Figure label="K / D / A" value={`${s().kills} / ${s().deaths} / ${s().assists}`} />
+      <Figure label="Level" value={String(s().level)} />
+      <Figure label="Vision" value={String(s().vision)} />
+      <PaceTrack label="CS" track={props.view.pace.cs} />
+      <PaceTrack label="Gold" track={props.view.pace.gold} />
     </section>
   );
 }
@@ -235,12 +223,19 @@ export function LiveDeaths(props: { view: LiveView; name: (slug: string) => stri
         <ol class="deaths">
           <For each={newestFirst()} keyed={(d) => d.at}>
             {(death) => (
-              <li>
+              <li class="line death">
                 <span class="time">{clock(death().at)}</span>
-                <span>{death().killer ? `Killed by ${props.name(death().killer ?? "")}` : "Executed"}</span>
-                <Show when={death().killer ? verdict(death(), props.name, { lean: lean(death()) }) : null}>
-                  {(v) => <span class="why">{v().reason}</span>}
-                </Show>
+                <span class="glyph">
+                  <Icon name="close" size={16} />
+                </span>
+                <span class="head">
+                  <span class="what">
+                    {death().killer ? `Killed by ${props.name(death().killer ?? "")}` : "Executed"}
+                  </span>
+                  <Show when={death().killer ? verdict(death(), props.name, { lean: lean(death()) }) : null}>
+                    {(v) => <span class="call">{v().reason}</span>}
+                  </Show>
+                </span>
                 <ul class="causes">
                   <For each={causes(death(), props.name)} keyed={(c) => c.text}>
                     {(c) => <li class={c().cause}>{c().text}</li>}
@@ -268,10 +263,6 @@ export function LiveBadges(props: { view: LiveView; rarity: Map<string, Rarity> 
   );
 }
 
-/**
- * The live screen, for a second monitor beside the game: pace across the top, the timeline down one
- * side, and the badges, items and deaths down the other.
- */
 /**
  * The build's items the player does not hold, each with what it changes against the enemy team as
  * it stands: the player's attack damage and ability power after their armor and magic resist, theirs
@@ -320,6 +311,10 @@ export function LiveAgainst(props: { view: LiveView; version: string; theirs?: S
   );
 }
 
+/**
+ * The live screen, for a second monitor beside the game: the player's numbers across the top, the
+ * timeline down one side, and the badges, items and deaths down the other.
+ */
 export function LiveBoard(props: {
   view: LiveView;
   version: string;
@@ -331,7 +326,7 @@ export function LiveBoard(props: {
 }) {
   return (
     <div class="live-board">
-      <LivePace pace={props.view.pace} />
+      <LiveNumbers view={props.view} />
       <LiveTimeline view={props.view} version={props.version} name={props.name} skin={props.skin} />
       <div class="live-side">
         <LiveBadges view={props.view} rarity={props.rarity} />

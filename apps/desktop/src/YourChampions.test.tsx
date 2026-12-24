@@ -7,62 +7,66 @@ import { YourChampions } from "./YourChampions";
 
 afterEach(cleanup);
 
-/** Games on a champion, oldest first, CS at 10 rising by 2 a game up to `top`. */
-const learning = (champion: string, count: number, top: number, role: GameRecord["role"] = "MIDDLE") =>
-  Array.from({ length: count }, (_, i) =>
-    game({ champion, role, ended_at: i, won: i % 2 === 0, cs: [...Array(9).fill(0), Math.min(50 + i * 2, top)] }),
-  );
+/** Games on a champion, oldest first, won and lost in turn. */
+const played = (champion: string, count: number, role: GameRecord["role"] = "MIDDLE", won?: boolean) =>
+  Array.from({ length: count }, (_, i) => game({ champion, role, ended_at: i, won: won ?? i % 2 === 0 }));
+
+const lux = {
+  id: 99,
+  slug: "Lux",
+  name: "Lux",
+  title: "",
+  tags: ["Mage"],
+  ratings: { attack: 2, magic: 9, defense: 2 },
+};
 
 describe("YourChampions", () => {
-  test("draws each champion's curve, says when it clicked, and doctors the pool", () => {
-    const games = [...learning("Ahri", 30, 76), ...learning("MonkeyKing", 40, 90, "TOP")].reverse();
+  test("draws how each champion's win rate moved, and opens a champion from its card", () => {
+    const games = [...played("Ahri", 30), ...played("MonkeyKing", 40, "TOP"), ...played("Lux", 3)].reverse();
     const onOpen = vi.fn();
-    render(() => <YourChampions games={games} catalog={catalog} snapshot={snapshot} onOpen={onOpen} />);
-    // The same cards as Home's, each with where its curve stands.
+    render(() => (
+      <YourChampions
+        games={games}
+        catalog={{ ...catalog, champions: [...catalog.champions, lux] }}
+        snapshot={snapshot}
+        onOpen={onOpen}
+      />
+    ));
+    // The same cards as Home's; a champion with too few games has no line yet.
     const cards = [...document.querySelectorAll(".pool-card")];
     expect(cards.map((card) => card.textContent)).toEqual([
-      "Wukong40 games50.0%Clicked around game 19",
-      "Ahri30 games50.0%Clicked around game 13",
+      "Wukong40 games50.0%",
+      "Ahri30 games50.0%",
+      "Lux3 games66.7%",
     ]);
     (cards[0] as HTMLElement).click();
     expect(onOpen).toHaveBeenCalledWith("MonkeyKing");
     expect(document.querySelectorAll(".sparkline polyline")).toHaveLength(2);
-    expect(screen.getByText("A new champion usually clicks for you around game 13.")).toBeTruthy();
+    expect(document.querySelectorAll(".sparkline .half")).toHaveLength(2);
     expect(
       screen.queryByRole("heading", { name: "Your Top pool" }),
       "a one-champion pool is nothing to say",
     ).toBeNull();
   });
 
-  test("leaves the pool out when it has no gap, and supports' farm", () => {
+  test("leaves the pool out when it has no gap", () => {
     const games = [
-      ...learning("Ahri", 12, 70, "UTILITY"),
-      ...learning("MonkeyKing", 4, 70, "UTILITY"),
-      ...learning("Lux", 4, 70, "UTILITY"),
+      ...played("Ahri", 12, "UTILITY"),
+      ...played("MonkeyKing", 4, "UTILITY"),
+      ...played("Lux", 4, "UTILITY"),
     ];
-    const wide = {
-      ...catalog,
-      champions: [
-        ...catalog.champions,
-        { id: 99, slug: "Lux", name: "Lux", title: "", tags: ["Mage"], ratings: { attack: 2, magic: 9, defense: 2 } },
-      ],
-    };
+    const wide = { ...catalog, champions: [...catalog.champions, lux] };
     render(() => <YourChampions games={games} catalog={wide} snapshot={{ ...snapshot, bans: [] }} />);
     expect(document.querySelector(".pool-doctor")).toBeNull();
-    expect(document.querySelectorAll(".curve .progress")).toHaveLength(0);
-    expect(document.querySelector(".sparkline")).toBeNull();
   });
 
-  test("tells climbing and steady curves apart, and names a champion that fits the pool", () => {
-    const steady = Array.from({ length: 12 }, (_, i) =>
-      game({ champion: "Lux", ended_at: 100 + i, won: true, cs: [...Array(9).fill(0), 70] }),
-    );
-    const games = [...learning("Ahri", 14, 200), ...steady].reverse();
+  test("names a champion that fits the pool, from the patch's numbers", () => {
+    const games = [...played("Ahri", 14), ...played("Lux", 12, "MIDDLE", true)].reverse();
     const wide = {
       ...catalog,
       champions: [
         ...catalog.champions,
-        { id: 99, slug: "Lux", name: "Lux", title: "", tags: ["Mage"], ratings: { attack: 2, magic: 9, defense: 2 } },
+        lux,
         {
           id: 238,
           slug: "Zed",
@@ -81,8 +85,6 @@ describe("YourChampions", () => {
     unmount();
 
     render(() => <YourChampions games={games} catalog={wide} snapshot={{ ...snapshot, bans: [], rows }} online />);
-    expect(screen.getByText("Still climbing")).toBeTruthy();
-    expect(screen.getByText("Steady from the start")).toBeTruthy();
     expect(screen.getByText(/All your Mid champions deal mostly magic damage/)).toBeTruthy();
     expect(screen.getByText("Zed").closest("li")?.textContent).toBe(
       "ZedA mage like Ahri, deals physical damage, and wins 52.0% as Mid this patch.",

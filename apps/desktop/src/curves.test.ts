@@ -1,57 +1,41 @@
 import { describe, expect, test } from "vitest";
-import { curves, progressOf, typicalClick } from "./curves";
+import { curves, rateText, rollingRates } from "./curves";
 import { game } from "./testing/games";
 
-/** CS at 10 rising from 50 by 2 a game, then flat at `top`. */
-const learning = (games: number, top: number) => Array.from({ length: games }, (_, i) => Math.min(50 + i * 2, top));
-
-describe("progressOf", () => {
-  test("finds the game from which farm stayed near its settled level", () => {
-    expect(progressOf(learning(30, 76))).toEqual({ kind: "clicked", at: 13 });
+describe("rollingRates", () => {
+  test("reads every game until there are ten, then the latest ten", () => {
+    expect(rollingRates([true, true, false, false])).toEqual([]);
+    expect(rollingRates([true, true, false, false, true])).toEqual([0.6]);
+    const lostThenWon = [...Array(10).fill(false), ...Array(10).fill(true)];
+    const rates = rollingRates(lostThenWon);
+    expect(rates).toHaveLength(16);
+    expect(rates[5]).toBe(0);
+    expect(rates[10]).toBe(0.5);
+    expect(rates.at(-1)).toBe(1);
   });
 
-  test("tells still climbing, steady from the start, and too few games apart", () => {
-    expect(progressOf(learning(14, 200))).toEqual({ kind: "climbing" });
-    expect(progressOf(Array.from({ length: 20 }, (_, i) => 70 + (i % 3)))).toEqual({ kind: "steady" });
-    expect(progressOf([50, 60, 70])).toEqual({ kind: "early" });
+  test("says the game a point stands at", () => {
+    expect(rateText(0.6)).toBe("60%");
   });
 });
 
 describe("curves", () => {
-  const played = (champion: string, cs: number[], role: "MIDDLE" | "UTILITY" = "MIDDLE") =>
-    cs.map((atTen, i) => game({ champion, role, ended_at: i, won: i % 2 === 0, cs: [...Array(9).fill(0), atTen] }));
+  const played = (champion: string, results: (boolean | null)[], role: "MIDDLE" | "UTILITY" | null = "MIDDLE") =>
+    results.map((won, i) => game({ champion, role, ended_at: i, won }));
 
-  test("follows each champion in play order, most played first, and leaves supports' farm out", () => {
+  test("follows each champion in play order, most played first", () => {
     const games = [
-      ...played("Ahri", learning(30, 76)),
-      ...played("Zed", learning(12, 90)),
-      ...played("Lux", [5, 6, 7], "UTILITY"),
+      ...played("Ahri", [false, false, false, true, true, true, true]),
+      ...played("Zed", [true, true, true]),
     ];
-    const all = curves([...games].reverse());
-    expect(all.map((c) => [c.champion, c.games, c.progress.kind])).toEqual([
-      ["Ahri", 30, "clicked"],
-      ["Zed", 12, "climbing"],
-      ["Lux", 3, "early"],
+    expect(curves([...games].reverse())).toEqual([
+      { champion: "Ahri", role: "MIDDLE", games: 7, wins: 4, rates: [0.4, 0.5, 4 / 7] },
+      { champion: "Zed", role: "MIDDLE", games: 3, wins: 3, rates: [] },
     ]);
-    expect(all[0]?.rolling.length).toBe(26);
-    expect(all[2]?.rolling).toEqual([]);
-    expect(all[0]?.wins).toBe(15);
   });
 
-  test("names the usual click once two champions have one", () => {
-    const one = curves(played("Ahri", learning(30, 76)));
-    expect(typicalClick(one)).toBeNull();
-    const two = curves([...played("Ahri", learning(30, 76)), ...played("Zed", learning(40, 90))].reverse());
-    expect(typicalClick(two)).toBe(13);
-  });
-
-  test("skips games without a role or a tenth minute", () => {
-    const short = Array.from({ length: 3 }, (_, i) =>
-      game({ champion: "Ahri", role: null, ended_at: i, cs: [1, 2, 3] }),
-    );
-    expect(curves(short)).toEqual([
-      { champion: "Ahri", role: null, games: 3, wins: 3, rolling: [], progress: { kind: "early" } },
-    ]);
-    expect(typicalClick([])).toBeNull();
+  test("leaves a game with no result out of the line", () => {
+    const games = played("Ahri", [true, null, true, false, true, true], null);
+    expect(curves([...games].reverse())).toEqual([{ champion: "Ahri", role: null, games: 6, wins: 4, rates: [0.8] }]);
   });
 });

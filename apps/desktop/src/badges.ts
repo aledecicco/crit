@@ -68,10 +68,3 @@ function rarity({ badge, games, of }: BadgeRarity): Rarity {
 /** Each badge's rarity by id; none for badges the server read too few games to rank. */
 export const rarities = (found: BadgeRarity[]) =>
   new Map(found.filter((r) => r.of >= FEWEST_GAMES).map((r) => [r.badge.id, rarity(r)]));
-
-/** The badges the player has yet to earn, by tier, the most often earned first. */
-export function toEarn(ranked: Map<string, Rarity>, earned: Tally[]): [Tier, Rarity[]][] {
-  const owned = new Set(earned.map((t) => t.badge.id));
-  const left = [...ranked.values()].filter((r) => !owned.has(r.badge.id)).toSorted((a, b) => b.share - a.share);
-  return [...Map.groupBy(left, (r) => r.tier)];
-}

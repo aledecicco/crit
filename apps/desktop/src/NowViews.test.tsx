@@ -79,7 +79,7 @@ describe("GameNow", () => {
     expect(regions()).toEqual(["Your game", "Build", "Lane plan", "Live game"]);
   });
 
-  test("becomes a live screen: the numbers on the stage, then what changes most first, then the build, lane and teams", async () => {
+  test("becomes a live screen: the numbers under the stage, then what changes most first, then the build, lane and teams", async () => {
     serve();
     render(() => (
       <GameNow
@@ -95,16 +95,15 @@ describe("GameNow", () => {
       />
     ));
 
-    const stage = within(screen.getByRole("region", { name: "Your game" }));
-    expect(stage.getByRole("region", { name: "Your numbers" }).textContent).toContain("K / D / A3 / 2 / 1");
+    expect(screen.getByRole("region", { name: "Your numbers" }).textContent).toContain("K / D / A3 / 2 / 1");
     expect(await screen.findByText("Mid · 4,000 games")).toBeTruthy();
     const order = screen
       .getAllByRole("region")
       .map((r) => r.getAttribute("aria-label"))
       .filter((name) =>
-        ["Pace", "Timeline", "Items", "Deaths", "Build", "Lane plan", "Live game"].includes(name ?? ""),
+        ["Your numbers", "Timeline", "Items", "Deaths", "Build", "Lane plan", "Live game"].includes(name ?? ""),
       );
-    expect(order).toEqual(["Pace", "Timeline", "Items", "Deaths", "Build", "Lane plan", "Live game"]);
+    expect(order).toEqual(["Your numbers", "Timeline", "Items", "Deaths", "Build", "Lane plan", "Live game"]);
     const wukong = screen.getByRole("region", { name: "Timeline" }).querySelector(".mark img");
     expect(wukong?.getAttribute("src")).toContain("tiles/MonkeyKing_0.jpg");
   });

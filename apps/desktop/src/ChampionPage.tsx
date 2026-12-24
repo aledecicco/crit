@@ -7,7 +7,8 @@ import { PacePanel } from "./PacePanel";
 import { failed, Skeleton } from "./States";
 import { Tabs } from "./Tabs";
 import { ROLE_LABEL, type TierRow } from "./tier";
-import type { Ability, ChampionDetail, LengthStats, RankFilter, Role } from "./types";
+import type { Ability, Catalog, ChampionDetail, GameRecord, LengthStats, RankFilter, Region, Role } from "./types";
+import { YourChampion } from "./YourChampion";
 
 interface Props {
   slug: string;
@@ -19,13 +20,22 @@ interface Props {
   lengths?: LengthStats[];
   /** True during champion select, so the build offers its imports. */
   canImport: boolean;
+  catalog: Catalog;
+  /** The player's recorded games, newest first. */
+  games: GameRecord[];
+  /** The player's own region, where another player is looked for first. */
+  region: Region;
+  /** Opens another champion's page. */
+  onOpen?: (slug: string) => void;
+  /** Opens one of the player's games, by when it ended. */
+  onOpenGame?: (endedAt: number) => void;
   onBack: () => void;
 }
 
 export function ChampionPage(props: Props) {
   const champion = createMemo(() => fetchChampion(props.slug));
   const byGames = () => [...props.roles].sort((a, b) => b.games - a.games);
-  // The build and the pace follow one role: the most played until the player picks another.
+  // The build and the win rate by game length follow one role: the most played until the player picks another.
   const [chosen, setChosen] = createSignal<Role | null>(null);
   const role = () => chosen() ?? byGames()[0]?.role;
 
@@ -56,6 +66,17 @@ export function ChampionPage(props: Props) {
             </div>
           </header>
 
+          <YourChampion
+            champion={champion()}
+            catalog={props.catalog}
+            rank={props.rank}
+            games={props.games}
+            region={props.region}
+            role={role()}
+            onOpen={props.onOpen}
+            onOpenGame={props.onOpenGame}
+          />
+
           <Show when={role()}>
             {(shown) => (
               <>
@@ -68,9 +89,7 @@ export function ChampionPage(props: Props) {
                   canImport={props.canImport}
                 />
                 <PacePanel
-                  slug={props.slug}
                   lane={shown()}
-                  rank={props.rank}
                   lengths={props.lengths?.find((l) => l.champion === champion().id && l.role === shown())}
                 />
               </>
@@ -86,7 +105,7 @@ export function ChampionPage(props: Props) {
 
 /**
  * The roles the champion is played in, most played first, each a lower third with its win and pick rates.
- * The picked one is Paper; the build and the pace below follow it.
+ * The picked one is Paper; the build and the win rate by game length below follow it.
  */
 function Roles(props: { rows: TierRow[]; role: Role | undefined; onRole: (role: Role) => void }) {
   return (

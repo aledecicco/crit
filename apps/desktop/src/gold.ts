@@ -206,7 +206,70 @@ export function goldGraph(t: PlayerTimeline): GoldGraph | null {
   const end = lead.at(-1)?.[0] ?? t.duration;
   const found = end > 0 ? marks(t, end) : [];
   if (lead.length === 0 && found.length === 0) return null;
-  return { lead: lead.length > 0 ? [[0, 0], ...lead] : [], end, marks: found };
+  return { lead: lead.length > 0 ? shaped([[0, 0], ...lead], swings(t, end)) : [], end, marks: found };
+}
+
+/** Gold a kill or an objective is taken to hand the team that got it, assists and shared gold in. */
+const WORTH = { kill: 450, tower: 600, baron: 1500, other: 150 };
+
+/** Gold handed to one team at one second: toward the player's team above zero. */
+interface Swing {
+  at: number;
+  gold: number;
+}
+
+/** Every kill and objective of the game as the gold it is taken to be worth, in order. */
+function swings(t: PlayerTimeline, end: number): Swing[] {
+  const signed = (ours: boolean, gold: number) => (ours ? gold : -gold);
+  return [
+    ...(t.kills ?? []).map((kill) => ({ at: kill.at, gold: signed(kill.ours, WORTH.kill) })),
+    ...takes(t).map((take) => ({
+      at: take.at,
+      gold: signed(
+        take.ours,
+        take.glyph === "tower" ? WORTH.tower : /Baron/.test(take.name) ? WORTH.baron : WORTH.other,
+      ),
+    })),
+  ]
+    .map((swing) => ({ at: Math.min(swing.at / 1000, end), gold: swing.gold }))
+    .sort((a, b) => a.at - b.at);
+}
+
+/** How long the gold of a kill or an objective takes to come into the line, in seconds. */
+const RAMP = 20;
+
+/**
+ * The line between the minutes the gold is counted at, bending where something happened. Each
+ * minute's own gold stays as counted. Inside a minute whose gold moved the way its kills and
+ * objectives say, the line climbs or falls over `RAMP` seconds from each of them by what it is worth,
+ * scaled down so they never add to more than the minute moved, and what is left of the change is
+ * spread evenly. A minute whose gold moved against what happened in it stays a straight line. What
+ * fell on a minute counts after it.
+ */
+export function shaped(minutes: readonly Point[], all: readonly Swing[]): Point[] {
+  const line: Point[] = [];
+  minutes.forEach((to, i) => {
+    const from = minutes[i - 1];
+    const inside = from ? all.filter((swing) => swing.at >= from[0] && swing.at < to[0]) : [];
+    const change = from ? to[1] - from[1] : 0;
+    const net = inside.reduce((sum, swing) => sum + swing.gold, 0);
+    if (from && net * change > 0) {
+      const share = Math.min(1, change / net);
+      const drift = (change - net * share) / (to[0] - from[0]);
+      // Each one's gold comes in from when it happened to `RAMP` later, or the minute's end.
+      const ramps = inside.map((swing) => ({ ...swing, end: Math.min(swing.at + RAMP, to[0]) }));
+      const bends = [...new Set(ramps.flatMap((ramp) => [ramp.at, ramp.end]))].sort((a, b) => a - b);
+      for (const x of bends.filter((x) => x > from[0] && x < to[0])) {
+        const come = ramps.reduce(
+          (sum, ramp) => sum + ramp.gold * share * Math.min(1, Math.max(0, (x - ramp.at) / (ramp.end - ramp.at))),
+          0,
+        );
+        line.push([x, from[1] + drift * (x - from[0]) + come]);
+      }
+    }
+    line.push(to);
+  });
+  return line;
 }
 
 /** The gold between the teams at one moment, in words. */

@@ -2,6 +2,8 @@ import { createSignal, For, Show, untrack } from "solid-js";
 import { BadgeChips } from "./BadgePlates";
 import type { Rarity } from "./badges";
 import { championBySlug } from "./catalog";
+import { fullClear, preciseClock } from "./clear";
+import { FirstClear } from "./FirstClear";
 import { clock, perMinute, plural } from "./format";
 import { ChampionIcon, ItemSlots, SpellIcon } from "./GameIcons";
 import { GameHighlights, GameReview } from "./GameReview";
@@ -125,6 +127,9 @@ export function GameRow(props: Props) {
                 </span>
               )}
             </Show>
+            <Show when={fullClear(l().record?.first_clear ?? [])}>
+              {(clear) => <span class="queue">· {preciseClock(clear())} clear</span>}
+            </Show>
             <BadgeChips badges={l().badges} max={2} />
           </span>
         </span>
@@ -174,7 +179,12 @@ export function GameRow(props: Props) {
           <div class="game-detail" id={panel()} hidden={!open()}>
             <Show when={asked()}>
               <Show when={l().record}>
-                {(record) => <GameHighlights game={record()} badges={l().badges} rarity={detail().rarity} />}
+                {(record) => (
+                  <>
+                    <GameHighlights game={record()} badges={l().badges} rarity={detail().rarity} />
+                    <FirstClear game={record()} name={name} />
+                  </>
+                )}
               </Show>
               <Show when={teams().length > 0 && teams()}>
                 {(sources) => (

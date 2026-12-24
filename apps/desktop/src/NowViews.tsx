@@ -14,6 +14,7 @@ import { DuelButton } from "./DuelButton";
 import { DuelStage } from "./DuelStage";
 import { followSelection, type Selection } from "./draft";
 import { draftWarnings, duelOn, lockedPicks, resultText, stageText } from "./duels";
+import { FirstClear } from "./FirstClear";
 import { GameClock } from "./Forecast";
 import { clock, perMinute } from "./format";
 import { GameBuild } from "./GameBuild";
@@ -23,7 +24,7 @@ import { FocusGoal } from "./GoalCard";
 import { Icon } from "./icons";
 import { LanePlan } from "./LanePlan";
 import { LiveGamePanel } from "./LiveGamePanel";
-import { LiveBoard, LiveThirds } from "./LiveScreen";
+import { LiveBoard } from "./LiveScreen";
 import { big, Teams } from "./MatchDetails";
 import { ModeDraft } from "./ModeDraft";
 import { hasLanes, hasNumbers, MODE_LABEL } from "./modes";
@@ -439,7 +440,6 @@ export function GameNow(props: {
                 <Show when={!laned() && !duel()}>
                   <span class="mode-tag">{MODE_LABEL[mode()]}</span>
                 </Show>
-                <Show when={props.live}>{(view) => <LiveThirds view={view()} />}</Show>
                 <Show when={laned() && !duel()}>
                   <FocusGoal />
                 </Show>
@@ -658,6 +658,7 @@ export function AfterNow(props: {
           {(id) => <DuelButton gameId={id()} catalog={props.catalog} />}
         </Show>
         <GameHighlights game={props.game} badges={props.badges} rarity={props.rarity} streak={streak()} />
+        <FirstClear game={props.game} name={name} />
         <Show when={props.game.teams}>
           <Teams
             sources={[{ kind: "recorded", endedAt: props.game.ended_at }]}

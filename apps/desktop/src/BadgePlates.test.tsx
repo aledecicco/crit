@@ -49,7 +49,7 @@ describe("YourBadges", () => {
 });
 
 describe("YourBadges with rarity", () => {
-  test("names how rare each badge is, and the ones still to earn by tier", async () => {
+  test("names how rare each earned badge is, and lists none still to earn", async () => {
     const [penta, dance, thief, baron] = [
       badge("penta", "Penta"),
       badge("dance", "Dance Partner"),
@@ -71,21 +71,13 @@ describe("YourBadges with rarity", () => {
         .getAllByRole("listitem")
         .map((li) => li.querySelector(".rarity")?.textContent),
     ).toEqual(["epic1 in 200 games", "legendary1 in 1,500 games"]);
-    const toEarn = within(yours).getByRole("list", { name: "Badges still to earn" });
-    expect([...toEarn.children].map((tier) => tier.textContent)).toEqual([
-      "rareThief 1 in 30 games",
-      "legendarySolo Baron 1 in 6,000 games",
-    ]);
-    expect(await tipOf(toEarn.querySelector(".to-earn-badge")), "its name, then what it takes").toBe(
-      "ThiefThief happened",
-    );
+    expect(within(yours).getAllByRole("list"), "badges not earned are not listed").toHaveLength(1);
   });
 
   test("shows no rarity without the stats server's counts", () => {
     render(() => <YourBadges games={[own(1, { badges: [badge("penta", "Penta")] })]} rarity={new Map()} />);
     const yours = screen.getByRole("region", { name: "Your badges" });
     expect(yours.querySelector(".rarity")).toBeNull();
-    expect(within(yours).queryByRole("list", { name: "Badges still to earn" })).toBeNull();
   });
 });
 

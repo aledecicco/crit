@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { flush } from "solid-js";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ChampionPage } from "./ChampionPage";
-import { ahriBuild } from "./testing/fixtures";
+import { ahriBuild, catalog } from "./testing/fixtures";
+import { game } from "./testing/games";
 import type { TierRow } from "./tier";
 import type { ChampionDetail } from "./types";
 
@@ -127,7 +128,17 @@ describe("ChampionPage", () => {
     const asked = serve(ahri);
     const user = userEvent.setup();
     render(() => (
-      <ChampionPage slug="Ahri" version="16.23.1" rank="ALL" roles={roles} canImport={false} onBack={() => {}} />
+      <ChampionPage
+        slug="Ahri"
+        version="16.23.1"
+        catalog={catalog}
+        games={[]}
+        region="EUW1"
+        rank="ALL"
+        roles={roles}
+        canImport={false}
+        onBack={() => {}}
+      />
     ));
 
     expect(await screen.findByRole("heading", { name: "Ahri" })).toBeTruthy();
@@ -163,7 +174,17 @@ describe("ChampionPage", () => {
     serve(ahri);
     const user = userEvent.setup();
     render(() => (
-      <ChampionPage slug="Ahri" version="16.23.1" rank="ALL" roles={roles} canImport={false} onBack={() => {}} />
+      <ChampionPage
+        slug="Ahri"
+        version="16.23.1"
+        catalog={catalog}
+        games={[]}
+        region="EUW1"
+        rank="ALL"
+        roles={roles}
+        canImport={false}
+        onBack={() => {}}
+      />
     ));
     await screen.findByRole("tabpanel", { name: /Essence Theft/ });
     const shown = () => keys().getByRole("tab", { selected: true }).textContent;
@@ -194,7 +215,17 @@ describe("ChampionPage", () => {
     serve(ahri);
     const user = userEvent.setup();
     render(() => (
-      <ChampionPage slug="Ahri" version="16.23.1" rank="ALL" roles={roles} canImport={false} onBack={() => {}} />
+      <ChampionPage
+        slug="Ahri"
+        version="16.23.1"
+        catalog={catalog}
+        games={[]}
+        region="EUW1"
+        rank="ALL"
+        roles={roles}
+        canImport={false}
+        onBack={() => {}}
+      />
     ));
     await screen.findByRole("tabpanel", { name: /Essence Theft/ });
 
@@ -225,7 +256,17 @@ describe("ChampionPage", () => {
     serve(ahri);
     const user = userEvent.setup();
     render(() => (
-      <ChampionPage slug="Ahri" version="16.23.1" rank="ALL" roles={roles} canImport={false} onBack={() => {}} />
+      <ChampionPage
+        slug="Ahri"
+        version="16.23.1"
+        catalog={catalog}
+        games={[]}
+        region="EUW1"
+        rank="ALL"
+        roles={roles}
+        canImport={false}
+        onBack={() => {}}
+      />
     ));
     await screen.findByRole("tabpanel", { name: /Essence Theft/ });
     const icon = () => kitPanel().querySelector("img")?.getAttribute("src");
@@ -249,7 +290,17 @@ describe("ChampionPage", () => {
     vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
     serve(ahri);
     render(() => (
-      <ChampionPage slug="Ahri" version="16.23.1" rank="ALL" roles={roles} canImport={false} onBack={() => {}} />
+      <ChampionPage
+        slug="Ahri"
+        version="16.23.1"
+        catalog={catalog}
+        games={[]}
+        region="EUW1"
+        rank="ALL"
+        roles={roles}
+        canImport={false}
+        onBack={() => {}}
+      />
     ));
     await screen.findByRole("tabpanel", { name: /Essence Theft/ });
 
@@ -266,11 +317,25 @@ describe("ChampionPage", () => {
     );
   });
 
-  test("lists roles by games played, and builds and paces the most played until another is picked", async () => {
+  test("lists roles by games played, and builds the most played until another is picked", async () => {
     const asked = serve(ahri);
     const user = userEvent.setup();
     render(() => (
-      <ChampionPage slug="Ahri" version="16.23.1" rank="ALL" roles={roles} canImport={false} onBack={() => {}} />
+      <ChampionPage
+        slug="Ahri"
+        version="16.23.1"
+        catalog={catalog}
+        games={[game({ champion: "Ahri", role: "MIDDLE" })]}
+        region="EUW1"
+        rank="ALL"
+        roles={roles}
+        lengths={[
+          { champion: 103, role: "MIDDLE", games: [400, 0, 0, 0, 0], wins: [180, 0, 0, 0, 0] },
+          { champion: 103, role: "UTILITY", games: [0, 300, 0, 0, 0], wins: [0, 150, 0, 0, 0] },
+        ]}
+        canImport={false}
+        onBack={() => {}}
+      />
     ));
     await screen.findByRole("heading", { name: "Ahri" });
 
@@ -281,33 +346,68 @@ describe("ChampionPage", () => {
     ]);
     expect(await screen.findByText("Q › E › W")).toBeTruthy();
     expect(asked).toContainEqual({ cmd: "build", slug: "Ahri", role: "MIDDLE", rank: "ALL", mode: "rift" });
-    expect(await screen.findByRole("heading", { name: "Pace · Mid" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Win rate by game length · Mid" })).toBeTruthy();
+    // The player's own games on the champion stand over the build, with the usual farm of the role they play it in.
+    const yours = within(screen.getByRole("region", { name: "Games on Ahri" }));
+    expect(yours.getByRole("heading", { name: "Your Ahri" })).toBeTruthy();
+    expect(await yours.findByText("Usual")).toBeTruthy();
     expect(asked).toContainEqual({ cmd: "benchmark", slug: "Ahri", role: "MIDDLE", rank: "ALL" });
 
     await user.click(screen.getByRole("button", { name: /^Support/ }));
     expect(screen.getByRole("button", { name: /^Support/ }).getAttribute("aria-pressed")).toBe("true");
-    expect(await screen.findByRole("heading", { name: "Pace · Support" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Win rate by game length · Support" })).toBeTruthy();
     expect(asked).toContainEqual({ cmd: "build", slug: "Ahri", role: "UTILITY", rank: "ALL", mode: "rift" });
-    expect(asked).toContainEqual({ cmd: "benchmark", slug: "Ahri", role: "UTILITY", rank: "ALL" });
   });
 
   test("offers imports only during champion select", async () => {
     serve(ahri);
     const { unmount } = render(() => (
-      <ChampionPage slug="Ahri" version="16.23.1" rank="ALL" roles={roles} canImport={false} onBack={() => {}} />
+      <ChampionPage
+        slug="Ahri"
+        version="16.23.1"
+        catalog={catalog}
+        games={[]}
+        region="EUW1"
+        rank="ALL"
+        roles={roles}
+        canImport={false}
+        onBack={() => {}}
+      />
     ));
     expect(await screen.findByText("Q › E › W")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Import runes" })).toBeNull();
     unmount();
 
-    render(() => <ChampionPage slug="Ahri" version="16.23.1" rank="ALL" roles={roles} canImport onBack={() => {}} />);
+    render(() => (
+      <ChampionPage
+        slug="Ahri"
+        version="16.23.1"
+        catalog={catalog}
+        games={[]}
+        region="EUW1"
+        rank="ALL"
+        roles={roles}
+        canImport
+        onBack={() => {}}
+      />
+    ));
     expect(await screen.findByRole("button", { name: "Import runes" })).toBeTruthy();
   });
 
   test("says when a champion has no games at this rank, and shows no build", async () => {
     const asked = serve(ahri);
     render(() => (
-      <ChampionPage slug="Ahri" version="16.23.1" rank="ALL" roles={[]} canImport={false} onBack={() => {}} />
+      <ChampionPage
+        slug="Ahri"
+        version="16.23.1"
+        catalog={catalog}
+        games={[]}
+        region="EUW1"
+        rank="ALL"
+        roles={[]}
+        canImport={false}
+        onBack={() => {}}
+      />
     ));
     expect(await screen.findByText("No games for this champion at this rank.")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Build" })).toBeNull();
@@ -319,7 +419,17 @@ describe("ChampionPage", () => {
     const onBack = vi.fn();
     const user = userEvent.setup();
     render(() => (
-      <ChampionPage slug="Ahri" version="16.23.1" rank="ALL" roles={roles} canImport={false} onBack={onBack} />
+      <ChampionPage
+        slug="Ahri"
+        version="16.23.1"
+        catalog={catalog}
+        games={[]}
+        region="EUW1"
+        rank="ALL"
+        roles={roles}
+        canImport={false}
+        onBack={onBack}
+      />
     ));
 
     expect(await screen.findByText("Could not load this champion.")).toBeTruthy();

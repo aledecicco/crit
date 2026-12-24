@@ -1,6 +1,6 @@
 import { createMemo, Errored, For, Loading, Show } from "solid-js";
 import { fetchTimelines } from "./api";
-import { type Rarity, type Tally, type Tier, tally, toEarn } from "./badges";
+import { type Rarity, type Tally, tally } from "./badges";
 import { noteTip } from "./Tooltip";
 import type { Badge, OwnGame } from "./types";
 
@@ -70,7 +70,7 @@ export function BadgePlate(props: { badge: Badge; tally?: Tally; rarity?: Rarity
 
 /**
  * Every badge the player earned, as a shelf of plates: how often, their runs of games in a row, and
- * how rare. Below them, the badges still to earn.
+ * how rare.
  */
 export function YourBadges(props: { games: OwnGame[]; rarity: Map<string, Rarity> }) {
   const found = () => tally(props.games);
@@ -83,35 +83,7 @@ export function YourBadges(props: { games: OwnGame[]; rarity: Map<string, Rarity
             {(t) => <BadgePlate badge={t.badge} tally={t} rarity={props.rarity.get(t.badge.id)} />}
           </For>
         </ul>
-        <BadgesToEarn tiers={toEarn(props.rarity, found())} />
       </section>
-    </Show>
-  );
-}
-
-/** The badges the player has yet to earn, unlit, a row per tier: goals, the most often earned first. */
-function BadgesToEarn(props: { tiers: [Tier, Rarity[]][] }) {
-  return (
-    <Show when={props.tiers.length > 0}>
-      <h4>Still to earn</h4>
-      <ul class="to-earn" aria-label="Badges still to earn">
-        <For each={props.tiers}>
-          {([tier, badges]) => (
-            <li class="to-earn-tier">
-              <b class={`rarity-tier ${tier}`}>{tier}</b>
-              <ul class="to-earn-badges">
-                <For each={badges}>
-                  {(r) => (
-                    <li class="to-earn-badge" ref={noteTip(() => ({ name: r.badge.title, text: r.badge.description }))}>
-                      {r.badge.title} <span class="to-earn-share">{r.text}</span>
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </li>
-          )}
-        </For>
-      </ul>
     </Show>
   );
 }
