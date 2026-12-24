@@ -3612,6 +3612,10 @@ tbody tr:hover {
   .build-parts {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
+  /* The right part starts where the rune panels do, under the line the Runes label takes. */
+  .build-parts > dl + dl {
+    padding-top: 21px;
+  }
 }
 .build-body dt {
   margin: 0 0 8px;

@@ -28,6 +28,7 @@ import { LiveBoard } from "./LiveScreen";
 import { big, Teams } from "./MatchDetails";
 import { ModeDraft } from "./ModeDraft";
 import { hasLanes, hasNumbers, MODE_LABEL } from "./modes";
+import type { Seen } from "./phase";
 import { type Favourites, ownSkin } from "./skins";
 import { toast, toastFailure } from "./Toast";
 import type { TierRow } from "./tier";
@@ -516,6 +517,37 @@ const DAMAGE = [
   { key: "damage_turrets", label: "To towers" },
   { key: "damage_objectives", label: "To objectives" },
 ] as const;
+
+/** A game that ended as a remake: what it was and how long it ran, and on to the next. */
+export function RemakeNow(props: { game: Seen; catalog: Catalog; favourites: Favourites; onDone: () => void }) {
+  return (
+    <article class="now after-now">
+      <section class="result-stage" aria-label="Result">
+        <img
+          class="stage-art"
+          src={championArt(
+            "splash",
+            props.game.champion,
+            ownSkin(props.favourites, props.game.champion, props.game.skin),
+          )}
+          alt=""
+        />
+        <div class="stage-body">
+          <h1 class="stage-title">Remake</h1>
+          <div class="thirds">
+            <span class="third">
+              <b>{championName(props.catalog, props.game.champion)}</b>
+              <span>{clock(props.game.seconds)}</span>
+            </span>
+          </div>
+          <button type="button" class="next-game" onClick={() => props.onDone()}>
+            Next game <Icon name="right" />
+          </button>
+        </div>
+      </section>
+    </article>
+  );
+}
 
 /**
  * Just after a game: the result with the player's own line, how the focus goal went and the badges,

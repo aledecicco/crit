@@ -114,6 +114,9 @@ describe("PlayButton", () => {
     // After the role pickers in their row, so starting a search moves nothing.
     expect(auto()?.previousElementSibling?.className).toBe("roles-pick");
     expect(auto()?.className).toBe("third stacked auto");
+    // The search has its roles: the pickers are off until it is stopped.
+    const first = () => screen.getByRole("group", { name: "First role" }) as HTMLFieldSetElement;
+    expect(first().disabled).toBe(true);
     fireEvent.click(auto() as HTMLElement);
     await waitFor(() => expect(auto()?.getAttribute("aria-pressed")).toBe("true"));
     expect(auto()?.textContent).toBe("Auto-acceptOn");
@@ -122,6 +125,7 @@ describe("PlayButton", () => {
     fireEvent.click(await button());
     await waitFor(async () => expect(await label()).toBe("Play"));
     expect(auto()).toBeNull();
+    expect(first().disabled).toBe(false);
     fireEvent.click(await button());
     await waitFor(() => expect(auto()).toBeTruthy());
     expect(auto()?.getAttribute("aria-pressed")).toBe("false");

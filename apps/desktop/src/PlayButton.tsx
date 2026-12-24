@@ -84,7 +84,10 @@ export function PlayButton(props: {
   const saved = () => (picks(), savedRoles());
   /** The player's own choice once they made one; their main roles until then. */
   const roles = () => saved() ?? detected(props.games);
-  /** Puts `role` in slot `i`; a role already in the other slot trades places with it. */
+  /**
+   * Puts `role` in slot `i`; a role already in the other slot trades places with it. The roles are
+   * the search's once it starts, so the pickers are off from then until its game.
+   */
   const pick = (i: 0 | 1, role: Role) => {
     const next: [Role, Role] = [...roles()];
     const other = i === 0 ? 1 : 0;
@@ -188,7 +191,11 @@ export function PlayButton(props: {
         <div class="roles-pick">
           <For each={[0, 1] as const}>
             {(i) => (
-              <fieldset class="segmented" aria-label={i === 0 ? "First role" : "Second role"}>
+              <fieldset
+                class="segmented"
+                aria-label={i === 0 ? "First role" : "Second role"}
+                disabled={queued(phase())}
+              >
                 <span class="role-order" aria-hidden="true">
                   {i === 0 ? "1st" : "2nd"}
                 </span>

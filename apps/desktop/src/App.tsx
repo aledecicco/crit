@@ -49,12 +49,12 @@ import { type Destination, Home } from "./Home";
 import { InsightsPage } from "./InsightsPage";
 import { Icon } from "./icons";
 import { hasLanes } from "./modes";
-import { AfterNow, DraftNow, GameNow, LoadingNow } from "./NowViews";
+import { AfterNow, DraftNow, GameNow, LoadingNow, RemakeNow } from "./NowViews";
 import { setOwner } from "./own";
 import { PatchNotesPage } from "./PatchNotesPage";
 import { PlayerSearch } from "./PlayerSearch";
 import { ProfilePage } from "./ProfilePage";
-import { type LivePhase, livePhase, PHASE_LABEL } from "./phase";
+import { type LivePhase, livePhase, PHASE_LABEL, remade, type Seen, seen } from "./phase";
 import { mainRoles } from "./pool";
 import { riotIdText } from "./profile";
 import { ReadyCheck } from "./ReadyCheck";
@@ -191,6 +191,9 @@ export function App(props: { now?: () => number }) {
   const endGame = () => {
     clearTimeout(ending);
     ending = undefined;
+    // A remake leaves no record to review: the game as it last stood is all there is to show.
+    const last = untrack(lastSeen);
+    if (remade(last)) setRemake(last);
     setLiveGame(null);
     // The client is asked its phase every so often: until it answers, the game it was in is over.
     setQueue((q) => (q === "in_game" ? "playing" : q));
@@ -205,9 +208,21 @@ export function App(props: { now?: () => number }) {
     }
     clearTimeout(ending);
     ending = undefined;
+    // The next game is on: the remake before it is behind the player.
+    if (next !== null) setRemake(null);
     setLiveGame(next);
   });
   const [liveView, setLiveView] = createSignal<LiveView | null>(null);
+  /** The running game as it last stood, kept once it is gone. */
+  const lastSeen = createMemo<Seen | null>((before) => seen(liveGame(), liveView()) ?? before ?? null);
+  /** The game that just ended as a remake, until the player moves on or the next one starts. */
+  const [remake, setRemake] = createSignal<Seen | null>(null);
+  createEffect(
+    () => champSelect() !== null,
+    (drafting) => {
+      if (drafting) setRemake(null);
+    },
+  );
   const stopView = follow(onLiveView, fetchLiveView, setLiveView);
   // The player's duels, as the app sees them every few seconds: a challenge shows wherever they are.
   const [duels, setDuels] = createSignal<DuelView | null>(null);
@@ -611,6 +626,16 @@ export function App(props: { now?: () => number }) {
                     onDone={() => setMovedOnFrom(g().ended_at)}
                     onOpenPlayer={openPlayer}
                     onOpenChampion={openChampion}
+                  />
+                )}
+              </Match>
+              <Match when={view().kind === "now" && phase() === "home" && remake()}>
+                {(last) => (
+                  <RemakeNow
+                    game={last()}
+                    catalog={catalog()}
+                    favourites={favourites()}
+                    onDone={() => setRemake(null)}
                   />
                 )}
               </Match>

@@ -36,7 +36,22 @@ function Gap(props: { by: number; standing: NonNullable<LiveTrack["standing"]> }
 
 const CHART = { width: 300, height: 72 };
 
-/** One number over the game so far: yours now against the usual now, then both as lines from the first minute. */
+/** One number with no line to draw, built like a pace track: its label, then the number where the line would be. */
+function Figure(props: { label: string; value: string; class?: string }) {
+  return (
+    <div class={["live-figure", props.class]}>
+      <span class="third">
+        <b>{props.label}</b>
+      </span>
+      <strong>{props.value}</strong>
+    </div>
+  );
+}
+
+/**
+ * One number over the game so far: yours now against the usual now, then both as lines from the
+ * first minute. Before there is a line to draw it stands as a figure, as the score beside it does.
+ */
 function PaceTrack(props: { label: string; track: LiveTrack }) {
   const now = (): Against | null => against(props.track);
   const says = (i: number) => {
@@ -46,18 +61,21 @@ function PaceTrack(props: { label: string; track: LiveTrack }) {
     return `${clock(you.at)} · ${whole(you.value)}${usual ? ` · expected ${whole(usual.value)}` : ""}`;
   };
   return (
-    <figure class="pace-track">
-      <figcaption class="pace-now">
-        <span class="third">
-          <b>{props.label}</b>
-          <span>{whole(now()?.you ?? 0)}</span>
-        </span>
-        <Show when={now()?.usual != null && now()?.standing}>
-          {(standing) => <Gap by={(now()?.you ?? 0) - (now()?.usual ?? 0)} standing={standing()} />}
-        </Show>
-        <Show when={now()?.usual}>{(usual) => <span class="dim expected">Expected {whole(usual())}</span>}</Show>
-      </figcaption>
-      <Show when={props.track.you.length > 1}>
+    <Show
+      when={props.track.you.length > 1}
+      fallback={<Figure class="early" label={props.label} value={whole(now()?.you ?? 0)} />}
+    >
+      <figure class="pace-track">
+        <figcaption class="pace-now">
+          <span class="third">
+            <b>{props.label}</b>
+            <span>{whole(now()?.you ?? 0)}</span>
+          </span>
+          <Show when={now()?.usual != null && now()?.standing}>
+            {(standing) => <Gap by={(now()?.you ?? 0) - (now()?.usual ?? 0)} standing={standing()} />}
+          </Show>
+          <Show when={now()?.usual}>{(usual) => <span class="dim expected">Expected {whole(usual())}</span>}</Show>
+        </figcaption>
         <LineChart
           class="pace-lines"
           width={CHART.width}
@@ -71,20 +89,8 @@ function PaceTrack(props: { label: string; track: LiveTrack }) {
           ]}
           says={says}
         />
-      </Show>
-    </figure>
-  );
-}
-
-/** One number with no line to draw, built like a pace track: its label, then the number where the line would be. */
-function Figure(props: { label: string; value: string; class?: string }) {
-  return (
-    <div class={["live-figure", props.class]}>
-      <span class="third">
-        <b>{props.label}</b>
-      </span>
-      <strong>{props.value}</strong>
-    </div>
+      </figure>
+    </Show>
   );
 }
 
