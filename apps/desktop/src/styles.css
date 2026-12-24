@@ -1190,25 +1190,11 @@ button.third.auto[aria-pressed="true"] > span:last-child {
   font-size: 20px;
   font-weight: 700;
 }
-/* Where the player's curve on the champion stands, and the curve itself, under the numbers. */
-.pool-note {
+/* How the win rate on the champion moved, across the card's foot under the numbers. */
+.pool-card .sparkline {
   grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 24px;
-  font-family: var(--body);
-  font-size: 12px;
-  color: var(--text);
-  opacity: 0.85;
-}
-.pool-note .sparkline {
-  flex: none;
-  width: 72px;
-}
-.your-champions > p {
-  margin: 0;
+  width: 100%;
+  height: 26px;
 }
 
 .home .game-rows {
@@ -1778,12 +1764,6 @@ tbody tr:hover {
 }
 /* The live screen, for a second monitor beside the game: the pace across the top, then the timeline
    down one side and the badges, items and deaths down the other; one column when narrow. */
-.live-thirds .respawn b {
-  background: var(--rose);
-}
-.live-thirds .respawn > span {
-  color: var(--rose);
-}
 .live-board {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1793,11 +1773,38 @@ tbody tr:hover {
   gap: var(--gap);
   align-items: start;
 }
-.live-pace {
+/* The player's numbers in one strip: the score, level and vision as figures, then CS and gold over
+   their lines, every cell a label over what it says. */
+.live-numbers {
   grid-area: pace;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
+}
+.live-numbers .pace-track {
+  flex: 8 1 300px;
+  min-width: 0;
+}
+.live-figure {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: start;
+  gap: 12px;
+  min-width: 132px;
+  padding: 14px 16px;
+  background: var(--bar);
+}
+.live-figure strong {
+  align-self: center;
+  font: 700 52px / 0.85 var(--display);
+  white-space: nowrap;
+}
+.live-figure.respawn b {
+  background: var(--rose);
+}
+.live-figure.respawn strong {
+  color: var(--rose);
 }
 .live-timeline {
   grid-area: timeline;
@@ -2163,14 +2170,22 @@ tbody tr:hover {
   }
 }
 @media (max-width: 760px) {
-  .live-board,
-  .live-pace {
+  .live-board {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* The three figures share a row; a figure's number steps down to fit it. */
+  .live-figure {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 12px;
+  }
+  .live-figure strong {
+    font-size: 32px;
   }
   .live-board {
     grid-template-areas: none;
   }
-  .live-pace,
+  .live-numbers,
   .live-timeline {
     grid-area: auto;
   }
@@ -4613,38 +4628,201 @@ tbody tr:hover {
   background: var(--bar);
 }
 
-.pace-panel h4 {
-  margin: 12px 0 6px;
+.pace-panel .thirds,
+.your-champion .thirds {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pace-panel .third > span + span,
+.your-champion .third > span + span {
+  border-left: 1px solid var(--ground);
+}
+.your-champion small {
+  font-size: 13px;
+  letter-spacing: var(--track-micro);
+  color: var(--dim);
+}
+.your-champion .you {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.your-champion .you.ahead {
+  color: var(--blue-ink);
+}
+.your-champion .you.behind {
+  color: var(--rose);
+}
+/* A jungler's first clear in one game: its time beside their fastest, then the six camps as cells. */
+.first-clear {
+  display: grid;
+  gap: 4px;
+}
+.first-clear .thirds {
+  align-items: center;
+}
+.first-clear small {
+  font-size: 13px;
+  letter-spacing: var(--track-micro);
+  color: var(--dim);
+}
+.first-clear .best {
+  padding: 4px 8px;
+  background: var(--blue);
+  color: #fff;
+  font: 700 13px / 1 var(--display);
+  letter-spacing: var(--track-micro);
+  text-transform: uppercase;
+}
+.clear-camps {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.clear-camps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 8px 10px;
+  background: var(--bar);
+  font: 700 17px var(--display);
+}
+.clear-camps b {
+  color: var(--dim);
+}
+.clear-camps small.good {
+  color: var(--blue-ink);
+}
+.clear-camps small.bad {
+  color: var(--rose);
+}
+/* A player's games on the champion: whose they are and the field that looks at someone else's on
+   the heading's line, then their numbers, how they moved, what stands out and the games. */
+.your-champion {
+  display: grid;
+  gap: 12px;
+}
+.your-champion > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.your-champion > header h3 {
+  margin: 0;
+}
+.your-champion .who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.your-champion .player-search input {
+  background: var(--bar);
+}
+.played-charts,
+.played-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 4px;
+}
+.played-lists {
+  gap: 12px var(--gap);
+  align-items: start;
+}
+.played-lists h4 {
+  margin: 4px 0 6px;
   font: 700 13px var(--display);
   text-transform: uppercase;
   letter-spacing: var(--track-micro);
   color: var(--dim);
 }
-.pace-panel .thirds {
-  margin: 0 0 8px;
+/* The dash of a chart's rule, beside the word for it. */
+.your-champion .pace-now .expected::before {
+  content: "";
+  width: 14px;
+  border-top: 1px dashed var(--dim);
+}
+.played-facts {
+  display: grid;
+  gap: 2px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
-
-.pace-panel .third > span + span {
-  border-left: 1px solid var(--ground);
+.played-facts li {
+  padding: 10px 14px;
+  background: var(--bar);
 }
-.pace-panel small {
-  margin-right: 4px;
+.played-rows {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.played-rows li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 40px;
+  padding: 4px 12px;
+  background: var(--bar);
+  font: 700 17px var(--display);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+/* A game that opens: the whole row is the button. */
+.played-rows li:has(> .game) {
+  padding: 0;
+}
+.played-rows .game {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 4px 12px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.played-rows .game:hover {
+  background: var(--raise);
+}
+.played-rows .pick {
+  flex: 1;
+  font: inherit;
+  text-transform: inherit;
+  color: inherit;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.played-rows .when,
+.played-rows .rate {
+  margin-left: auto;
+}
+.played-rows .against {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.played-rows .dim {
   font-size: 13px;
   letter-spacing: var(--track-micro);
-  color: var(--dim);
-}
-.pace-panel .you {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.pace-panel .you.ahead {
-  color: var(--blue-ink);
-}
-.pace-panel .you.behind {
-  color: var(--rose);
 }
 .sparkline {
   width: 100px;
@@ -4652,8 +4830,16 @@ tbody tr:hover {
 }
 .sparkline polyline {
   fill: none;
-  stroke: var(--blue);
+  stroke: var(--text);
   stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+/* Half the games won: the line a win rate is read against. */
+.line-chart .half {
+  stroke: var(--text);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+  opacity: 0.45;
   vector-effect: non-scaling-stroke;
 }
 /* The pool's read: each thing said a panel, the champion that fits it the last, the row filled. */
@@ -5060,44 +5246,6 @@ tbody tr:hover {
   border-color: var(--text);
   background: var(--text);
   color: var(--ground);
-}
-/* Badges still to earn: unlit, a Bar row per tier with its label once, then the badges in Dim. */
-.your-badges h4 {
-  margin-top: 14px;
-}
-.to-earn {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.to-earn-tier {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
-  padding: 10px 12px;
-  background: var(--bar);
-}
-.to-earn-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.to-earn-badge {
-  font: 700 15px / 1.5 var(--display);
-  text-transform: uppercase;
-  letter-spacing: var(--track-name);
-  color: var(--dim);
-}
-.to-earn-share {
-  font-size: 13px;
-  font-weight: 400;
-  letter-spacing: var(--track-micro);
 }
 /* One game's goal and badges: plates at 22px beside the goal's verdict tile, rows aligned. */
 .game-highlights {
@@ -5522,7 +5670,7 @@ tbody tr:hover {
   .game-now:has(> .live-board) > .live-board {
     display: contents;
   }
-  .game-now > .live-board > .live-pace {
+  .game-now > .live-board > .live-numbers {
     grid-area: auto;
     grid-column: 1 / -1;
   }

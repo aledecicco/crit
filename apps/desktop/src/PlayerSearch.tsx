@@ -49,7 +49,12 @@ export const withTag = (typed: string, region: Region) =>
  * Finds a player by Riot ID. It looks on the player's own region until they pick another from the
  * tag in the field, which shows every region at once.
  */
-export function PlayerSearch(props: { region: Region; onFind: (region: Region, riotId: string) => void }) {
+export function PlayerSearch(props: {
+  region: Region;
+  onFind: (region: Region, riotId: string) => void;
+  /** What the search is for, where it is not the window's own: "Look at another player". */
+  label?: string;
+}) {
   const [chosen, setChosen] = createSignal<Region | null>(null);
   const region = () => chosen() ?? props.region;
   const [riotId, setRiotId] = createSignal("");
@@ -72,7 +77,7 @@ export function PlayerSearch(props: { region: Region; onFind: (region: Region, r
   return (
     <form
       class="player-search"
-      aria-label="Find a player"
+      aria-label={props.label ?? "Find a player"}
       onSubmit={submit}
       onKeyDown={(e) => e.key === "Escape" && setPicking(false)}
       onFocusOut={(e) => e.currentTarget.contains(e.relatedTarget as Node | null) || setPicking(false)}
@@ -95,7 +100,7 @@ export function PlayerSearch(props: { region: Region; onFind: (region: Region, r
         value={riotId()}
         onInput={(e) => setRiotId(e.currentTarget.value)}
       />
-      <button type="submit" aria-label="Find player" ref={tip(() => "Find a player")}>
+      <button type="submit" aria-label={props.label ?? "Find player"} ref={tip(() => props.label ?? "Find a player")}>
         <Icon name="search" />
       </button>
       <Show when={picking()}>

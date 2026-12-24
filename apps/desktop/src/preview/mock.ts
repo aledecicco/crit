@@ -413,6 +413,10 @@ const SKINS: Record<string, [number, number]> = {
 };
 const skin = (champion: string, i: number) => SKINS[champion]?.[i % 3 === 2 ? 1 : 0] ?? 0;
 
+/** A full first clear from red buff, each camp `slower` seconds later than the last a sixth at a time. */
+const clear = (slower: number) =>
+  [92, 118, 141, 168, 195, 221].map((at, camp) => Math.round((at - 22 + ((camp + 1) * slower) / 6) * 10) / 10);
+
 function games(now: number, justEnded: boolean): GameRecord[] {
   const out: GameRecord[] = [];
   for (let i = 0; i < 24; i++) {
@@ -442,7 +446,8 @@ function games(now: number, justEnded: boolean): GameRecord[] {
       deaths,
       note: i === 2 ? "Kindred invades level 3, ward the raptors." : null,
       patch: "16.23",
-      first_clear: jungle ? [92, 118, 141, 168, 195, 221] : [],
+      // Every third clear ends early; the rest get faster the later they were played.
+      first_clear: jungle ? clear(i * 0.4 + noise(i + 70) * 6).slice(0, i % 7 === 5 ? 4 : 6) : [],
       player: { puuid: "puuid-me", region: "EUW1" },
       teams: null,
       feed: null,
@@ -534,7 +539,7 @@ function history(now: number): GameRecord[] {
           deaths,
           note: null,
           patch: "16.23",
-          first_clear: jungle ? [94, 120, 143, 171, 198, 226] : [],
+          first_clear: jungle ? clear(10 + (n - 100) * 0.12 + noise(n + 70) * 8) : [],
           player: { puuid: "puuid-me", region: "EUW1" },
           teams: null,
           feed: null,

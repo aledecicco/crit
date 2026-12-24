@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { goldGraph, leadText, MARK_SPAN, pins } from "./gold";
+import { goldGraph, leadText, MARK_SPAN, pins, shaped } from "./gold";
 import { events, kills, timeline } from "./testing/timelines";
 import type { TimelineEvent } from "./types";
 
@@ -145,11 +145,57 @@ describe("goldGraph's marks", () => {
     );
     if (!graph) throw new Error("no graph");
     expect(pins(graph).map((pin) => [pin.mark.label, Math.round(pin.change), pin.turned])).toEqual([
-      ["Fight 3–0", 1550, true],
+      ["Fight 3–0", 1583, true],
       ["Baron", -1550, true],
       // The gold did not move for the team that made it: a point on the line, not a turn of the game.
       ["Stole Dragon · Tower", -17, false],
     ]);
     expect(pins({ ...graph, lead: [] })).toEqual([]);
+  });
+});
+
+describe("shaped", () => {
+  const minutes = [
+    [0, 0],
+    [60, 1000],
+    [120, 400],
+    [180, 600],
+  ] as const;
+
+  const rounded = (line: readonly (readonly [number, number])[]) => line.map(([x, y]) => [x, Math.round(y)]);
+
+  it("bends the line where something happened, keeping each minute's own gold", () => {
+    const line = shaped(minutes, [
+      { at: 30, gold: 450 },
+      { at: 150, gold: 450 },
+      { at: 150, gold: 450 },
+    ]);
+    expect(rounded(line)).toEqual([
+      [0, 0],
+      // The first minute moved 1,000: 450 of it over the 20 seconds from the kill, the rest spread evenly.
+      [30, 275],
+      [50, 908],
+      [60, 1000],
+      [120, 400],
+      // Two kills are worth more than the 200 the minute moved, so they bring no more than that.
+      [150, 400],
+      [170, 600],
+      [180, 600],
+    ]);
+  });
+
+  it("leaves a minute straight when its gold moved against what happened in it", () => {
+    expect(shaped(minutes, [{ at: 90, gold: 450 }])).toEqual(minutes);
+  });
+
+  it("is drawn by the graph from the game's kills and objectives", () => {
+    const graph = goldGraph(
+      timeline({ duration: 120, gold_lead: [0, -2000], kills: kills(90, [false]), events: [building(100, false)] }),
+    );
+    const at = (x: number) => graph?.lead.filter((point) => point[0] === x).map((point) => Math.round(point[1]));
+    expect(at(90)).toEqual([-475]);
+    expect(at(100), "the kill half in as the tower starts").toEqual([-858]);
+    expect(at(110)).toEqual([-1542]);
+    expect(graph?.lead.at(-1)).toEqual([120, -2000]);
   });
 });

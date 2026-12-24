@@ -2,16 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-lib
 import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, test } from "vitest";
 import type { Rarity } from "./badges";
-import {
-  LiveAgainst,
-  LiveBadges,
-  LiveBoard,
-  LiveDeaths,
-  LiveItems,
-  LivePace,
-  LiveThirds,
-  LiveTimeline,
-} from "./LiveScreen";
+import { LiveAgainst, LiveBadges, LiveBoard, LiveDeaths, LiveItems, LiveNumbers, LiveTimeline } from "./LiveScreen";
 import { liveView } from "./testing/fixtures";
 import type { Against, ItemEffect, LiveView } from "./types";
 
@@ -23,21 +14,25 @@ const texts = (list: HTMLElement) =>
     .getAllByRole("listitem")
     .map((li) => li.textContent);
 
-describe("LiveThirds", () => {
-  test("sets the player's numbers now as lower thirds, the respawn countdown first while dead", () => {
-    render(() => <LiveThirds view={liveView()} />);
-    const thirds = () => [...screen.getByRole("region", { name: "Your numbers" }).children].map((t) => t.textContent);
-    expect(thirds(), "CS and gold are on the pace charts").toEqual(["K / D / A3 / 2 / 1", "Vision11", "Level9"]);
+describe("LiveNumbers", () => {
+  test("sets the player's numbers now in one strip, the respawn countdown first while dead", () => {
+    render(() => <LiveNumbers view={liveView()} />);
+    const cells = () => [...screen.getByRole("region", { name: "Your numbers" }).children].map((t) => t.textContent);
+    expect(cells(), "the score, level and vision, then CS and gold over their lines").toEqual([
+      "K / D / A3 / 2 / 1",
+      "Level9",
+      "Vision11",
+      "CS7211Expected 61",
+      "Gold4,630−170Expected 4,800",
+    ]);
 
     cleanup();
-    render(() => <LiveThirds view={liveView({ respawn: 12 })} />);
-    expect(thirds()[0]).toBe("Respawn0:12");
+    render(() => <LiveNumbers view={liveView({ respawn: 12 })} />);
+    expect(cells()[0]).toBe("Respawn0:12");
   });
-});
 
-describe("LivePace", () => {
   test("puts CS and gold now against the expected, with a gap only outside the middle half, over both lines", async () => {
-    render(() => <LivePace pace={liveView().pace} />);
+    render(() => <LiveNumbers view={liveView()} />);
     const [cs, gold] = screen.getAllByRole("figure");
     expect(cs?.querySelector("figcaption")?.textContent).toBe("CS7211Expected 61");
     expect(within(cs as HTMLElement).getByRole("img", { name: "ahead" })).toBeTruthy();
@@ -60,14 +55,14 @@ describe("LivePace", () => {
 
   test("holds the line and the expected until there is something to draw and compare", () => {
     const first = { you: [{ at: 61, value: 8 }], usual: [], standing: null };
-    render(() => <LivePace pace={{ cs: first, gold: first }} />);
+    render(() => <LiveNumbers view={liveView({ pace: { cs: first, gold: first } })} />);
     const cs = screen.getAllByRole("figure")[0] as HTMLElement;
     expect(cs.textContent).toBe("CS8");
     expect(cs.querySelector("svg")).toBeNull();
 
     cleanup();
     const none = { you: [], usual: [], standing: null };
-    render(() => <LivePace pace={{ cs: none, gold: none }} />);
+    render(() => <LiveNumbers view={liveView({ pace: { cs: none, gold: none } })} />);
     expect(screen.getAllByRole("figure")[0]?.textContent).toBe("CS0");
   });
 });
@@ -263,11 +258,11 @@ describe("LiveBadges", () => {
 });
 
 describe("LiveBoard", () => {
-  test("puts the pace first, then the timeline beside the badges, items and deaths", () => {
+  test("puts the numbers first, then the timeline beside the badges, items and deaths", () => {
     render(() => <LiveBoard view={liveView()} version="16.23.1" rarity={new Map()} name={name} skin={() => null} />);
     const regions = [...document.querySelectorAll(".live-board [aria-label]")]
       .filter((el) => el.tagName === "SECTION" || el.classList.contains("shelf"))
       .map((el) => el.getAttribute("aria-label"));
-    expect(regions).toEqual(["Pace", "Timeline", "Badges this game", "Items", "Deaths"]);
+    expect(regions).toEqual(["Your numbers", "Timeline", "Badges this game", "Items", "Deaths"]);
   });
 });

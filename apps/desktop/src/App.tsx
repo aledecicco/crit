@@ -705,6 +705,11 @@ export function App(props: { now?: () => number }) {
                     roles={rows().filter((r) => r.champion.slug === slug())}
                     lengths={stats().snapshot.lengths}
                     canImport={champSelect() !== null}
+                    catalog={catalog()}
+                    games={games()}
+                    region={ownRegion()}
+                    onOpen={openChampion}
+                    onOpenGame={(game) => go({ kind: "profile", game })}
                     onBack={goBack}
                   />
                 )}
