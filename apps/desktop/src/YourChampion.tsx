@@ -22,12 +22,12 @@ const CHART = { width: 300, height: 72 };
 
 const one = (n: number) => n.toFixed(1);
 
-/** One number of the section as a lower third. */
+/** One number of the section as a cell: its label over the number. */
 function Third(props: { label: string; value: string | null; unit?: string }) {
   return (
     <Show when={props.value}>
       {(value) => (
-        <li class="third">
+        <li class="stat">
           <b>{props.label}</b>
           <span>
             {value()}
@@ -74,10 +74,10 @@ function Numbers(props: {
   };
   return (
     <Loading fallback={<Skeleton label="Loading…" rows={2} height={160} />}>
-      <ul class="thirds" aria-label="Numbers">
+      <ul class="played-stats" aria-label="Numbers">
         <Show when={all().record}>
           {(r) => (
-            <li class="third">
+            <li class="stat">
               <b>Record</b>
               <span>
                 {r().won} <small>Won</small> {r().lost} <small>Lost</small>
@@ -88,7 +88,7 @@ function Numbers(props: {
         </Show>
         <Show when={all().score}>
           {(s) => (
-            <li class="third">
+            <li class="stat">
               <b>K / D / A</b>
               <span>
                 {one(s().kills)} / {one(s().deaths)} / {one(s().assists)}
@@ -104,7 +104,7 @@ function Numbers(props: {
           fallback={<Third label="CS a minute" value={all().cs === null ? null : one(all().cs ?? 0)} />}
         >
           {(f) => (
-            <li class="third">
+            <li class="stat">
               <b>CS a minute</b>
               <span class={["you", f().standing]}>
                 {one(f().you)}
@@ -192,7 +192,7 @@ function Numbers(props: {
         <Show when={all().opponents.length > 0}>
           <section aria-labelledby="played-opponents">
             <h4 id="played-opponents">Lane opponents</h4>
-            <ul class="played-rows">
+            <ul class="played-rows faced">
               <For each={all().opponents}>
                 {(o) => (
                   <li>
@@ -212,7 +212,7 @@ function Numbers(props: {
         </Show>
         <section aria-labelledby="played-latest">
           <h4 id="played-latest">Latest games</h4>
-          <ul class="played-rows">
+          <ul class={["played-rows", "games", { cleared: clears() !== null }]}>
             <For each={props.played.slice(0, LISTED)}>
               {(g) => {
                 const row = (
@@ -224,26 +224,35 @@ function Numbers(props: {
                     >
                       {g.won === null ? "–" : g.won ? "W" : "L"}
                     </span>
-                    <Show when={g.score}>
-                      {(s) => (
-                        <span class="score">
-                          {s().kills} / {s().deaths} / {s().assists}
-                        </span>
-                      )}
-                    </Show>
-                    <Show when={g.cs !== null}>
-                      <span class="score">
+                    {/* Every row has every cell, so the columns line up down the list. */}
+                    <span class="score">
+                      <Show when={g.score}>
+                        {(s) => (
+                          <>
+                            {s().kills} / {s().deaths} / {s().assists}
+                          </>
+                        )}
+                      </Show>
+                    </span>
+                    <span class="score">
+                      <Show when={g.cs !== null}>
                         {g.cs} <small>CS</small>
+                      </Show>
+                    </span>
+                    <Show when={clears()}>
+                      <span class="score">
+                        <Show when={g.clear}>
+                          {(clear) => (
+                            <>
+                              {preciseClock(clear())} <small>Clear</small>
+                            </>
+                          )}
+                        </Show>
                       </span>
                     </Show>
-                    <Show when={jungle() && g.clear}>
-                      {(clear) => (
-                        <span class="score">
-                          {preciseClock(clear())} <small>Clear</small>
-                        </span>
-                      )}
-                    </Show>
-                    <Show when={g.opponent}>{(slug) => <span class="dim against">vs {name(slug())}</span>}</Show>
+                    <span class="dim against">
+                      <Show when={g.opponent}>{(slug) => <>vs {name(slug())}</>}</Show>
+                    </span>
                     <span class="dim when">
                       {clock(g.seconds)} · {ago(g.at, props.now)}
                     </span>
