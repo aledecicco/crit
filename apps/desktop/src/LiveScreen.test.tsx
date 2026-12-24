@@ -53,17 +53,17 @@ describe("LiveNumbers", () => {
     fireEvent.pointerLeave(chart);
   });
 
-  test("holds the line and the expected until there is something to draw and compare", () => {
+  test("stands CS and gold as figures until there is a line to draw", () => {
+    const early = () => [...document.querySelectorAll(".live-figure.early")].map((el) => el.textContent);
     const first = { you: [{ at: 61, value: 8 }], usual: [], standing: null };
     render(() => <LiveNumbers view={liveView({ pace: { cs: first, gold: first } })} />);
-    const cs = screen.getAllByRole("figure")[0] as HTMLElement;
-    expect(cs.textContent).toBe("CS8");
-    expect(cs.querySelector("svg")).toBeNull();
+    expect(early()).toEqual(["CS8", "Gold8"]);
+    expect(screen.queryByRole("figure")).toBeNull();
 
     cleanup();
     const none = { you: [], usual: [], standing: null };
     render(() => <LiveNumbers view={liveView({ pace: { cs: none, gold: none } })} />);
-    expect(screen.getAllByRole("figure")[0]?.textContent).toBe("CS0");
+    expect(early()).toEqual(["CS0", "Gold0"]);
   });
 });
 

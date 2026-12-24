@@ -816,6 +816,23 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: "Victory" })).toBeTruthy();
   });
 
+  test("says a game that ended early was a remake, until the player moves on", async () => {
+    serve({ liveGame: loadingScreen(), liveView: liveView({ at: 192 }), games: [] });
+    const user = userEvent.setup();
+    render(() => <App now={() => NOW} />);
+    await screen.findByRole("region", { name: "Your numbers" });
+
+    await emit("live-game", null);
+    await emit("games", null);
+    expect(await screen.findByRole("heading", { name: "Remake" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Result" }).textContent).toBe("RemakeAhri3:12Next game ");
+    expect(art("Result")).toEqual(["splash/Ahri_14.jpg"]);
+
+    await user.click(screen.getByRole("button", { name: "Next game" }));
+    expect(await screen.findByRole("region", { name: "Play" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Remake" })).toBeNull();
+  });
+
   test("does not come back to a game's review when Crit is opened again", async () => {
     serve({ games: [game({ ended_at: NOW - 60_000, champion: "Ahri", won: false })] });
     const first = render(() => <App now={() => NOW} />);
