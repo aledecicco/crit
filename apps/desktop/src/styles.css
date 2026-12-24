@@ -4632,14 +4632,12 @@ tbody tr:hover {
   background: var(--bar);
 }
 
-.pace-panel .thirds,
-.your-champion .thirds {
+.pace-panel .thirds {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.pace-panel .third > span + span,
-.your-champion .third > span + span {
+.pace-panel .third > span + span {
   border-left: 1px solid var(--ground);
 }
 .your-champion small {
@@ -4705,11 +4703,14 @@ tbody tr:hover {
 .clear-camps small.bad {
   color: var(--rose);
 }
-/* A player's games on the champion: whose they are and the field that looks at someone else's on
-   the heading's line, then their numbers, how they moved, what stands out and the games. */
+/* A player's games on the champion, a Bar panel as the build under it is: whose they are and the
+   field that looks at someone else's on the heading's line, then Raise cells: their numbers, a
+   label over each; how they moved; what stands out; and the games, in columns. */
 .your-champion {
   display: grid;
   gap: 12px;
+  padding: 16px;
+  background: var(--bar);
 }
 .your-champion > header {
   display: flex;
@@ -4727,20 +4728,58 @@ tbody tr:hover {
   gap: 8px;
 }
 .your-champion .player-search input {
-  background: var(--bar);
+  background: var(--raise);
+}
+.played-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.played-stats .stat {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 14px 14px;
+  background: var(--raise);
+  font: 700 15px / 1 var(--display);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.played-stats .stat > b {
+  font-size: 13px;
+  letter-spacing: var(--track-micro);
+  color: var(--dim);
+}
+.played-stats .stat > b + span {
+  font-size: 28px;
+}
+.played-stats .stat > b + span small {
+  font-size: 13px;
 }
 .played-charts,
-.played-lists {
+.played-lists,
+.played-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: 4px;
 }
+.your-champion .pace-track {
+  background: var(--raise);
+}
+/* The lists stand side by side only where a game's row fits its half. */
 .played-lists {
+  grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
   gap: 12px var(--gap);
   align-items: start;
 }
+.played-lists > section {
+  min-width: 0;
+}
 .played-lists h4 {
-  margin: 4px 0 6px;
+  margin: 4px 0 8px;
   font: 700 13px var(--display);
   text-transform: uppercase;
   letter-spacing: var(--track-micro);
@@ -4753,58 +4792,63 @@ tbody tr:hover {
   border-top: 1px dashed var(--dim);
 }
 .played-facts {
-  display: grid;
-  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .played-facts li {
   padding: 10px 14px;
-  background: var(--bar);
+  background: var(--raise);
+  border-left: 3px solid var(--line);
 }
+/* A list's rows share its columns, so every number stands under the one above it. */
 .played-rows {
   display: grid;
-  gap: 2px;
+  gap: 2px 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.played-rows li {
-  display: flex;
+.played-rows.faced {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.played-rows.games {
+  grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+}
+.played-rows.games.cleared {
+  grid-template-columns: auto auto auto auto minmax(0, 1fr) auto;
+}
+.played-rows li,
+.played-rows .game {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 14px;
   min-height: 40px;
-  padding: 4px 12px;
-  background: var(--bar);
   font: 700 17px var(--display);
   text-transform: uppercase;
   white-space: nowrap;
+}
+.played-rows li {
+  padding: 4px 12px;
+  background: var(--raise);
 }
 /* A game that opens: the whole row is the button. */
 .played-rows li:has(> .game) {
   padding: 0;
 }
 .played-rows .game {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-  min-height: 40px;
   padding: 4px 12px;
   border: 0;
   background: none;
-  font: inherit;
-  text-transform: inherit;
   color: inherit;
+  text-align: left;
   cursor: pointer;
 }
 .played-rows .game:hover {
-  background: var(--raise);
+  background: var(--line);
 }
 .played-rows .pick {
-  flex: 1;
   font: inherit;
   text-transform: inherit;
   color: inherit;
@@ -4817,7 +4861,7 @@ tbody tr:hover {
 }
 .played-rows .when,
 .played-rows .rate {
-  margin-left: auto;
+  text-align: right;
 }
 .played-rows .against {
   min-width: 0;
