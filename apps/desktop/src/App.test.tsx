@@ -760,7 +760,8 @@ describe("App", () => {
     expect(calls.filter((c) => c.cmd === "profile").at(-1)?.args).toEqual({ region: "EUW1", riotId: "Rekkles#EUW" });
 
     await emit("live-game", null);
-    await user.click(tab("Home"));
+    await emit("games", null);
+    await user.click(await screen.findByRole("button", { name: "Home" }));
     expect(await screen.findByRole("region", { name: "Play" })).toBeTruthy();
   });
 
@@ -797,6 +798,22 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Next game" }));
     expect(await screen.findByRole("region", { name: "Play" })).toBeTruthy();
     expect(tab("Home")).toBeTruthy();
+  });
+
+  test("goes from a game that ends straight to its review", async () => {
+    const handlers = { liveGame: loadingScreen(), games: [] as GameRecord[] };
+    serve(handlers);
+    render(() => <App now={() => NOW} />);
+    await screen.findByRole("region", { name: "Live game" });
+
+    await emit("live-game", null);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByRole("region", { name: "Live game" }), "until its record is read").toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Play" })).toBeNull();
+
+    handlers.games = [game({ ended_at: NOW - 1000, champion: "Ahri", won: true })];
+    await emit("games", null);
+    expect(await screen.findByRole("heading", { name: "Victory" })).toBeTruthy();
   });
 
   test("does not come back to a game's review when Crit is opened again", async () => {

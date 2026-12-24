@@ -9,6 +9,7 @@ import {
   banSuggestions,
   type DraftRecord,
   likelyOpponent,
+  MIN_PAIR_GAMES,
   MIN_ROLE_GAMES,
   myRole,
   readPick,
@@ -92,41 +93,78 @@ export function BanHelp(props: Props) {
     });
   const bans = () =>
     banning() ? banSuggestions(props.select, props.snapshot, { banned: banned(), against: against() }, planned()) : [];
-  const why = (ban: Ban) => {
-    if (ban.reason.kind === "usual") return "Your usual ban";
-    if (ban.reason.kind === "record") return `You are ${ban.reason.wins}–${ban.reason.losses} against`;
-    if (ban.reason.kind === "counter") {
-      return `${champion(ban.reason.mine)?.name ?? "Your pick"} wins ${percent(ban.reason.wins / ban.reason.games)} against`;
-    }
-    const row = props.snapshot.rows.find((r) => r.champion === ban.champion && r.role === role());
-    // A ban that is there for how often the lane bans it has no win rate worth showing.
-    return row && row.games >= MIN_ROLE_GAMES ? percent(row.wins / row.games) : "";
+  const lane = () => {
+    const r = role();
+    return r ? ROLE_LABEL[r] : "";
   };
+  /** The champion's win rate in the lane this patch, on enough games to tell. */
+  const inLane = (id: ChampionId) => {
+    const row = props.snapshot.rows.find((r) => r.champion === id && r.role === role());
+    return row && row.games >= MIN_ROLE_GAMES ? percent(row.wins / row.games) : NONE;
+  };
+  /** The player's finished games against the champion in this lane. */
+  const record = (id: ChampionId) => {
+    const met = against().filter((g) => g.champion === id);
+    const wins = met.filter((g) => g.won).length;
+    return `${wins}W ${met.length - wins}L`;
+  };
+  /** The planned pick's win rate against the champion in lane, on enough games to tell. */
+  const planFaces = (id: ChampionId) => {
+    const faced = planned()?.opponents.find((m) => m.opponent === id);
+    return faced && faced.games >= MIN_PAIR_GAMES ? percent(faced.wins / faced.games) : NONE;
+  };
+  const mine = () => champion(planned()?.champion ?? null)?.name ?? "Your pick";
+  /** Why a ban is named, in words: the numbers behind it stand in the same places on every ban. */
+  const why = (ban: Ban) => {
+    const r = ban.reason;
+    if (r.kind === "usual") return "Your usual ban";
+    if (r.kind === "record") return "Beats you in lane";
+    if (r.kind === "counter") return `Hard for ${champion(r.mine)?.name ?? "your pick"}`;
+    return inLane(ban.champion) === NONE ? `Banned often as ${lane()}` : `Strong as ${lane()}`;
+  };
+  /** What stands under every ban: the player's own games against it, and their planned pick's win rate against it. */
+  const also = (id: ChampionId, name: string) => [
+    { label: `You vs ${name}`, value: record(id) },
+    { label: `${mine()} vs ${name}`, value: planFaces(id) },
+  ];
 
   return (
     <Show when={role()}>
       {(r) => (
         <Show when={bans().length > 0}>
-          <section class="draft-help ban-picks">
-            <span class="third">
-              <b>Ban</b>
-              <span>{ROLE_LABEL[r()]}</span>
-            </span>
-            <ol aria-label="Bans to consider">
+          <section class="draft-help picks" aria-label="Bans for you">
+            <header class="help-head">
+              <h3>Bans for you</h3>
+              <span class="label">{ROLE_LABEL[r()]}</span>
+            </header>
+            <ol class="suggestions" aria-label="Bans to consider">
               <For each={bans()} keyed={(ban) => ban.champion}>
                 {(ban) => (
                   <Show when={champion(ban().champion)}>
                     {(c) => (
                       <li>
+                        <ChampionIcon catalog={props.catalog} slug={c().slug} size={40} decorative />
                         <button
                           type="button"
+                          class="name"
                           ref={tip(() => `Hover ${c().name} as your ban`)}
                           onClick={() => hover("ban", c().id, () => props.onOpen(c().slug))}
                         >
-                          <ChampionIcon catalog={props.catalog} slug={c().slug} size={32} decorative tip={false} />
-                          <span class="name">{c().name}</span>
-                          <span class="dim">{why(ban())}</span>
+                          {c().name}
                         </button>
+                        <span class="why">{why(ban())}</span>
+                        <b class="rate">
+                          {inLane(c().id)} <small>As {lane()}</small>
+                        </b>
+                        <span class="also">
+                          <For each={also(c().id, c().name)} keyed={(more) => more.label}>
+                            {(more) => (
+                              <span>
+                                <small>{more().label}</small> <b>{more().value}</b>
+                              </span>
+                            )}
+                          </For>
+                        </span>
                       </li>
                     )}
                   </Show>
@@ -212,6 +250,11 @@ export function DraftHelp(props: Props & { part?: "picks" | "read" }) {
   );
 }
 
+/** How many records stand under a pick. */
+const FACTS = 4;
+/** What stands where a number is not known, so every ban and pick has the same parts. */
+const NONE = "—";
+
 /**
  * Up to three champions the player plays, best for this game first, each with the reason it stands
  * there and the win rate behind it: against an enemy the draft shows, with a teammate, against the
@@ -245,22 +288,33 @@ function Picks(props: Props & { role: Role; missing: Damage | null }) {
       (g) => g.role === props.role && g.won !== null && championBySlug(props.catalog, g.champion)?.id === c.id,
     );
     const wins = mine.filter((g) => g.won).length;
-    return mine.length > 0 ? [{ label: "You", value: `${wins}–${mine.length - wins}` }] : [];
+    return { label: "You", value: `${wins}W ${mine.length - wins}L` };
   };
-  /** What else is known of the pick: the player's own record on it, then up to three more records of the draft. */
-  const also = (s: Suggestion, c: ChampionSummary) => [
-    ...own(c),
-    ...s.also.slice(0, 3).flatMap((r) =>
-      r.kind === "role"
-        ? []
-        : [
-            {
-              label: `${r.kind === "synergy" ? "With" : "Vs"} ${champion(r.champion)?.name ?? "them"}`,
-              value: percent(r.wins / r.games),
-            },
-          ],
-    ),
-  ];
+  /**
+   * What stands under every pick, the same from one to the next: the player's own record on it,
+   * the champion's in the role where another record leads, then the draft's other records.
+   */
+  const also = (s: Suggestion, c: ChampionSummary) =>
+    [
+      own(c),
+      ...(s.estimate !== null && s.reason !== null && s.reason.kind !== "role"
+        ? [{ label: `As ${ROLE_LABEL[props.role]}`, value: percent(s.wins / s.games) }]
+        : []),
+      ...s.also.flatMap((r) =>
+        r.kind === "role"
+          ? []
+          : [
+              {
+                label: `${r.kind === "synergy" ? "With" : "Vs"} ${champion(r.champion)?.name ?? "them"}`,
+                value: percent(r.wins / r.games),
+              },
+            ],
+      ),
+    ].slice(0, FACTS);
+  const rate = (s: Suggestion) => {
+    const known = why(s).rate;
+    return known === null ? NONE : percent(known);
+  };
   const why = (s: Suggestion): { label: string; rate: number | null } => {
     if (s.estimate === null) return { label: "No win rate yet this patch", rate: null };
     const r = s.reason;
@@ -312,18 +366,16 @@ function Picks(props: Props & { role: Role; missing: Damage | null }) {
                               <span class="tag">Balances your damage</span>
                             </Show>
                           </span>
-                          <Show when={why(s()).rate}>{(rate) => <b class="rate">{percent(rate())}</b>}</Show>
-                          <Show when={also(s(), c()).length > 0}>
-                            <span class="also">
-                              <For each={also(s(), c())} keyed={(more) => more.label}>
-                                {(more) => (
-                                  <span>
-                                    {more().label} <b>{more().value}</b>
-                                  </span>
-                                )}
-                              </For>
-                            </span>
-                          </Show>
+                          <b class="rate">{rate(s())}</b>
+                          <span class="also">
+                            <For each={also(s(), c())} keyed={(more) => more.label}>
+                              {(more) => (
+                                <span>
+                                  <small>{more().label}</small> <b>{more().value}</b>
+                                </span>
+                              )}
+                            </For>
+                          </span>
                         </li>
                       )}
                     </Show>

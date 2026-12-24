@@ -116,6 +116,8 @@ const TICK_MS = 30_000;
 /** How often the client's queue state is read: fast enough to answer a match found in time. */
 const QUEUE_MS = 1500;
 
+/** How long a game that ended stays on screen when its record never comes. */
+const ENDING_MS = 10_000;
 /** Where the window keeps which game's review last came up, by its `ended_at`. */
 const REVIEWED_KEY = "crit.reviewed";
 
@@ -183,7 +185,28 @@ export function App(props: { now?: () => number }) {
   const stopSelect = follow(onChampSelect, fetchChampSelect, setChampSelect);
   /** Champion select as it last stood, for the loading screen between it and the game. */
   const lastSelect = createMemo<ChampSelect | null>((before) => champSelect() ?? before ?? null);
-  const stopLive = follow(onLiveGame, fetchLiveGame, setLiveGame);
+  // A game that ends stays on screen until its record is read, so its review follows it with no
+  // other screen between: the app says the game is gone, then that the games changed.
+  let ending: ReturnType<typeof setTimeout> | undefined;
+  const endGame = () => {
+    clearTimeout(ending);
+    ending = undefined;
+    setLiveGame(null);
+    // The client is asked its phase every so often: until it answers, the game it was in is over.
+    setQueue((q) => (q === "in_game" ? "playing" : q));
+  };
+  onCleanup(() => clearTimeout(ending));
+  const stopLive = follow(onLiveGame, fetchLiveGame, (keep: (before: LivePlayer[] | null) => LivePlayer[] | null) => {
+    const before = untrack(liveGame);
+    const next = keep(before);
+    if (before !== null && next === null) {
+      ending ??= setTimeout(endGame, ENDING_MS);
+      return;
+    }
+    clearTimeout(ending);
+    ending = undefined;
+    setLiveGame(next);
+  });
   const [liveView, setLiveView] = createSignal<LiveView | null>(null);
   const stopView = follow(onLiveView, fetchLiveView, setLiveView);
   // The player's duels, as the app sees them every few seconds: a challenge shows wherever they are.
@@ -200,17 +223,23 @@ export function App(props: { now?: () => number }) {
   const [games, setGames] = createSignal<GameRecord[]>([]);
   // Their timelines come from the Crit server, for the badges, levels and takedowns of each game.
   const [timelines, setTimelines] = createSignal<OwnGame[]>([]);
-  const loadGames = () =>
+  const loadGames = () => {
+    // Asked once the game is gone, the answer has its record.
+    const ended = ending !== undefined;
     void fetchGames().then(
       (all) => {
         setGames((before) => share(before, all));
+        if (ended) endGame();
         fetchTimelines().then(
           (t) => setTimelines((before) => share(before, t.games)),
           () => setTimelines([]),
         );
       },
-      () => {},
+      () => {
+        if (ended) endGame();
+      },
     );
+  };
   loadGames();
   // The client's list of the player's latest games, kept for the session: read when the client
   // opens and after each game, the last list staying while the client is closed.

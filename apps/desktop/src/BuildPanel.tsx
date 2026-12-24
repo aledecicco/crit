@@ -3,7 +3,6 @@ import { fetchBuild, importItems, importRunes, importSpells, runeIcon } from "./
 import { maxOrder } from "./experiments";
 import { percent, whole } from "./format";
 import { ItemIcon, RuneIcon, SpellIcon, spellTip } from "./GameIcons";
-import { Icon } from "./icons";
 import { hasLanes, MODE_LABEL } from "./modes";
 import { failed, Skeleton } from "./States";
 import { Tabs } from "./Tabs";
@@ -230,7 +229,7 @@ function BuildBody(props: { build: BuildChoice; version: string; locked?: { rune
               </div>
             </dd>
           </div>
-          <div>
+          <div class="part">
             <dt>Spells</dt>
             <dd>
               <ul class="tiles" aria-label="Summoner spells">
@@ -247,7 +246,7 @@ function BuildBody(props: { build: BuildChoice; version: string; locked?: { rune
           </div>
         </dl>
         <dl>
-          <div hidden={props.build.starting_items.length === 0}>
+          <div class="part" hidden={props.build.starting_items.length === 0}>
             <dt>Start</dt>
             <dd>
               <ul class="tiles" aria-label="Starting items">
@@ -262,16 +261,13 @@ function BuildBody(props: { build: BuildChoice; version: string; locked?: { rune
               </ul>
             </dd>
           </div>
-          <div>
+          <div class="part">
             <dt>Core</dt>
             <dd>
               <ol class="core-path" aria-label="Core items">
                 <For each={props.build.core_items} keyed={false}>
-                  {(item, i) => (
+                  {(item) => (
                     <li ref={itemTip(item)}>
-                      <Show when={i > 0}>
-                        <Icon name="right" size={14} />
-                      </Show>
                       <ItemIcon item={item()} version={props.version} size={40} decorative tip={false} />
                       {item().name}
                     </li>
@@ -280,7 +276,7 @@ function BuildBody(props: { build: BuildChoice; version: string; locked?: { rune
               </ol>
             </dd>
           </div>
-          <div>
+          <div class="part">
             <dt>Skills</dt>
             <dd>
               <p class="max-line">
@@ -317,14 +313,18 @@ function RuneTree(props: { style: RuneStyleView; primary?: boolean }) {
   return (
     <div class={["tree", props.primary ? "primary" : "secondary"]}>
       <p class="tree-head">
-        <img src={runeIcon(props.style.icon)} alt="" width="20" height="20" />
+        <img src={runeIcon(props.style.icon)} alt="" width="24" height="24" />
         {props.style.name}
       </p>
       <ul aria-label={props.style.name}>
         <For each={props.style.runes} keyed={false}>
           {(rune, i) => (
-            <li class={{ keystone: keystone(i) }} ref={runeTip(rune)}>
-              <RuneIcon rune={rune()} size={keystone(i) ? 48 : 28} decorative tip={false} />
+            <li
+              class={{ keystone: keystone(i) }}
+              style={keystone(i) ? { "--art": `url("${runeIcon(rune().icon)}")` } : undefined}
+              ref={runeTip(rune)}
+            >
+              <RuneIcon rune={rune()} size={keystone(i) ? 56 : 32} decorative tip={false} />
               {rune().name}
             </li>
           )}
