@@ -548,6 +548,13 @@ export type Moment =
   /** `ours` when the player's team took it; `count` is how many voidgrubs one team took together, else 1. */
   | { kind: "objective"; at: number; objective: Objective; ours: boolean; stolen: boolean; count: number };
 
+/** A team killing the last of the other still standing, as the game announced it; `at` in whole seconds. */
+export interface Ace {
+  at: number;
+  /** Whether the player's team made it. */
+  ours: boolean;
+}
+
 /** One of the player's numbers at a moment of the game, in whole seconds. */
 export interface LivePoint {
   at: number;
@@ -963,6 +970,8 @@ export interface GameRecord {
   feed: Moment[] | null;
   /** Every champion killed in the game with who was in each kill; null for games recorded before Crit kept them. */
   team_kills: TeamKill[] | null;
+  /** Every ace the game announced, either team's; null for games recorded before Crit kept them. */
+  aces: Ace[] | null;
   /** The player's team's gold minus the enemy's each minute, then at the end, from the client's match history; null until it has filed the game. */
   gold_lead: number[] | null;
   /** The game's players by the numbers its kills name them with, from the client's match history; null until it has filed the game. */

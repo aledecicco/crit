@@ -124,6 +124,42 @@ function sides(kills: TeamKill[], cast: Cast[], name: (slug: string) => string):
 }
 
 const MULTIKILL: Record<number, string> = { 2: "Double kill", 3: "Triple kill", 4: "Quadra kill", 5: "Pentakill" };
+/** How long after one kill a player's next still makes a multikill, in milliseconds; the game waits longer for the fifth. */
+const MULTIKILL_GAP = 10_000;
+const PENTA_GAP = 30_000;
+
+/**
+ * The multikills of everyone but the player, whose own are said on their kills: each run of one
+ * player's kills, every one soon enough after the one before, as one line at its last kill with
+ * who was in it.
+ */
+function multikills(kills: TeamKill[], cast: Cast[], name: (slug: string) => string): Entry[] {
+  const runs: { killer: Cast; kills: TeamKill[] }[] = [];
+  for (const kill of kills.toSorted((a, b) => a.at - b.at)) {
+    const killer = cast.find((c) => c.id === kill.who[1]);
+    if (!killer || killer.me || killer.ours !== kill.ours) continue;
+    const run = runs.findLast((r) => r.killer === killer);
+    const last = run?.kills.at(-1);
+    const gap = run?.kills.length === 4 ? PENTA_GAP : MULTIKILL_GAP;
+    if (run && last && run.kills.length < 5 && kill.at - last.at <= gap) run.kills.push(kill);
+    else runs.push({ killer, kills: [kill] });
+  }
+  return runs.flatMap(({ killer, kills: run }): Entry[] => {
+    const [call, last] = [MULTIKILL[run.length], run.at(-1)];
+    if (!call || !last) return [];
+    return [
+      {
+        key: `multikill ${killer.id} ${last.at}`,
+        at: Math.floor(last.at / 1000),
+        tone: killer.ours ? "ours" : "theirs",
+        mark: { kind: "champion", slug: killer.champion },
+        text: `${name(killer.champion)} got a ${call.toLowerCase()}`,
+        calls: [],
+        sides: sides(run, cast, name),
+      },
+    ];
+  });
+}
 
 /** What was taken, as the timeline names it after Took or Lost. */
 const TAKEN: Record<Objective, (count: number) => string> = {
@@ -304,20 +340,39 @@ function grubsTogether(feed: Moment[]): Moment[] {
 /**
  * What a finished game kept of its timeline beside the player's deaths, oldest first: their kills
  * and assists, every objective with the side that took it, and each fight, each with who was in it
- * on either side once the game's players are known. Empty for a game
- * recorded before Crit kept its kill feed.
+ * on either side once the game's players are known, and with them every other player's multikills.
+ * An ace is said on the fight it ended, or on a line of its own, unless the player's own kill
+ * says it already. Empty for a game recorded before Crit kept its kill feed.
  */
 export function kept(game: GameRecord, name: (slug: string) => string): Entry[] {
   const feed = grubsTogether(game.feed ?? []);
   const given = souls(feed);
   const [kills, cast, taken] = [game.team_kills ?? [], game.cast, game.taken ?? []];
-  return [
+  const lines: Entry[] = [
     ...feed.map((m) => ({
       ...fromFeed(m, name, given.has(m)),
       sides: cast ? (takedown(m, kills, cast, name) ?? takers(m, taken, cast, name)) : undefined,
     })),
     ...fought(kills, game.mode, Number.POSITIVE_INFINITY, cast ? { cast, name } : undefined),
-  ].toSorted((a, b) => a.at - b.at);
+    ...(cast ? multikills(kills, cast, name) : []),
+  ];
+  for (const ace of game.aces ?? []) {
+    if (feed.some((m) => m.kind === "kill" && m.ace && Math.abs(m.at - ace.at) <= 1)) continue;
+    const [at, call] = [ace.at * 1000, ace.ours ? "Ace" : "Aced"];
+    const fight = fights(kills).find((f) => f.at - SAME_KILL <= at && at <= f.end + SAME_KILL);
+    const ended = fight && lines.find((line) => line.key === `fight ${fight.at}`);
+    if (ended) ended.calls = [...ended.calls, call];
+    else
+      lines.push({
+        key: `ace ${ace.at}`,
+        at: ace.at,
+        tone: ace.ours ? "ours" : "theirs",
+        mark: { kind: "fight" },
+        text: call,
+        calls: [],
+      });
+  }
+  return lines.toSorted((a, b) => a.at - b.at);
 }
 
 /** A number now against the middle of players now, when the benchmark reaches this moment. */

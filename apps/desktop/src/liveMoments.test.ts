@@ -244,6 +244,50 @@ describe("kept, with the game's players", () => {
     ]);
   });
 
+  test("says every other player's multikills once, at the last kill, and an ace on the fight it ended", () => {
+    const lines = kept(
+      game({
+        cast,
+        team_kills: [
+          // The player's own double is said on their kill.
+          kill(100_000, true, [6, 1]),
+          kill(104_000, true, [7, 1]),
+          // Gwen's triple, then a kill too late to make it a quadra.
+          kill(300_000, false, [1, 7]),
+          kill(309_000, false, [2, 7, 6]),
+          kill(318_000, false, [3, 7]),
+          kill(329_000, false, [1, 7]),
+          // Four of Jinx's in a row, and the fifth inside the longer wait the game gives a pentakill.
+          ...[600, 609, 618, 627, 656].map((at) => kill(at * 1000, true, [6, 3])),
+          kill(700_000, true, [7, 2]),
+        ],
+        feed: [
+          { kind: "kill", at: 100, victim: "Zed", streak: 1, ace: false },
+          { kind: "kill", at: 104, victim: "Gwen", streak: 2, ace: true },
+        ],
+        aces: [
+          { at: 104, ours: true },
+          { at: 318, ours: false },
+          { at: 700, ours: true },
+        ],
+      }),
+      (slug) => slug,
+    );
+    const said = (line: (typeof lines)[number]) =>
+      line.sides?.map((side) => side.map((f) => `${f.died ? "x" : ""}${f.name}`).join(" ")).join(" vs ");
+    expect(lines.map((line) => [line.at, line.tone, line.text, ...line.calls])).toEqual([
+      [100, "ours", "Killed Zed"],
+      [104, "ours", "Killed Gwen", "Double kill", "Ace"],
+      [318, "theirs", "Gwen got a triple kill"],
+      [329, "theirs", "Lost a fight 0 for 4", "Aced"],
+      [627, "ours", "Won a fight 4 for 0"],
+      [656, "ours", "Jinx got a pentakill"],
+      // An ace no fight ended has a line of its own.
+      [700, "ours", "Ace"],
+    ]);
+    expect(said(lines[2] as (typeof lines)[number])).toBe("xLeeSin xAhri xJinx vs Zed Gwen");
+  });
+
   test("says neither without the game's players", () => {
     const lines = kept(
       game({ team_kills: kills(600, [true, true, true]), feed: [{ kind: "assist", at: 600, victim: "Gwen" }] }),

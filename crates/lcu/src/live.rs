@@ -52,6 +52,8 @@ pub struct LiveGame {
     pub feed: Vec<Moment>,
     /// Every champion killed so far as the kill feed told it, oldest first.
     pub kills: Vec<TeamKill>,
+    /// Every ace the game announced so far, either team's, oldest first.
+    pub aces: Vec<Ace>,
     /// The runes the local player wears; `None` when the game does not say.
     pub runes: Option<Runes>,
 }
@@ -155,6 +157,15 @@ pub struct Kill {
     pub streak: u8,
     /// Whether it killed the last enemy standing, for an ace.
     pub ace: bool,
+}
+
+/// A team killing the last of the other still standing, as the game announces it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ace {
+    /// Whole seconds since the game started.
+    pub at: u32,
+    /// Whether the local player's team made it.
+    pub ours: bool,
 }
 
 /// A player as the loading screen and scoreboard show them.
@@ -281,6 +292,9 @@ enum RawEvent {
         time: f64,
         #[serde(rename = "Acer")]
         acer: String,
+        /// `ORDER` or `CHAOS`.
+        #[serde(rename = "AcingTeam", default)]
+        team: String,
     },
     BaronKill(RawMonster),
     HeraldKill(RawMonster),
@@ -597,10 +611,7 @@ pub fn read(data: &Value) -> Result<Snapshot, ParseError> {
             }
         }
     }
-    let won = events.iter().find_map(|e| match e {
-        RawEvent::GameEnd { result } => Some(result == "Win"),
-        _ => None,
-    });
+    let won = events.iter().find_map(RawEvent::won);
     let abilities = raw.active_player.abilities;
     let ids = |runes: &[RawId]| runes.iter().map(|r| r.id).collect();
     let runes = raw.active_player.full_runes.map(|worn| Runes {
@@ -635,6 +646,7 @@ pub fn read(data: &Value) -> Result<Snapshot, ParseError> {
         feats: feats(&events, &raw.all_players, me, won, raw.game_data.game_time),
         feed: feed(&events, &raw.all_players, me),
         kills: kills(&events, &raw.all_players, me),
+        aces: aces(&events, &raw.all_players, me),
         won,
         players,
         teams: ["ORDER", "CHAOS"].map(|side| {
@@ -786,7 +798,7 @@ fn my_kills(events: &[RawEvent], players: &[RawPlayer], me: &RawPlayer) -> Kills
                     kill.streak = *streak;
                 }
             }
-            RawEvent::Ace { time, acer } if mine(acer) => {
+            RawEvent::Ace { time, acer, .. } if mine(acer) => {
                 if let Some(kill) = same_time(&mut each, *time) {
                     kill.ace = true;
                 }
@@ -919,7 +931,7 @@ fn feed(events: &[RawEvent], players: &[RawPlayer], me: &RawPlayer) -> Vec<Momen
                 }
                 continue;
             }
-            RawEvent::Ace { time, acer } if is_me(acer) => {
+            RawEvent::Ace { time, acer, .. } if is_me(acer) => {
                 if let Some(Moment::Kill { ace, .. }) = kill_at(&mut feed, *time) {
                     *ace = true;
                 }
@@ -954,6 +966,29 @@ fn feed(events: &[RawEvent], players: &[RawPlayer], me: &RawPlayer) -> Vec<Momen
         }
     }
     feed
+}
+
+impl RawEvent {
+    /// Whether the local player's team won, when this is the game's end.
+    fn won(&self) -> Option<bool> {
+        match self {
+            Self::GameEnd { result } => Some(result == "Win"),
+            _ => None,
+        }
+    }
+}
+
+/// Every ace, with whether the local player's team made it: the team of whoever the game says
+/// made it, or the team it names when that is no player.
+fn aces(events: &[RawEvent], players: &[RawPlayer], me: &RawPlayer) -> Vec<Ace> {
+    events
+        .iter()
+        .filter_map(|event| {
+            let RawEvent::Ace { time, acer, team } = event else { return None };
+            let side = named(players, acer).map(|p| &p.team).or(Some(team).filter(|t| !t.is_empty()))?;
+            Some(Ace { at: whole(*time), ours: *side == me.team })
+        })
+        .collect()
 }
 
 /// The latest line of `feed`, when it is a kill at `time`, which a multikill or an ace follows.
@@ -1129,7 +1164,13 @@ mod tests {
             json!({ "EventName": "Ace", "EventTime": 1600.0, "Acer": "Player2", "AcingTeam": "CHAOS" }),
             json!({ "EventName": "Multikill", "EventTime": 1700.0, "KillerName": "Myself", "KillStreak": 3 }),
         ]);
-        let kills = parse(&data).unwrap().my_kills.each;
+        let game = parse(&data).unwrap();
+        assert_eq!(
+            game.aces,
+            [Ace { at: 1504, ours: true }, Ace { at: 1600, ours: false }],
+            "every ace is kept, with the team that made it"
+        );
+        let kills = game.my_kills.each;
         assert_eq!(
             kills[1..],
             [Kill { at: 1500.0, streak: 1, ace: false }, Kill { at: 1504.5, streak: 2, ace: true }],
