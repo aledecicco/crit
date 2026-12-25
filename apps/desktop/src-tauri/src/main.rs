@@ -1696,7 +1696,7 @@ async fn name_group(
 #[tauri::command]
 #[expect(clippy::needless_pass_by_value, reason = "Tauri passes command state by value")]
 fn games(log: tauri::State<'_, GameLog>, players: tauri::State<'_, player::Players>) -> Vec<history::GameRecord> {
-    log.history().of(players.puuid().as_deref()).rev().cloned().collect()
+    log.history().of(players.puuid().as_deref()).rev().cloned().map(history::GameRecord::counted).collect()
 }
 
 #[tauri::command]

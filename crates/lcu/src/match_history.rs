@@ -59,6 +59,16 @@ struct RawListed {
 /// The only map whose games have roles.
 const SUMMONERS_RIFT: u16 = 11;
 
+/// A team on Summoner's Rift can give up before this many seconds only when one of its players
+/// left the game: the loss is forgiven, and counts for nothing like a remake.
+pub const EARLIEST_SURRENDER: u32 = 15 * 60;
+
+/// Whether a game counts for neither side: a remake, or a loss on Summoner's Rift given up before
+/// a team can give up with all its players.
+fn uncounted(stats: &RawStats, map_id: u16, seconds: u32) -> bool {
+    stats.game_ended_in_early_surrender || (map_id == SUMMONERS_RIFT && !stats.win && seconds < EARLIEST_SURRENDER)
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Raw {
@@ -168,7 +178,7 @@ pub struct Side {
     /// Unix time in milliseconds; 0 when the history does not say.
     pub started_at: i64,
     pub won: bool,
-    /// Ended by an early surrender before the game counted.
+    /// Ended without counting: a remake, or a loss forgiven because a teammate left.
     pub remake: bool,
     pub me: Sided,
     /// The teammates the history names. A bot, or a player it does not name, is left out.
@@ -181,6 +191,10 @@ struct RawSided {
     game_id: u64,
     #[serde(default)]
     game_creation: i64,
+    #[serde(default)]
+    game_duration: u32,
+    #[serde(default)]
+    map_id: u16,
     #[serde(default)]
     game_type: String,
     participants: Vec<RawParticipant>,
@@ -217,7 +231,7 @@ pub fn side(game: &Value, puuid: &str) -> Option<Side> {
         game_id: raw.game_id,
         started_at: raw.game_creation,
         won: mine.stats.win,
-        remake: mine.stats.game_ended_in_early_surrender,
+        remake: uncounted(&mine.stats, raw.map_id, raw.game_duration),
         me: sided(mine)?,
         with,
     })
@@ -589,7 +603,7 @@ fn summary(game: &RawListed, puuid: &str) -> Option<MatchSummary> {
         champion: ChampionId(p.champion_id),
         role: if game.map_id == SUMMONERS_RIFT { role(&p.timeline) } else { None },
         win: s.win,
-        remake: s.game_ended_in_early_surrender,
+        remake: uncounted(s, game.map_id, game.game_duration),
         kills: s.kills,
         deaths: s.deaths,
         assists: s.assists,
@@ -749,10 +763,30 @@ mod tests {
         aram["queueId"] = 450.into();
         let mut remake = listed(2, 1);
         remake["participants"][0]["stats"]["gameEndedInEarlySurrender"] = true.into();
-        let games = summaries(&list(&[aram, remake]), "puuid-caps");
+        // Given up at 8:32, which a team can only do when a player of theirs left.
+        let mut forgiven = listed(3, 0);
+        forgiven["gameDuration"] = 512.into();
+        forgiven["participants"][0]["stats"]["win"] = false.into();
+        let mut stomp = forgiven.clone();
+        stomp["gameId"] = 4.into();
+        stomp["gameCreation"] = (-1).into();
+        stomp["participants"][0]["stats"]["win"] = true.into();
+        let mut short_aram = aram.clone();
+        short_aram["gameId"] = 5.into();
+        short_aram["gameCreation"] = (-2).into();
+        short_aram["gameDuration"] = 512.into();
+        short_aram["participants"][0]["stats"]["win"] = false.into();
+        let games = summaries(&list(&[aram, remake, forgiven, stomp, short_aram]), "puuid-caps");
         assert_eq!(
             games.iter().map(|g| (g.queue_id, g.role, g.remake)).collect::<Vec<_>>(),
-            [(450, None, false), (420, Some(Role::Middle), true)]
+            [
+                (450, None, false),
+                (420, Some(Role::Middle), true),
+                (420, Some(Role::Middle), true),
+                (420, Some(Role::Middle), false),
+                (450, None, false)
+            ],
+            "a short loss on the Rift counts for nothing; the win it gave the other team counts, and so does a short ARAM"
         );
     }
 
