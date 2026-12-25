@@ -57,13 +57,13 @@ export function SettingsPage(props: {
     {
       key: "overlay_pace",
       label: WIDGETS.pace,
-      hint: "CS a minute, your focus goal, and CS and vision against the usual.",
+      hint: "Gold and CS against the usual, CS a minute, your focus goal and vision.",
     },
     { key: "overlay_lane", label: WIDGETS.lane, hint: "Your level and CS against your lane opponent's." },
     {
       key: "overlay_jungle",
       label: WIDGETS.jungle,
-      hint: "When you jungle: your first clear, and when its camps and buffs are back.",
+      hint: "When you jungle: your first clear, camp by camp, against your fastest.",
     },
     { key: "overlay_build", label: WIDGETS.build, hint: "The skill to level, your next item and the build path." },
     {
@@ -126,7 +126,7 @@ export function SettingsPage(props: {
 
       <section aria-label="App">
         <h3>App</h3>
-        <Setting label="Follow the game" hint="Opens the Now tab when champion select or a game starts.">
+        <Setting label="Follow the game" hint="Opens the Now tab when champion select, a game or its review starts.">
           <Switch label="Follow the game" on={props.prefs.follow_game} onChange={(on) => set("follow_game", on)} />
         </Setting>
         <Setting label="Champion stats" hint="The rank champion stats open on." wide>

@@ -1230,7 +1230,7 @@ export interface Prefs {
   overlay_jungle: boolean;
   overlay_build: boolean;
   overlay_spikes: boolean;
-  /** Whether the death recap takes the place of the player's numbers while they are dead. */
+  /** Whether the death recap, a widget of its own, shows while the player is dead. */
   death_recap: boolean;
   overlay_rest: OverlayRest;
   /** Whether the ring shows on the skill to level. */

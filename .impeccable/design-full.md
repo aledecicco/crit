@@ -15,7 +15,6 @@ colors:
   ally-blue: "#4c8dff"
   ally-blue-ink: "#8db5ff"
   enemy-rose: "#ff6b81"
-  mock-amber: "#f5c84b"
 typography:
   display:
     fontFamily: "Saira Condensed, Bahnschrift, Arial Narrow, sans-serif"
@@ -160,7 +159,7 @@ components:
     backgroundColor: "{colors.on-air-red}"
     textColor: "{colors.text}"
     height: "52px"
-    margin: "0 14px 0 0"
+    margin: "0 10px 0 0"
   nav-tab:
     textColor: "{colors.dim}"
     typography: "{typography.label}"
@@ -293,11 +292,6 @@ components:
     backgroundColor: "{colors.on-air-red}"
     rounded: "{rounded.square}"
     width: "2px"
-  chip-mock:
-    backgroundColor: "{colors.mock-amber}"
-    textColor: "{colors.ground}"
-    typography: "{typography.label}"
-    padding: "3px 8px"
 ---
 
 # Design System: Crit
@@ -346,7 +340,6 @@ A near-black broadcast ground, three stepped bar tones, one on-air red and a blu
 - **Line** (`line`): 1px rules between rows and around controls, and the shared edges inside a toolbar; the Rare rarity block and the Common rarity outline.
 - **Paper** (`text`): primary text, the label half of a lower third, a badge plate's title, the Legendary rarity block and the Epic outline, the active tab underline, every selected segment, kit key or portrait, the overlay's next item on the path and the parts the gold in hand covers, the focus ring.
 - **Dim** (`dim`): inactive tabs and segments, labels, table headers, meta lines, a badge plate's description, the session's game count beside the form, the live screen's expected line (dashed) and its times.
-- **Mock Amber** (`mock-amber`): the MOCK STATS badge only, so placeholder data is never mistaken for real numbers.
 
 ### Named Rules
 **The On-Air Rule.** Red means now: the thing that is live or the one thing to press this moment. It never decorates a static page, a heading or a chart. If nothing on screen is live or pressable right now, the screen carries no red except the CRIT block.
@@ -540,7 +533,6 @@ A challenge is the one thing in Crit that takes the whole window: a scrim over t
 - **Result chip:** a square Saira letter, W in Ally Blue with white, L in Rose with Ground.
 - **Tier badge:** 24 by 22px Saira letter (a 32px square with a 19px letter in the standings). S solid blue, A blue outline, B Raise, C rose outline, D solid rose; an unsure tier goes Dim.
 - **Patch chip:** Raise with a portrait and an up or down arrow, Ally Blue Ink for a buff, Rose for a nerf.
-- **Mock badge:** Mock Amber, Ground Saira 13px caps.
 
 ### Tooltips
 One panel for every hover, and the only one: nothing carries a native `title`. Raise fill in a 1px Line Hover frame, square, 8px by 10px padding, at most 320px wide, no shadow. It sits 4px under what it describes, centred on it, goes above when there is no room below, and stays 8px inside the window. It shows after the pointer rests 150ms, at once when moving on from another tooltip within 400ms, and on keyboard focus; it leaves with the pointer or the focus, on Escape, a press or a scroll. It fades in over 120ms, not under reduced motion, and never takes the pointer.
@@ -651,7 +643,6 @@ The words are part of the graphics. Labels and numbers over sentences. No statis
 - **Do** hold Saira number columns still with fixed column widths, since Saira has no tabular figures.
 - **Do** keep corners square (2px on form controls only) and surfaces flat, stepping Ground, Bar, Raise for depth.
 - **Do** draw icons as authored 24-grid SVGs with a 2px square-capped stroke; lanes are the exception, Riot's own position icons filled in currentColor.
-- **Do** keep mock data badged in Mock Amber.
 - **Do** disable a feature that cannot work yet at 50% opacity with no explanation.
 - **Do** honour reduced motion: the tally, calling pulse, search stripes, the ready-check pulse and loading sweep stop, the skill glow holds still, ability clips hold on their still, and a badge plate comes onto the live screen's shelf without its wipe.
 - **Do** show each champion in the skin its player wears, and the player's own champion in the skin they wear most in place of the default.

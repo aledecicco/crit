@@ -63,7 +63,7 @@ impl Widget {
             Self::Lane => 90.0,
             // The first clear: one line (44px).
             Self::Jungle => 47.0,
-            // The respawn, the killer, three causes and the goal: six lines (203px).
+            // The respawn, the killer, the reason and the goal, with room for six lines (203px).
             Self::Death => 206.0,
             // Skill, max, next item, gold, its parts on two rows, and path (225px).
             Self::Build => 228.0,
