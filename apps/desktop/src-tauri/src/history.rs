@@ -123,6 +123,17 @@ impl GameRecord {
             && self.teams.as_ref().is_none_or(|teams| teams.iter().flat_map(|t| &t.players).all(|p| p.gold.is_none()))
     }
 
+    /// The game as it counts: a loss on Summoner's Rift given up before a team can give up with
+    /// all its players is forgiven, since one of them left, so it has no result, like a game
+    /// whose end was not seen.
+    #[must_use]
+    pub fn counted(mut self) -> Self {
+        if self.mode.has_lanes() && self.won == Some(false) && self.seconds < lcu::match_history::EARLIEST_SURRENDER {
+            self.won = None;
+        }
+        self
+    }
+
     /// Whether the client's match history could still give the game its gold, its kills or its
     /// kill feed, minute by minute.
     #[must_use]
@@ -800,6 +811,16 @@ pub mod tests {
         let mut older = saved;
         older.as_object_mut().unwrap().remove("kills");
         assert_eq!(serde_json::from_value::<GameRecord>(older).unwrap().kills, None, "a game kept before kills were");
+    }
+
+    #[test]
+    fn a_loss_given_up_before_a_full_team_can_counts_for_nothing() {
+        let lost = |seconds, mode| GameRecord { won: Some(false), seconds, mode, ..played(20, 7) };
+        assert_eq!(lost(512, GameMode::Rift).counted().won, None, "a teammate left: forgiven");
+        assert_eq!(lost(900, GameMode::Rift).counted().won, Some(false), "given up at 15:00 with everyone");
+        assert_eq!(lost(512, GameMode::Aram).counted().won, Some(false), "another mode gives up when it likes");
+        let won = GameRecord { seconds: 512, ..played(20, 7) };
+        assert_eq!(won.counted().won, Some(true), "the win the other team's leaver gave still counts");
     }
 
     #[test]

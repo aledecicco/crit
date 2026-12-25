@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { wholePercent } from "./format";
 import { game } from "./testing/games";
-import { byDayPart, current, patterns, records, sessionForm, warnings } from "./tilt";
+import { byDayPart, current, patterns, records, sessionForm, verdict, warnings } from "./tilt";
 import type { GameRecord } from "./types";
+import { chance } from "./verdict";
 
 const HALF_HOUR = 30 * 60_000;
 
@@ -80,7 +81,10 @@ describe("limits", () => {
   });
 
   test("stand at two losses and game four until the games say", () => {
-    const even = evenings([true, false, true, false]);
+    // Two wins then two losses one evening, the other way round the next: nothing tells the games apart.
+    const even = Array.from({ length: 10 }, (_, d) =>
+      session(10 - d, 18, d % 2 ? [true, true, false, false] : [false, false, true, true]),
+    ).flat();
     expect(label(even, "losing_streak")).toBe("After 2 losses in a row");
     expect(label(even, "long_session")).toBe("Game 4 and later");
   });
@@ -177,10 +181,10 @@ describe("byDayPart", () => {
   test("splits games by when they started, local time", () => {
     const games = [...session(3, 1, [true]), ...session(2, 9, [false, true]), ...session(1, 20, [true, null])];
     expect(byDayPart(games)).toEqual([
-      { part: "morning", games: 2, wins: 1, otherGames: 2, otherWins: 2 },
-      { part: "afternoon", games: 0, wins: 0, otherGames: 4, otherWins: 3 },
-      { part: "evening", games: 1, wins: 1, otherGames: 3, otherWins: 2 },
-      { part: "night", games: 1, wins: 1, otherGames: 3, otherWins: 2 },
+      { part: "morning", games: 2, wins: 1, otherGames: 2, otherWins: 2, tried: 4 },
+      { part: "afternoon", games: 0, wins: 0, otherGames: 4, otherWins: 3, tried: 4 },
+      { part: "evening", games: 1, wins: 1, otherGames: 3, otherWins: 2, tried: 4 },
+      { part: "night", games: 1, wins: 1, otherGames: 3, otherWins: 2, tried: 4 },
     ]);
   });
 });
@@ -205,9 +209,9 @@ describe("patterns", () => {
   });
 
   test("calls a time of day better or worse than the rest", () => {
-    // Mornings win twice then lose twice; evenings win once then lose three times.
+    // Mornings win three times then lose; evenings win once then lose three times.
     const games = Array.from({ length: 20 }, (_, i) =>
-      session(20 - i, i < 10 ? 9 : 18, i < 10 ? [true, true, false, false] : [true, false, false, false]),
+      session(20 - i, i < 10 ? 9 : 18, i < 10 ? [true, true, true, false] : [true, false, false, false]),
     );
     expect(
       patterns(games.flat()).map((p) => [
@@ -217,11 +221,34 @@ describe("patterns", () => {
         `${wholePercent(p.other)} ${p.against}`,
       ]),
     ).toEqual([
-      ["First game of a session", "100%", "better", "17% otherwise"],
-      ["Game 3 and later", "0%", "worse", "75% otherwise"],
-      ["After a loss", "0%", "worse", "60% otherwise"],
-      ["Mornings (5–12)", "50%", "better", "25% other times"],
-      ["Evenings (18–24)", "25%", "worse", "50% other times"],
+      ["After a loss", "0%", "worse", "67% otherwise"],
+      ["Game 4 and later", "0%", "worse", "67% otherwise"],
+      ["First 3 games of a session", "67%", "better", "0% otherwise"],
+      ["Mornings (5–12)", "75%", "better", "25% other times"],
+      ["Evenings (18–24)", "25%", "worse", "75% other times"],
     ]);
+  });
+
+  test("calls nothing on a gap chance alone makes often, however wide it looks", () => {
+    // 5 of 14 after a loss against 25 of 40: 36% against 63%, and one time in eight by chance.
+    expect(verdict({ games: 14, wins: 5, otherGames: 40, otherWins: 25 })).toBe("same");
+    expect(verdict({ games: 28, wins: 10, otherGames: 80, otherWins: 50 }), "twice the games tell").toBe("worse");
+    // The most telling of three slices tried has to be three times as sure.
+    const split = { games: 20, wins: 6, otherGames: 40, otherWins: 24 };
+    expect([verdict(split), verdict({ ...split, tried: 3 })]).toEqual(["worse", "same"]);
+    expect(verdict({ games: 9, wins: 0, otherGames: 40, otherWins: 40 }), "too few games to say").toBeNull();
+  });
+
+  test("looks for where the player wins more as it does for where they win less", () => {
+    // A loss is always answered with a win.
+    const bouncesBack = Array.from({ length: 10 }, (_, d) => session(10 - d, 18, [true, false, true, false])).flat();
+    expect(patterns(bouncesBack).map((p) => [p.label, p.verdict])).toContainEqual(["After a loss", "better"]);
+  });
+
+  test("the chance of a split is the same whichever side is asked, and certain for an even one", () => {
+    expect(chance(5, 14, 25, 40)).toBeCloseTo(0.1198, 4);
+    expect(chance(25, 40, 5, 14)).toBeCloseTo(0.1198, 4);
+    expect(chance(0, 10, 10, 10)).toBeCloseTo(2 / 184_756, 9);
+    expect(chance(5, 10, 5, 10)).toBe(1);
   });
 });
