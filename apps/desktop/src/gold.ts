@@ -120,18 +120,20 @@ type Part = { at: number; side: Side } & (
 );
 type Glyph = "monster" | "inhibitor" | "tower" | "soul" | "steal";
 
-/** How long after one kill the player's next still counts toward a multikill, in milliseconds. */
+/** How long after one kill the player's next still counts toward a multikill, in milliseconds; the game waits longer for the fifth. */
 const MULTIKILL_GAP = 10_000;
+const PENTA_GAP = 30_000;
 const MULTIKILL = ["", "", "double", "triple", "quadra", "penta"];
 
-/** The player's multikills: two or more of their kills, each within ten seconds of the one before. */
+/** The player's multikills: two or more of their kills, each soon enough after the one before. */
 function multikills(t: PlayerTimeline): Part[] {
   const runs: number[][] = [];
   for (const e of t.events) {
     if (e.kind !== "kill") continue;
     const run = runs.at(-1);
     const last = run?.at(-1);
-    if (run && last !== undefined && e.at - last <= MULTIKILL_GAP && run.length < 5) run.push(e.at);
+    const gap = run?.length === 4 ? PENTA_GAP : MULTIKILL_GAP;
+    if (run && last !== undefined && e.at - last <= gap && run.length < 5) run.push(e.at);
     else runs.push([e.at]);
   }
   return runs.flatMap((run): Part[] =>

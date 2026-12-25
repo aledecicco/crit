@@ -419,8 +419,10 @@ pub struct Told {
 /// Seconds between two voidgrubs one team took as one camp.
 const VOIDGRUBS_TOGETHER: u32 = 30;
 
-/// How long after one of the player's kills the next still counts toward a multikill, in milliseconds.
+/// How long after one of the player's kills the next still counts toward a multikill, in
+/// milliseconds; the game waits longer for the fifth.
 const MULTIKILL_GAP: u64 = 10_000;
+const PENTA_GAP: u64 = 30_000;
 
 fn monster(kind: &str, element: &str) -> Option<Objective> {
     Some(match (kind, element) {
@@ -491,7 +493,8 @@ pub fn told(
                 });
                 let Some(name) = slug(ChampionId(victim.champion_id)) else { continue };
                 if e.killer_id == mine {
-                    run = if run.1 > 0 && run.1 < 5 && e.timestamp - run.0 <= MULTIKILL_GAP {
+                    let gap = if run.1 == 4 { PENTA_GAP } else { MULTIKILL_GAP };
+                    run = if run.1 > 0 && run.1 < 5 && e.timestamp - run.0 <= gap {
                         (e.timestamp, run.1 + 1)
                     } else {
                         (e.timestamp, 1)

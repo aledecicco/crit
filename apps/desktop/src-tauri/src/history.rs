@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use crit_types::badges::{self, Feats};
 use crit_types::{Badge, GameMode, Role, Spread, TeamKill};
 use lcu::identity::Identity;
-use lcu::live::{DeathEvent, Kills, LiveGame, Moment};
+use lcu::live::{Ace, DeathEvent, Kills, LiveGame, Moment};
 use lcu::scoreboard::Teams;
 use serde::{Deserialize, Serialize};
 
@@ -88,6 +88,10 @@ pub struct GameRecord {
     /// record of the game. `None` for games recorded before Crit kept them.
     #[serde(default)]
     pub team_kills: Option<Vec<TeamKill>>,
+    /// Every ace the game announced, either team's, which Riot's record of a game does not tell.
+    /// `None` for games recorded before Crit kept them.
+    #[serde(default)]
+    pub aces: Option<Vec<Ace>>,
     /// The player's team's gold minus the enemy's at each minute and then at the end, from the
     /// client's match history once it files the game. `None` until then, and for a game it no
     /// longer keeps.
@@ -231,6 +235,7 @@ pub struct Tape {
     kills: Option<Kills>,
     feed: Vec<Moment>,
     team_kills: Vec<TeamKill>,
+    aces: Vec<Ace>,
     feats: Feats,
 }
 
@@ -289,6 +294,9 @@ impl Tape {
         if game.kills.len() >= self.team_kills.len() {
             self.team_kills.clone_from(&game.kills);
         }
+        if game.aces.len() >= self.aces.len() {
+            self.aces.clone_from(&game.aces);
+        }
         self.feats = fold(self.feats, game.feats);
     }
 
@@ -321,6 +329,7 @@ impl Tape {
             kills: self.kills,
             feed: Some(self.feed),
             team_kills: Some(self.team_kills),
+            aces: Some(self.aces),
             gold_lead: None,
             cast: None,
             taken: None,
@@ -802,21 +811,24 @@ pub mod tests {
         let mut game = snapshot(1_000.0, 40, vec![]);
         game.feed = vec![stolen.clone()];
         game.kills = vec![kill(300_000), kill(302_000)];
+        game.aces = vec![Ace { at: 302, ours: true }];
         tape.update(&game);
         // Rejoined: the feed starts over, and tells less than was seen.
         game.game_time = 1_100.0;
         game.feed = vec![];
         game.kills = vec![kill(1_050_000)];
+        game.aces = vec![];
         tape.update(&game);
 
         let kept = tape.finish(Ended { at: 1, ..Ended::default() }).unwrap();
         assert_eq!(kept.feed, Some(vec![stolen]));
         assert_eq!(kept.team_kills, Some(vec![kill(300_000), kill(302_000)]));
+        assert_eq!(kept.aces, Some(vec![Ace { at: 302, ours: true }]));
         let mut older = serde_json::to_value(&kept).unwrap();
         assert_eq!(older["feed"][0]["stolen"], true);
-        older.as_object_mut().unwrap().retain(|key, _| key != "feed" && key != "team_kills");
+        older.as_object_mut().unwrap().retain(|key, _| key != "feed" && key != "team_kills" && key != "aces");
         let older: GameRecord = serde_json::from_value(older).unwrap();
-        assert_eq!((older.feed, older.team_kills), (None, None), "a game kept before either was");
+        assert_eq!((older.feed, older.team_kills, older.aces), (None, None, None), "a game kept before any was");
     }
 
     #[test]
