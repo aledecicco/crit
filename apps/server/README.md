@@ -45,14 +45,14 @@ In the image the server listens on all interfaces and keeps its database in `/da
 | `CRIT_BIND` | `127.0.0.1:8787` | Address to listen on |
 | `RIOT_RATE_LIMITS` | `20:1,100:120` | The key's limits as `requests:seconds`, comma separated. Set a production key's limits here |
 | `CRIT_CRAWL_REGION` | unset | Platform to crawl, such as `EUW1` or `KR`. Unset means no crawler |
-| `CRIT_DB` | `crit.db` | SQLite file for crawled games, the boards and sign-in sessions |
+| `CRIT_DB` | `crit.db` | SQLite file for crawled games, the boards, sign-in sessions, group names and duels |
 | `RSO_CLIENT_ID` | unset | Riot Sign On client id. Signing in is off until all three `RSO_` variables are set |
 | `RSO_CLIENT_SECRET` | unset | Riot Sign On client secret. Never logged |
 | `RSO_REDIRECT_URI` | unset | This server's public callback URL, as registered with Riot, such as `https://crit.example/v1/auth/callback` |
 
 ## Crawler
 
-Each round takes a few players from every tier through league-v4, then walks their ranked solo matches (queue 420) back to the start of the current patch. A game is tagged with the tier of the player it was found through. Remakes and early surrenders are skipped. Each pick stores its runes, spells, skill order, starting items, first four core items and when they were bought, and its CS and gold at each of the first 30 minutes; a build is the most common choice of each. Players are crawled again after 24 hours.
+Each round takes a few players from every tier through league-v4, then walks their ranked solo matches (queue 420) back to the start of the current patch, and a few of their ARAM games (queue 450), which are stored apart with no role. A game is tagged with the tier of the player it was found through. Remakes and early surrenders are skipped. Each pick stores its runes, spells, skill order, starting items, first four core items and when they were bought, and its CS and gold at each of the first 30 minutes; a build is the most common choice of each. Players are crawled again after 24 hours.
 
 Each pick also stores the badges it earned, so the crawl shows how rare each badge is. To list them, rarest first, after the crawler has stored some games:
 
@@ -68,11 +68,17 @@ The crawler uses at most 70% of each rate-limit window, so profile lookups alway
 |---|---|
 | `GET /healthz` | `ok` |
 | `GET /v1/profiles/{region}/{name}/{tag}` | A `crit_types::Profile`. `404` for an unknown player, `400` for a malformed Riot ID or region, `503` with `Retry-After` when Riot's rate limit holds, `502` when Riot fails |
+| `GET /v1/matches/{region}/{match_id}` | Both teams of one match, as a `crit_types::MatchDetail`. `404` for an unknown or custom game |
+| `GET /v1/timelines/{region}/{game_id}/{puuid}` | One player's timeline of one game. `404` while Riot has not published the game, and for a player who was not in it |
 
 | `GET /v1/stats?patch=16.23&rank=GOLD` | A `crit_types::StatsSnapshot`: pick, win and ban rates per champion and role. `rank` defaults to `ALL` |
+| `GET /v1/days?patch=16.23&rank=ALL` | `crit_types::DayStats`, oldest first: each champion's games and wins in a role on each day |
+| `GET /v1/ability-changes?from=16.22&to=16.23` | The ability damage a patch changed, read from the game's own files. `502` when the files cannot be read |
 | `GET /v1/builds/{champion}/{role}?patch=16.23&rank=ALL` | A `crit_types::ChampionBuild`. `404` until a game with that pick is crawled |
 | `GET /v1/matchups/{champion}/{role}?patch=16.23&rank=ALL` | A `crit_types::Matchups`: games and wins against each lane opponent, with each teammate and against each enemy in any lane, most played first |
 | `GET /v1/benchmarks/{champion}/{role}?patch=16.23&rank=ALL` | A `crit_types::Benchmark`: the middle half of CS and gold by each minute, and core item timings. `404` until 3 games with timelines are crawled |
+| `GET /v1/modes/{mode}/stats?patch=16.23` | A `crit_types::ModeStats`: each champion's games and wins in a mode without roles, such as `aram` |
+| `GET /v1/modes/{mode}/builds/{champion}?patch=16.23` | A `crit_types::ChampionBuild` without a role. `404` until a game with that champion in the mode is crawled |
 | `GET /v1/boards/{role}?puuid=&champion=` | The role's `crit_types::Board`s, of every champion or one, with where the signed-in player (`Authorization: Bearer`), or else `puuid`, stands |
 | `POST /v1/boards` | Takes a `crit_types::GameClaim` and reads the player's numbers from the match's challenges. Answers the role's boards, `404` while Riot has not published the game, `422` for an unranked game, a remake, or no role |
 | `GET /v1/badges?puuid=&champion=` | A `crit_types::BadgeBoard` per badge: who earned it in the most games put on the boards, on every champion or one |
@@ -81,8 +87,14 @@ The crawler uses at most 70% of each rate-limit window, so profile lookups alway
 | `GET /v1/auth/callback?code&state` | Where Riot sends the browser back. Answers a page that sends the player back to Crit |
 | `POST /v1/auth/finish` | Takes a `crit_types::SignInFinish`. `200` with a `crit_types::Session` once, `202` while the player has not signed in, `404` for an unknown or expired handle |
 | `GET`, `DELETE /v1/auth/session` | With `Authorization: Bearer`: the `crit_types::Account`, or `401`; `DELETE` signs out |
+| `GET`, `PUT /v1/groups/names` | With `Authorization: Bearer`: the `crit_types::GroupName` of every group the player is a member of; `PUT` names a group they are a member of |
+| `GET`, `POST /v1/duels?region=` | With `Authorization: Bearer`: the player's `crit_types::DuelHome`; `POST` takes a `crit_types::DuelChallenge` |
+| `POST /v1/duels/{id}/accept`, `/decline`, `/cancel`, `/report` | With `Authorization: Bearer`: answers the `crit_types::Duel`. `/report` takes a `crit_types::DuelReport` |
+| `POST`, `DELETE /v1/duels/queue` | With `Authorization: Bearer`: waits in the duel queue, or leaves it |
+| `GET`, `POST /v1/duels/season?region=` | The region's `crit_types::DuelStandings`; `POST`, signed in, joins its season and answers the `crit_types::DuelSeason` |
+| `GET /v1/duels/players/{puuid}` | With `Authorization: Bearer`: a player's `crit_types::DuelPresence` |
 
-A profile costs four calls plus one per match (20 matches), and matches are cached for good. A development key allows 100 calls every 2 minutes, so a cold profile uses about a quarter of that. Profiles are reused for 2 minutes.
+A profile costs four calls plus one per match (20 matches), and matches are cached in memory, up to 10,000. A development key allows 100 calls every 2 minutes, so a cold profile uses about a quarter of that. Profiles are reused for 2 minutes.
 
 ## Riot policy
 

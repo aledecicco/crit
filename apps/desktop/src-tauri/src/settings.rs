@@ -37,7 +37,7 @@ pub enum Rest {
 #[expect(clippy::struct_excessive_bools, reason = "each is a switch on the settings page")]
 pub struct Prefs {
     /// Whether each overlay widget shows in game: the player's numbers, the lane, the jungle, the
-    /// build and the lane opponent's power spikes.
+    /// build and the enemies' power spikes.
     pub overlay_pace: bool,
     pub overlay_lane: bool,
     pub overlay_jungle: bool,

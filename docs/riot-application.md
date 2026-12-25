@@ -33,9 +33,9 @@ No account and no setup. The player installs Crit and opens it beside the League
 1. **Home.** Crit reads who is signed in to the League client and shows their Riot ID and rank, their focus goal, their last game, the patch's changes to the champions they play, and their recent games. A Play button joins the queue through the client, as the client's own button does. While the search runs the player can turn on Auto-accept for that one search. [screenshot]
 2. **Champion select.** Crit follows the picks and bans the client shows. It opens the build for the player's champion and lane, with alternatives, and imports runes, summoner spells and an item set when the player clicks. It suggests picks from the player's own champions and bans for their lane, each with the win rate behind it. The player can arm the champion they show as their ban or their pick, and Crit locks it in once when that turn comes. [screenshot]
 3. **Loading.** The player's champion and both teams as champion select left them. Once the game names the players, the rank of each visible player. [screenshot]
-4. **In game.** Three small overlay windows over the game, read in a glance: the player's CS per minute against the usual for their champion, the build path with finished items checked off, the next skill. The app's own window, on a second monitor, is a live screen of the player's numbers, a timeline of the kill feed's lines that involve them, and their build. [screenshot]
+4. **In game.** Six small overlay windows over the game, each read in a glance: the player's gold and CS against the usual for their champion, their level and CS beside the lane opponent's, a jungler's first clear, an enemy's power spike, the build path with finished items checked off and the next skill, and a recap while dead. The app's own window, on a second monitor, is a live screen of the player's numbers, a timeline of the kill feed's lines that involve them, and their build. [screenshot]
 5. **After the game.** The result, both teams' scoreboard, how the focus goal went, the badges the game earned, and the review: each death explained, the one thing to work on, a note for the next time against that lane opponent. [screenshot]
-6. **Between games.** Champions (the tier list by role and rank, and each champion's page), Games (every game with its review), Insights, Groups (the people the player keeps queueing with), patch notes, and any player's profile by Riot ID.
+6. **Between games.** Champions (the tier list by role and rank, and each champion's page), the player's profile (every game with its review), Insights, Groups (the people the player keeps queueing with), patch notes, and any player's profile by Riot ID.
 
 [A link to a two-minute video of one game, from Home to the review.]
 
@@ -52,29 +52,29 @@ Four features are built but shut in the app behind an Under construction screen.
 
 ## 5. Features in this application
 
-**Champions.** A tier list by role and rank with win, pick and ban rates, from ranked solo games (queue 420) of the current patch. Champion pages: abilities from Data Dragon; the most played build and its alternatives with runes, spells and skill order, each with its own win rate; the usual CS at 10, 15 and 20 minutes. ARAM games (queue 450) are aggregated the same way into a table of their own, with no roles: a champion's win rate and most played build in ARAM, shown in ARAM's champion select and games only.
+**Champions.** A tier list by role and rank with win, pick and ban rates, from ranked solo games (queue 420) of the current patch. Champion pages: abilities from Data Dragon; the most played build and its alternatives with runes, spells and skill order, each with its own win rate; the champion's win rate by game length; the player's own games on the champion, with their CS a minute beside the usual. ARAM games (queue 450) are aggregated the same way into a table of their own, with no roles: a champion's win rate and most played build in ARAM, shown in ARAM's champion select and games only.
 
-**Champion select.** The picks and bans the client already shows. Rune, spell and item-set import, each on a click, never without one, from the main build or an alternative the player picks. Up to three picks from the player's own champions and up to three bans for their lane, each with its win rate. Three panels of aggregate and static data about the draft: the win rate of each team's champions in games of each length this patch; the champions whose damage grows most at level 6; and the player's champion beside the likely lane opponent's at levels 1 to 6, 9 and 13, before items. They state what past games and the champions' own numbers show, never a chance of winning this game. Allies' names, which ranked hides, are never read or looked up.
+**Champion select.** The picks and bans the client already shows. Rune, spell and item-set import, each on a click, never without one, from the main build or an alternative the player picks. Up to three picks from the player's own champions and up to three bans for their lane, each with its win rate. Three panels of aggregate data about the draft: the win rate of each team's champions in games of each length this patch; how each team's damage splits into physical, magic and true; and the player's champion read against the draft, its win rate against each enemy shown and with each teammate shown. They state what past games show, never a chance of winning this game. Beside them, the player's own record against the likely lane opponent. Allies' names, which ranked hides, are never read or looked up.
 
 **Loading screen.** Rank and recent results for players whose names the loading screen shows. Hidden players are never looked up.
 
-**Overlay.** Three separate always-on-top windows. They do not inject into the game.
+**Overlay.** Six separate always-on-top windows, one a widget, and a seventh for the skill glow. They do not inject into the game.
 
-- *Your numbers:* CS per minute; the focus goal; CS against the usual for the champion and role at this second; from 3:00, vision score against the player's own usual.
+- *Your numbers:* gold earned against the usual for the champion and role at this second; CS per minute; the focus goal; CS against the usual for the champion and role at this second; from 3:00, vision score against the player's own usual.
 - *Build:* the pre-game build path with finished items checked off; the next item with its recipe parts, their shop price, and which the player's gold covers; the pre-game skill order with the next skill.
 - *Lane:* two things the Tab scoreboard shows of the lane opponent, beside the player's own: their level and their CS.
-- *Jungle:* for junglers, the first clear timed camp by camp from the player's own gold against their fastest, then a countdown to when those camps come back, from Riot's respawn times (the game shows the same timers once a camp is seen cleared).
-- *Power spikes:* for 20 seconds after the Tab scoreboard shows it, a legendary item the lane opponent just finished, or their reaching level 6, 11 or 16. No cooldowns and no timers on enemy abilities or summoner spells.
-- *While dead:* the respawn countdown, the killer's champion, how many enemies took part, the killer's level against the player's and the gold the player carried unspent, from the kill feed and the scoreboard.
+- *Jungle:* for junglers, the first clear timed camp by camp from the player's own gold against their fastest.
+- *Power spikes:* after the Tab scoreboard shows it, for 45 seconds for the lane opponent and 20 for any other enemy: a legendary item they just finished, one of their first three, or their reaching level 6, 11 or 16, with how far ahead of the usual time for their champion it came. No cooldowns and no timers on enemy abilities or summoner spells.
+- *While dead:* the respawn countdown, the killer's champion, and the one reason the death is put down to, from the kill feed and the scoreboard: how many enemies took part, how many teammates were dead, the killer's level or score against the player's, the gold the player carried unspent, or the player's armor or magic resist.
 - *Skill glow:* while a skill point waits, a faint ring on League's own Q, W, E or R button for the skill the pre-game build levels next. It is a separate window placed from the game's window size and HUD scale. It shows nothing in exclusive fullscreen, and can be turned off.
 
-**Live screen.** The app's own window while a game runs, read from the Live Client Data API once a second: the player's K / D / A, CS, vision score, level and gold earned; CS and gold against the usual; a timeline of the kill feed's lines that involve the player and the objectives either team took; the items the player finished; their deaths; the badges the game has proven; the build path. One panel, "against their five", takes the items of the build the player does not hold yet and states for each what it changes against the enemy team as the Tab scoreboard shows it: the player's damage after each enemy's armor and magic resist, the enemy five's damage to the player, and the player's health, from champion base stats, levels and visible items. Nothing on the live screen states enemy gold, positions, timers or cooldowns.
+**Live screen.** The app's own window while a game runs, read from the Live Client Data API once a second: the player's K / D / A, CS, vision score, level and gold earned; CS and gold against the usual; a timeline of the kill feed's lines that involve the player, the objectives either team took, each fight with the kills of each side, and the enemies' power spikes; the items the player finished; their deaths; the badges the game has proven; the build path. One panel, "your lane", states both players' level, CS and K / D / A and the opponent's finished items as the Tab scoreboard shows them, beside the lane's win rate this patch and what each champion usually has at 10:00. The draft's win rates by game length and the enemy team's damage split stand as in champion select. One panel, "against their five", takes the items of the build the player does not hold yet and states for each what it changes against the enemy team as the Tab scoreboard shows it: the player's damage after each enemy's armor and magic resist, the enemy five's damage to the player, and the player's health, from champion base stats, levels and visible items; the item whose armor or magic resist takes the most off the enemy team's damage for its gold is marked. Nothing on the live screen states enemy gold, positions, timers or cooldowns.
 
-**After the game and Games.** The scoreboard as the client's end-of-game screen showed it. The review: each death with what the scoreboard showed of it; the one thing; a note per lane opponent, which names champions and never players. With the server: how the game went, minute by minute, from the match-v5 timeline of the player's own game. "Watch from" opens the replay at a death or a lost lead through the client's replay endpoints and the game's Replay API.
+**After the game and Games.** The scoreboard as the client's end-of-game screen showed it. The review: each death with what the scoreboard showed of it; the one thing. How the game went: the gold between the teams minute by minute, the fights and the objectives, from the client's match history and the kill feed as Crit kept it; with the server, from the match-v5 timeline of the player's own game. "Watch from" opens the replay at a death or a lost lead through the client's replay endpoints and the game's Replay API.
 
-**Insights.** From the player's own games: which early numbers go with their wins, recurring mistakes, where leads slipped, and build experiments the player runs on themselves.
+**Insights.** From the player's own games: which early numbers go with their wins, recurring mistakes, how they play, how their team's fights go with and without them, where leads slipped, and build experiments the player runs on themselves.
 
-**Play button.** Joins and leaves the queue and accepts or declines a ready check through the client's lobby endpoints, each on a click. In a lobby with friends it shows who they are, the roles they picked and how the games played together went. Beside it, session form: the player's own win rate in their current situation (their first game, after losses, deep in a session, late at night), worded fresh, cold, warmed up, steady, tilted or tired, with both win rates in a sentence under it. It reports the past and never predicts or blocks a game.
+**Play button.** Joins and leaves the queue and accepts or declines a ready check through the client's lobby endpoints, each on a click. With the client closed, it opens League through the Riot Client, on a click. In a lobby with friends it shows who they are, the roles they picked and how the games played together went. Beside it, session form: the player's own win rate in their current situation (their first game, after losses, deep in a session, late at night), worded fresh, cold, warmed up, steady, tilted or tired, with both win rates in a sentence under it. It reports the past and never predicts or blocks a game.
 
 **Badges.** Rare things a player did in a game, such as a pentakill, read from match-v5's challenges and participant stats. Seven that the game's own scoreboard and kill feed already show are read from the Live Client Data API, so a game shows them before Riot has it.
 
@@ -108,7 +108,7 @@ Crit knows this API is unsupported and may change without notice. A failed call 
 | Endpoint | Method | Use |
 |---|---|---|
 | `/lol-summoner/v1/current-summoner`, `/lol-ranked/v1/current-ranked-stats`, `/lol-chat/v1/me`, `/riotclient/region-locale`, `/lol-platform-config/v1/namespaces/LoginDataPacket/platformId` | GET | Who is signed in, their rank and their region |
-| `/lol-gameflow/v1/gameflow-phase`, `/lol-gameflow/v1/session` | GET | Which screen the player is on |
+| `/lol-gameflow/v1/gameflow-phase`, `/lol-gameflow/v1/session`, `/lol-gameflow/v1/availability` | GET | Which screen the player is on, and whether the client can queue yet |
 | `/lol-champ-select/v1/session` | GET, WebSocket | Picks and bans as the client shows them |
 | `/lol-champ-select/v1/session/actions/{id}` | PATCH | Show a suggested champion as the player's ban or pick, on a click (hovered, not locked). Lock in the champion the player armed as their ban or pick, once, when that turn comes |
 | `/lol-champ-select/v1/session/my-selection` | PATCH | Summoner spell import, on a click |
@@ -118,7 +118,7 @@ Crit knows this API is unsupported and may change without notice. A failed call 
 | `/lol-lobby/v2/lobby`, `/lol-summoner/v2/summoners/puuid/{puuid}` | GET | Who is in the player's own lobby with them, beside the Play button: their names, icons and picked roles, and the record of the games they played together |
 | `/lol-matchmaking/v1/ready-check`, `.../accept`, `.../decline` | GET, POST | Accept and Decline, each on a click. With Auto-accept turned on for the running search, Crit accepts each match that search finds, until the search ends; it is off at the start of every search |
 | `/lol-end-of-game/v1/eog-stats-block` | GET | The scoreboard after a game |
-| `/lol-match-history/v1/products/lol/current-summoner/matches`, `/lol-match-history/v1/games/{id}` | GET | The player's own match history, and Groups |
+| `/lol-match-history/v1/products/lol/current-summoner/matches`, `/lol-match-history/v1/games/{id}`, `/lol-match-history/v1/game-timelines/{id}` | GET | The player's own match history, the gold and events of their own games, and Groups |
 | `/lol-champion-mastery/v1/local-player/champion-mastery` | GET | The player's champions |
 | `/lol-replays/v1/metadata/{id}`, `.../create`, `/lol-replays/v1/rofls/{id}/download`, `.../watch` | GET, POST | Download and open a replay, on a click |
 | `/lol-game-settings/v1/game-settings` | PATCH | Turn on the Replay API, on the same click |
@@ -138,11 +138,11 @@ Duels, which are not in this application, would add `/lol-lobby/v2/lobby/invitat
 
 ## 7. Data handling
 
-- **On the player's computer:** their recorded games (their own numbers each minute, each death, the end-of-game scoreboard as the game showed it), notes, goals, settings, and a diagnostic log that holds no player names and no game snapshots. Kept per League account. None of it is sent anywhere.
+- **On the player's computer:** their recorded games (their own numbers each minute, each death, the end-of-game scoreboard as the game showed it), goals, groups, bans, settings, and a diagnostic log that holds no player names and no game snapshots. Kept per League account. None of it is sent anywhere.
 - **On Crit's server:** Riot's responses for matches and profiles, and aggregates built from ranked matches. No account is needed and nothing is stored about a player beyond what Riot's API returns for a lookup.
 - **Never:** MMR or Elo estimates, lookups of players the game hides, custom-game data, or data sold or passed to a third party.
 - The Riot API key stays on the server. `scripts/check-policy.sh` runs in CI and fails any desktop build that contains a Riot API host or key.
-- Until a production key is granted, the server runs only on the developer's own PC, on a development key that is typed in at each start and never saved. Public releases do not include the server, and show clearly labelled mock stats in its place.
+- Until a production key is granted, the server runs only on the developer's own PC, on a development key that is typed in at each start and never saved. Public releases do not include the server, and show made-up stats in its place.
 - Privacy policy: https://aledecicco.github.io/crit/privacy.html.
 
 ## 8. Policy points
@@ -164,9 +164,9 @@ Duels, which are not in this application, would add `/lol-lobby/v2/lobby/invitat
 ## 9. Working prototype
 
 - **Install:** the latest installer from [Releases](https://github.com/aledecicco/crit/releases). [It is not code-signed yet, so Windows SmartScreen asks before it runs; signing through SignPath Foundation is in progress.]
-- **What a reviewer sees:** every feature of section 5 that reads the League client or the game works as described. Stats, builds and profiles show made-up numbers under a "Mock stats" label, because the server is not hosted until there is a key to host it with.
-- **With real numbers:** [a hosted test server's address, once there is one], or the README's "Run Crit with your development key", which runs the server on the reviewer's own PC.
-- **Tests:** unit and component tests at 90% line coverage and end-to-end tests against a Windows build run on every pull request.
+- **What a reviewer sees:** every feature of section 5 that reads the League client or the game works as described. Stats, builds and profiles show made-up numbers, because the server is not hosted until there is a key to host it with.
+- **With real numbers:** [a hosted test server's address, once there is one], or "Run Crit with your development key" in CONTRIBUTING.md, which runs the server on the reviewer's own PC.
+- **Tests:** unit and component tests at 90% line coverage in Rust and 95% in the interface, and end-to-end tests against a Windows build run on every pull request.
 
 ## 10. Questions for Riot
 
@@ -179,7 +179,7 @@ Duels, which are not in this application, would add `/lol-lobby/v2/lobby/invitat
 7. May Crit set `EnableReplayApi=1` in `game.cfg` when the player clicks to watch a replay, as Riot's docs describe? And later, may clips be recorded through the Replay API to the player's disk?
 8. What does a Riot Sign On client need, for the `openid` scope and a redirect to Crit's server?
 9. Are global boards per role of match-v5 challenge values acceptable, showing names only for players who signed in and added their own games?
-10. May the overlay repeat what the Tab scoreboard shows of the lane opponent: their level while above the player's, and a legendary item they just finished, for 20 seconds, with no advice attached?
+10. May the overlay repeat what the Tab scoreboard shows of the enemies: the lane opponent's level and CS, and a legendary item an enemy just finished or their reaching level 6, 11 or 16, for 45 seconds for the lane opponent and 20 for the others, with no advice attached?
 11. May the live screen state damage dealt to and taken from the enemy team, worked out from champion base stats, levels and the items the Tab scoreboard shows, beside each item of the player's pre-game build?
 12. May a separate window draw a ring over the game's own skill button for the skill the pre-game build levels next?
 13. May Crit read ability formulas and position icons from CommunityDragon, and play ability clips from Riot's CDN?

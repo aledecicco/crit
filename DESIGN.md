@@ -15,7 +15,6 @@ colors:
   ally-blue: "#4c8dff"
   ally-blue-ink: "#8db5ff"
   enemy-rose: "#ff6b81"
-  mock-amber: "#f5c84b"
 typography:
   display:
     fontFamily: "Saira Condensed, Bahnschrift, Arial Narrow, sans-serif"
@@ -160,7 +159,7 @@ components:
     backgroundColor: "{colors.on-air-red}"
     textColor: "{colors.text}"
     height: "52px"
-    margin: "0 14px 0 0"
+    margin: "0 10px 0 0"
   nav-tab:
     textColor: "{colors.dim}"
     typography: "{typography.label}"
@@ -293,18 +292,13 @@ components:
     backgroundColor: "{colors.on-air-red}"
     rounded: "{rounded.square}"
     width: "2px"
-  chip-mock:
-    backgroundColor: "{colors.mock-amber}"
-    textColor: "{colors.ground}"
-    typography: "{typography.label}"
-    padding: "3px 8px"
 ---
 
 # Design System: Crit
 
 <!-- impeccable:design-map -->
 Name: Crit
-Colors: primary: on-air-red #ff2d55; secondary: ally-blue #4c8dff; tertiary: enemy-rose #ff6b81; neutral: ground #0c0d12; primary: on-air-red-hot #ff4d6d; secondary: ally-blue-ink #8db5ff (+8 more in the sidecar)
+Colors: primary: on-air-red #ff2d55; secondary: ally-blue #4c8dff; tertiary: enemy-rose #ff6b81; neutral: ground #0c0d12; primary: on-air-red-hot #ff4d6d; secondary: ally-blue-ink #8db5ff (+7 more in the sidecar)
 Fonts: Saira Condensed (display, figure, headline, title, third, label); Segoe UI Variable Text (body)
 Type sizes: display clamp(56px, 8vw, 96px), figure 52px, headline 24px, title 18px, third 17px, body 14px, label 13px
 Spacing: stack 2px, bar-gap 4px, tight 8px, card 14px, panel 16px, gap 20px, stage 32px
@@ -331,13 +325,13 @@ Don't:
 - Don't add shadows or glows to lift a surface.
 - Don't keep anything moving unless something is in flight (a search, a ready check, a point waiting on a skill): a change of state lands once and holds still.
 - Don't tell the player what to do ("farm back", "wait for your team", "buy some"): say what was so, as a fact, and leave the rest to them.
-- Don't badge the normal state: a tag or pill is for what differs from the usual (a phase, a warning, a made-up number), never for what is always true.
+- Don't badge the normal state: a tag or pill is for what differs from the usual (a phase, a warning), never for what is always true.
 - Don't round bars, panels, lower thirds, plates or broadcast buttons.
 - Don't set sentences in Saira caps or stats in Segoe.
 - Don't rely on `tabular-nums` to align Saira numbers.
 - Don't return to the navy-and-gold sidebar look this system replaced.
 - Don't colour rarity the loot way (gold, purple, blue): tiers step from Dim to Paper so blue keeps meaning your side.
-Components (52): Logo, Buttons, Lower Thirds (signature), Ready-Check Bar, Stages, Standings (Champions list), Champion Kit, Your Champion, First Clear, Build Tabs, Build Body, Verdict Tiles, Badge Plates, Rundown Rows, Goal Card, Lineups, Draft Help, The Clock, Against Their Five, Crit's Predictions, Earlier Patches, Duels, Chips and Tiers, Tooltips, Toast, Tabs, Sortable Columns (+25 more in DESIGN.md)
+Components (52): Logo, Buttons, Lower Thirds (signature), Ready-Check Bar, Stages, Standings (Champions list), Champion Kit, Your Champion, First Clear, Build Tabs, Build Body, Verdict Tiles, Badge Plates, Rundown Rows, Goal Card, Lineups, Draft Help, The Clock, Against Their Five, Crit's Predictions, Earlier Patches, Duels, Chips and Tiers, Tooltips, Toast, Tabs, Sortable Columns (+25 more in .impeccable/design-full.md)
 Map: docs/brand/
 Map: docs/brand/build.py
 Full: .impeccable/design-full.md (read a section when you need its detail)

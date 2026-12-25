@@ -24,23 +24,26 @@ Crit is free. We ask for no payment information and hold none.
 
 ### Product interactions
 
-Crit reads the League client and the game through the local interfaces Riot provides. It never reads game memory. What it records stays on your computer, in Crit's own data folder (`%APPDATA%\io.github.aledecicco.crit` on Windows):
+Crit reads the League client and the game through the local interfaces Riot provides. It never reads game memory. What it records stays on your computer, in Crit's data folder (`%APPDATA%\io.github.aledecicco.crit` on Windows) and its local folder (`%LOCALAPPDATA%\io.github.aledecicco.crit`):
 
 | File | What it holds |
 |---|---|
-| `games.json` | Your recorded games: your own numbers minute by minute, each death, your build, and the scoreboard the game showed every player at the end, with Riot IDs as the game showed them |
+| `games.json` | Your recorded games: your own numbers minute by minute, each death, your build, the scoreboard the game showed every player at the end, with Riot IDs as the game showed them, each kill with who was in it, each objective, and the gold between the teams at each minute |
 | `goals.json` | Your focus goal and how each game went against it |
-| `groups.json` | The players who were on your team in three or more of your games, and the names you gave those groups |
+| `groups.json` | The players who were on your team in each of your games, and the names you gave your groups |
+| `bans.json` | The champions you banned in your latest 30 champion selects |
+| `timelines` | Riot's record of your own games, as the Crit server gave it |
 | `settings.json`, `player.json`, `account.json` | Your settings, which League account each of them belongs to, and your sign-in to Crit once that exists |
-| `crit.log` | A diagnostic log for bug reports. It holds no player names and nothing the game showed, and never grows past two files of 1 MB |
+| `logs\crit.log`, in the local folder | A diagnostic log for bug reports. It holds no player names and nothing the game showed, and never grows past two files of 1 MB |
+| The window's storage, in the local folder | The roles you picked on Play, your build experiments, and which game's review came up last |
 
-Each League account that plays on the computer has its own games, goals, groups and settings. None of these files is sent anywhere.
+Each League account that plays on the computer has its own games, goals, groups, bans and settings. None of these files is sent anywhere.
 
 When Crit is connected to the Crit server, it sends the server only what a request needs: the rank and role you filter champion stats by; the Riot ID you search for, or the Riot IDs of the players the loading screen shows, to get their rank and match history; and your own account's identifier, to get Riot's record of your own games. The server is what calls Riot's API, since Riot's API key may never be inside an app.
 
 The Crit server stores ranked matches it reads from Riot's API, to count win rates, builds and pace: for each match, the champions, roles, results, builds and timings. It keeps a list of the account identifiers it has read matches from, so that it does not read them twice, and keeps no names with them. Profiles and match histories you look up are held in memory for two minutes and are not written to disk.
 
-Two more features are not open yet. When they open, the server will also store, for a ranked game you choose to put on the boards, the match, your account identifier, your champion and the number on the board; and, for a group you name while signed in, the name and its members' account identifiers, visible only to those members. This page will be updated before they open.
+Three more features are not open yet. When they open, the server will also store, for a ranked game you choose to put on the boards, the match, your account identifier, your champion and the number on the board; and, for a group you name while signed in, the name and its members' account identifiers, visible only to those members; and, for duels, your account identifier and name, each duel with its terms and result, and your points in each season. This page will be updated before they open.
 
 ### General Geolocation data
 
@@ -85,7 +88,7 @@ We strive to apply the same data rights to everyone, regardless of their locatio
 - **Right to not Be Subject to Automated Decision-Making.** You have the right to object to and prevent any decision that could have a legal or similarly significant effect on you from being made solely based on automated processes. Crit makes no such decisions.
 - **Right to Non-Discrimination.** Crit is free for everyone, and exercising your data privacy rights changes nothing about how you can use it.
 
-Everything on your computer is yours to read and delete: deleting Crit's data folder removes it all. For what the Crit server holds, in some cases we need to take reasonable steps to verify your identity before responding to a request. If you have questions about exercising these rights or need assistance, please contact us at [contact email].
+Everything on your computer is yours to read and delete: deleting Crit's two folders removes it all. For what the Crit server holds, in some cases we need to take reasonable steps to verify your identity before responding to a request. If you have questions about exercising these rights or need assistance, please contact us at [contact email].
 
 You also have the right to lodge a complaint with a supervisory authority. If you are in the EU or UK, you can contact your data protection authority to file a complaint or learn more about local privacy laws.
 
@@ -97,7 +100,7 @@ All data is encrypted via [SSL/TLS](https://en.wikipedia.org/wiki/Transport_Laye
 
 ## Data retention
 
-We keep your information for the time necessary for the purposes for which it is processed. Matches counted for champion stats are kept while their patch is shown. A sign-in session is kept until you sign out. A game you put on the boards and a group name are kept until you ask us to remove them. Through this policy, we have provided specific retention periods for certain types of information.
+We keep your information for the time necessary for the purposes for which it is processed. Matches counted for champion stats are kept while their patch is shown. A sign-in session is kept until you sign out. A game you put on the boards, a group name and your duels are kept until you ask us to remove them. Through this policy, we have provided specific retention periods for certain types of information.
 
 ## Location of site and data
 
