@@ -1,6 +1,8 @@
 //! The Tab key, which holds the scoreboard open in game. While a game runs and Tab is down, the
-//! overlay's widgets come forward: fully opaque, and under the mouse so the player can drag each.
-//! Where they leave each is kept in the player's settings for the next game.
+//! overlay's widgets come forward: fully opaque, and the player can drag each with the left button.
+//! The mouse passes through them all the while, so a click on one still reaches the game: the drag
+//! is read from the mouse itself. Where they leave each is kept in the player's settings for the
+//! next game.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -14,14 +16,19 @@ use crate::overlay::Widget;
 /// How often the key is read: quick enough to follow a short look at the scoreboard.
 pub const POLL: Duration = Duration::from_millis(30);
 
+/// How often the mouse is read while the overlay is held: quick enough for a widget to follow it.
+pub const DRAG_POLL: Duration = Duration::from_millis(8);
+
 /// Reads `tab_down` every `interval` while `game` says a game runs, and reports each change of
-/// whether the overlay is held forward. A game that ends lets it go. Between games it waits for
+/// whether the overlay is held forward. While it is held, it reads every `DRAG_POLL` at most and
+/// calls `while_held` after each reading. A game that ends lets it go. Between games it waits for
 /// `game` to change, and it stops once the sender is gone.
 pub async fn watch(
     mut game: watch::Receiver<bool>,
     interval: Duration,
     mut tab_down: impl FnMut() -> bool,
     mut on_change: impl FnMut(bool),
+    mut while_held: impl FnMut(),
 ) {
     let mut held = false;
     loop {
@@ -31,8 +38,11 @@ pub async fn watch(
             held = now;
             on_change(held);
         }
+        if held {
+            while_held();
+        }
         if running {
-            tokio::time::sleep(interval).await;
+            tokio::time::sleep(if held { interval.min(DRAG_POLL) } else { interval }).await;
         } else if game.changed().await.is_err() {
             return;
         }
@@ -53,6 +63,57 @@ pub fn tab_down() -> bool {
     false
 }
 
+/// The left mouse button and where the cursor is on the screen, in physical pixels. `None` when
+/// Windows will not say.
+#[cfg(windows)]
+#[must_use]
+pub fn mouse() -> Option<(bool, (i32, i32))> {
+    let at = winsafe::GetCursorPos().ok()?;
+    Some((winsafe::GetAsyncKeyState(winsafe::co::VK::LBUTTON), (at.x, at.y)))
+}
+
+/// League runs only on Windows, so elsewhere nothing is dragged.
+#[cfg(not(windows))]
+#[must_use]
+pub fn mouse() -> Option<(bool, (i32, i32))> {
+    None
+}
+
+/// A widget dragged by the left button while the overlay is held, read from the mouse one reading
+/// after the other.
+#[derive(Debug, Default)]
+pub struct Drag {
+    pressed: bool,
+    /// The widget held, by its place in the spots, and where on it the cursor took hold.
+    grip: Option<(usize, i32, i32)>,
+}
+
+impl Drag {
+    /// A drag that starts with the button as it is now: one already down takes hold of nothing.
+    #[must_use]
+    pub fn starting(pressed: bool) -> Self {
+        Self { pressed, grip: None }
+    }
+
+    /// Takes one reading of the mouse. A press on one of `spots`, asked for only on a press, takes
+    /// hold of that widget until the button comes up. Says which widget is held and where its
+    /// corner belongs now.
+    pub fn follow(
+        &mut self,
+        pressed: bool,
+        (x, y): (i32, i32),
+        spots: impl FnOnce() -> Vec<Spot>,
+    ) -> Option<(usize, (i32, i32))> {
+        if !pressed {
+            self.grip = None;
+        } else if !self.pressed {
+            self.grip = spots().iter().enumerate().find(|(_, s)| s.holds(x, y)).map(|(i, s)| (i, x - s.x, y - s.y));
+        }
+        self.pressed = pressed;
+        self.grip.map(|(widget, dx, dy)| (widget, (x - dx, y - dy)))
+    }
+}
+
 /// A widget's top-left corner where the player left it, in physical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Placement {
@@ -70,6 +131,10 @@ pub struct Spot {
 }
 
 impl Spot {
+    fn holds(&self, x: i32, y: i32) -> bool {
+        (self.x..self.x + self.width).contains(&x) && (self.y..self.y + self.height).contains(&y)
+    }
+
     fn meets(&self, other: &Self) -> bool {
         self.x < other.x + other.width
             && other.x < self.x + self.width
@@ -144,6 +209,7 @@ mod tests {
             move |held| {
                 let _ = tx.send(held);
             },
+            || {},
         ));
         (task, rx, reads)
     }
@@ -183,6 +249,51 @@ mod tests {
         let (task, _changes, _) = start(running, vec![]);
         drop(game);
         tokio::time::timeout(Duration::from_secs(1), task).await.unwrap().unwrap();
+    }
+
+    #[test]
+    fn a_press_on_a_widget_drags_it_until_the_button_comes_up() {
+        let spots =
+            || vec![Spot { x: 100, y: 100, width: 220, height: 90 }, Spot { x: 100, y: 300, width: 220, height: 90 }];
+        let mut drag = Drag::starting(false);
+        assert_eq!(drag.follow(false, (150, 320), spots), None, "the mouse over a widget holds nothing");
+        assert_eq!(drag.follow(true, (150, 320), spots), Some((1, (100, 300))), "a press takes hold where it lands");
+        assert_eq!(drag.follow(true, (400, 50), spots), Some((1, (350, 30))), "and the widget follows the cursor");
+        assert_eq!(drag.follow(false, (400, 50), spots), None);
+        // A press beside the widgets holds nothing, also once the cursor crosses one.
+        assert_eq!(drag.follow(true, (10, 10), spots), None);
+        assert_eq!(drag.follow(true, (150, 150), || panic!("spots are read on a press only")), None);
+        // A button already down when Tab went down takes hold of nothing.
+        let mut late = Drag::starting(true);
+        assert_eq!(late.follow(true, (150, 150), spots), None);
+        assert_eq!(late.follow(false, (150, 150), spots), None);
+        assert_eq!(late.follow(true, (150, 150), spots), Some((0, (100, 100))));
+    }
+
+    #[tokio::test]
+    async fn the_mouse_is_read_only_while_the_overlay_is_held() {
+        let (_game, running) = watch::channel(true);
+        let keys = [false, true, true, false];
+        let (mut read, readings) = (0, Arc::new(Mutex::new(0)));
+        let counted = Arc::clone(&readings);
+        let (tx, mut changes) = tokio::sync::mpsc::unbounded_channel();
+        let task = tokio::spawn(watch(
+            running,
+            Duration::from_millis(1),
+            move || {
+                read += 1;
+                keys.get(read - 1).copied().unwrap_or(false)
+            },
+            move |held| {
+                let _ = tx.send(held);
+            },
+            move || *counted.lock().unwrap() += 1,
+        ));
+        assert_eq!(changes.recv().await, Some(true));
+        assert_eq!(changes.recv().await, Some(false));
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        assert_eq!(*readings.lock().unwrap(), 2, "once a reading of Tab down");
+        task.abort();
     }
 
     #[test]

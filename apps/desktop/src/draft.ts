@@ -2,22 +2,25 @@ import { winInterval } from "./tier";
 import type { ChampionId, ChampSelect, Matchups, Role, StatsSnapshot } from "./types";
 
 /** Suggestions shown at once: a choice, never a single forced pick. */
-export const SUGGESTIONS = 3;
+export const SUGGESTIONS = 5;
 /** A champion's win rate in a role is shown, and ranks it, once it rests on this many games there. */
 export const MIN_ROLE_GAMES = 100;
 /**
- * How many games of the champion's overall win rate a matchup is blended with, so a matchup
- * seen a few dozen times moves the estimate a little and one seen thousands of times decides it.
+ * How many even games a record of the player's own is blended with before it ranks a pick, so one
+ * win on a champion does not put it over the one they win most of fifty games on.
  */
-export const MATCHUP_WEIGHT = 40;
-/**
- * The same for a champion on the team or an enemy in another lane: they change less of a game
- * than the lane opponent does, so it takes more games before they move the estimate.
- */
-export const PAIR_WEIGHT = 200;
+export const OWN_WEIGHT = 10;
+/** What playing nothing else in the role is worth to a pick, as win rate; a champion gets its share of their games there. */
+export const FREQUENT = 0.1;
+/** The player's games in the role that count for a pick: their latest, so a champion they dropped long ago fades. */
+export const RECENT_GAMES = 100;
+/** Their record on a champion against one enemy moves a pick once it rests on this many games. */
+export const MIN_OWN_VERSUS = 3;
+/** The most their records against the enemies shown move a pick, either way. */
+export const VERSUS_CAP = 0.05;
 /** A record with a teammate or against an enemy is told as a reason once it rests on this many games. */
 export const MIN_PAIR_GAMES = 100;
-/** How far above the champion's usual win rate a record must lift the estimate to be the reason for a pick. */
+/** How far from the champion's usual win rate a record must stand to be named. */
 export const REASON_EDGE = 0.01;
 
 /** A record in games with or against one other champion. */
@@ -27,36 +30,23 @@ export interface Versus {
   wins: number;
 }
 
-/**
- * Why a pick is suggested, with the record behind it: against the likely lane opponent, against
- * an enemy in another lane, with a teammate, or the champion's own record in the role.
- */
-export type PickReason =
-  | ({ kind: "lane" | "counter" | "synergy" } & Versus)
-  | { kind: "role"; games: number; wins: number };
+/** One finished game of the player's in the role, the newest first in a list of them. */
+export interface OwnGame {
+  champion: ChampionId;
+  won: boolean;
+  /** The enemy team's champions, as far as the game kept them. */
+  enemies: ChampionId[];
+}
 
 export interface Suggestion {
   champion: ChampionId;
-  /**
-   * The win rate expected in this game, which ranks the suggestions. `null` when the patch has too
-   * few games of the champion in the role to give one: the pick is still suggested, without a number.
-   */
-  estimate: number | null;
-  /** The champion's record in the role this patch. */
+  /** The player's finished games on the champion in the role: none on one that fills the list. */
   games: number;
   wins: number;
-  /**
-   * What lifts the pick the most in this draft, when a record does by `REASON_EDGE`; else the
-   * record against the likely lane opponent, else in the role. `null` without a number.
-   */
-  reason: PickReason | null;
-  /**
-   * The other records the draft gives on enough games to tell, the ones that move the pick most
-   * first, whichever way: a pick is told with what speaks against it too.
-   */
-  also: PickReason[];
-  /** 0 for the champion the player played most recently. */
-  recency: number;
+  /** Their record on it against each enemy the draft shows that they met on it, most met first. */
+  versus: Versus[];
+  /** The champion's record in the role this patch, anyone's games; `null` on too few for a win rate. */
+  role: { games: number; wins: number } | null;
 }
 
 /** The role the player was assigned. `null` in modes without roles. */
@@ -96,72 +86,62 @@ export function likelyOpponent(select: ChampSelect, role: Role, snapshot: StatsS
 }
 
 /**
- * Up to three picks from the player's own pool, best expected result first. A pick starts from
- * the champion's win rate in the role, and each record the draft gives moves it: against the likely
- * lane opponent, against each other enemy, and with each teammate, a record on few games moving it
- * less. A champion without enough games this patch for a win rate still counts when the role is its
- * main one or the player has played it there (`played`), after the ones with a number, most
- * recently played first.
+ * Up to five picks. The player's own champions come first: the ones they have finished a game on
+ * in the role (`mine`), ranked by their own record there. A champion's win rate, blended with
+ * `OWN_WEIGHT` even games, starts it; the share of their games in the role that are on it adds up to
+ * `FREQUENT`; and their record on it against each enemy the draft shows, from `MIN_OWN_VERSUS` games,
+ * moves it, blended the same way, by `VERSUS_CAP` at most. Only their latest `RECENT_GAMES` there
+ * count. When those are fewer than five, the role's champions fill the list: the best proven win rate
+ * this patch first, then, on a patch with too few games, the most played of those whose main role
+ * it is. Leaves out what is banned or picked by someone else.
  */
-export function suggest(
-  select: ChampSelect,
-  pool: ChampionId[],
-  snapshot: StatsSnapshot,
-  matchups: Map<ChampionId, Matchups>,
-  played: ReadonlySet<ChampionId> = new Set(),
-): Suggestion[] {
+export function suggest(select: ChampSelect, snapshot: StatsSnapshot, finished: OwnGame[] = []): Suggestion[] {
   const role = myRole(select);
   if (role === null) return [];
   const blocked = unavailable(select);
-  const opponent = likelyOpponent(select, role, snapshot);
-  return pool
-    .flatMap((champion, recency): Suggestion[] => {
-      if (blocked.has(champion)) return [];
-      const row = snapshot.rows.find((r) => r.champion === champion && r.role === role);
-      if (!row || row.games < MIN_ROLE_GAMES) {
-        const here = played.has(champion) || (row !== undefined && mainRole(snapshot, champion) === role);
-        return here ? [{ champion, estimate: null, games: 0, wins: 0, reason: null, also: [], recency }] : [];
-      }
-      const overall = row.wins / row.games;
-      const records = matchups.get(champion);
-      /** How far a record moves the estimate, blended with `weight` games of the usual win rate. */
-      const lift = (r: { games: number; wins: number }, weight: number) =>
-        (r.wins + weight * overall) / (r.games + weight) - overall;
-      const lane = records?.opponents.find((m) => m.opponent === opponent);
-      const inLane: PickReason | null = lane
-        ? { kind: "lane", champion: lane.opponent, games: lane.games, wins: lane.wins }
-        : null;
-      const found: { reason: PickReason; lift: number; told: boolean }[] = [];
-      if (lane && inLane) found.push({ reason: inLane, lift: lift(lane, MATCHUP_WEIGHT), told: true });
-      const pairs = (kind: "counter" | "synergy", all: Versus[] | undefined, shown: (ChampionId | null)[]) => {
-        for (const id of shown) {
-          const pair = id === null ? undefined : all?.find((p) => p.champion === id);
-          if (!pair || pair.games === 0) continue;
-          found.push({ reason: { kind, ...pair }, lift: lift(pair, PAIR_WEIGHT), told: pair.games >= MIN_PAIR_GAMES });
-        }
-      };
-      pairs(
-        "counter",
-        records?.enemies,
-        // The lane opponent counts once, by the record in lane.
-        select.enemies.map((p) => (lane && p.champion === opponent ? null : p.champion)),
-      );
-      pairs(
-        "synergy",
-        records?.allies,
-        select.allies.filter((p) => !p.is_me).map((p) => p.champion),
-      );
-      const estimate = overall + found.reduce((sum, f) => sum + f.lift, 0);
-      const best = found.filter((f) => f.told && f.lift >= REASON_EDGE).sort((a, b) => b.lift - a.lift)[0];
-      const reason = best?.reason ?? inLane ?? { kind: "role", games: row.games, wins: row.wins };
-      const also = found
-        .filter((f) => f.told && f.reason !== reason)
-        .sort((a, b) => Math.abs(b.lift) - Math.abs(a.lift))
-        .map((f) => f.reason);
-      return [{ champion, estimate, games: row.games, wins: row.wins, reason, also, recency }];
+  const mine = finished.slice(0, RECENT_GAMES);
+  const shown = select.enemies.flatMap((p) => (p.champion === null ? [] : [p.champion]));
+  const rows = snapshot.rows.filter((r) => r.role === role && !blocked.has(r.champion));
+  const proven = (champion: ChampionId) => {
+    const row = rows.find((r) => r.champion === champion);
+    return row && row.games >= MIN_ROLE_GAMES ? { games: row.games, wins: row.wins } : null;
+  };
+  const record = (games: OwnGame[]) => ({ games: games.length, wins: games.filter((g) => g.won).length });
+  const own = [...new Set(mine.map((g) => g.champion))]
+    .filter((champion) => !blocked.has(champion))
+    .map((champion) => {
+      const games = mine.filter((g) => g.champion === champion);
+      const { wins } = record(games);
+      const usual = (wins + OWN_WEIGHT / 2) / (games.length + OWN_WEIGHT);
+      const versus = shown
+        .map((enemy): Versus => ({ champion: enemy, ...record(games.filter((g) => g.enemies.includes(enemy))) }))
+        .filter((v) => v.games > 0)
+        .sort((a, b) => b.games - a.games);
+      const moved = versus
+        .filter((v) => v.games >= MIN_OWN_VERSUS)
+        .reduce((sum, v) => sum + (v.wins + OWN_WEIGHT * usual) / (v.games + OWN_WEIGHT) - usual, 0);
+      const lift = Math.max(-VERSUS_CAP, Math.min(VERSUS_CAP, moved));
+      const pick: Suggestion = { champion, games: games.length, wins, versus, role: proven(champion) };
+      return { pick, score: usual + (FREQUENT * games.length) / mine.length + lift };
     })
-    .sort((a, b) => (b.estimate ?? -1) - (a.estimate ?? -1) || a.recency - b.recency)
-    .slice(0, SUGGESTIONS);
+    .sort((a, b) => b.score - a.score || b.pick.games - a.pick.games)
+    .map((scored) => scored.pick);
+  const fill = (champion: ChampionId): Suggestion => ({
+    champion,
+    games: 0,
+    wins: 0,
+    versus: [],
+    role: proven(champion),
+  });
+  const others = rows.filter((r) => own.every((pick) => pick.champion !== r.champion));
+  const strongest = others
+    .filter((r) => r.games >= MIN_ROLE_GAMES)
+    .map((r) => ({ champion: r.champion, low: winInterval(r.wins, r.games)[0] }))
+    .sort((a, b) => b.low - a.low);
+  const played = others
+    .filter((r) => r.games < MIN_ROLE_GAMES && mainRole(snapshot, r.champion) === role)
+    .sort((a, b) => b.games - a.games);
+  return [...own, ...[...strongest, ...played].map((r) => fill(r.champion))].slice(0, SUGGESTIONS);
 }
 
 /** A record stands apart from the champion's usual win rate once it is this far from it. */
@@ -300,13 +280,13 @@ export interface OwnBans {
 }
 
 /**
- * Up to three bans, the player's own first: the champions they ban most lately, then the lane
+ * Up to five bans, the player's own first: the champions they ban most lately, then the lane
  * opponents they lose to more than they beat, most lost to first. Then, once they show the champion
  * they plan to play, up to two lane opponents it wins the least against this patch (`planned`, its
  * records in lane), each on `MIN_PAIR_GAMES` and `COUNTER_GAP` under its usual win rate. The lane's numbers fill the rest:
  * the champions with the best proven win rate there this patch (the low end of the interval, so a
  * small sample does not win), among those played often enough to meet, then the lane's most banned
- * champions while the patch has too few games to prove three. Leaves out what is banned or picked,
+ * champions while the patch has too few games to prove five. Leaves out what is banned or picked,
  * what teammates hover to ban, and what the team plans to play. The ban the player hovers themself
  * stays: it is most often their usual one, and hovering it is no reason to stop naming it.
  */

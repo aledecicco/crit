@@ -4,6 +4,7 @@ import {
   likelyOpponent,
   mainRole,
   myRole,
+  type OwnGame,
   readPick,
   suggest,
   banSuggestions as suggestBans,
@@ -85,69 +86,55 @@ describe("draft help", () => {
     expect(likelyOpponent(shown, "MIDDLE", snapshot), "a role the client shows wins").toBe(62);
   });
 
-  test("ranks the pool by its record against the lane opponent, blended with its record overall", () => {
-    const table = new Map([
-      matchups(103, [{ opponent: 238, games: 400, wins: 180 }]),
-      matchups(61, [{ opponent: 238, games: 600, wins: 336 }]),
-      matchups(134, [{ opponent: 157, games: 300, wins: 200 }]),
-    ]);
-    const picks = suggest(select(), [103, 61, 134, 99, 238, 1], snapshot, table);
+  const own = (champion: number, won: boolean, enemies: number[] = []): OwnGame => ({ champion, won, enemies });
+  // Orianna 6W 4L, Ahri 2W 0L with both wins into Zed, Syndra 1W 3L.
+  const mine = [
+    ...Array.from({ length: 10 }, (_, i) => own(61, i < 6)),
+    own(103, true, [238, 1]),
+    own(103, true, [238, 2]),
+    ...Array.from({ length: 4 }, (_, i) => own(134, i < 1)),
+  ];
 
-    expect(picks.map((p) => p.champion)).toEqual([61, 134, 103]);
-    expect(picks[0]?.reason).toEqual({ kind: "lane", champion: 238, games: 600, wins: 336 });
-    expect(picks[0]?.estimate).toBeCloseTo((336 + 40 * 0.5) / 640, 6);
-    expect(picks[1]?.reason, "no games into Zed: its overall record stands").toEqual({
-      kind: "role",
-      games: 3000,
-      wins: 1560,
+  test("ranks the player's own champions by their win rate and how much they play each, then fills from the role", () => {
+    const picks = suggest(select({ enemies: [] }), snapshot, mine);
+    expect(
+      picks.map((p) => p.champion),
+      "Orianna on ten games leads Ahri on two wins; Syndra, mostly lost on, comes last of theirs; then the role's best",
+    ).toEqual([61, 103, 134, 238, 157]);
+    expect(picks[0]).toEqual({ champion: 61, games: 10, wins: 6, versus: [], role: { games: 4000, wins: 2000 } });
+    expect(picks[3], "a fill has no games of theirs").toEqual({
+      champion: 238,
+      games: 0,
+      wins: 0,
+      versus: [],
+      role: { games: 6000, wins: 3000 },
     });
-    expect(picks.map((p) => p.recency)).toEqual([1, 2, 0]);
   });
 
-  test("a record against an enemy in another lane or with a teammate moves a pick, and is told as its reason", () => {
-    const draft = select({
-      allies: [player(0, { position: "TOP", champion: 99 }), player(1, { position: "MIDDLE", is_me: true })],
-    });
-    const records = (champion: number, more: Partial<Matchups>): [number, Matchups] => [
-      champion,
-      { champion, role: "MIDDLE", patch: "16.23", rank: "ALL", opponents: [], ...more },
+  test("their record on a champion against an enemy the draft shows moves it, from three games", () => {
+    const few = suggest(select(), snapshot, mine);
+    expect(
+      few.map((p) => p.champion),
+      "two games into Zed are told and move nothing; Zed is taken, and Lux has too few games mid to fill",
+    ).toEqual([61, 103, 134, 157]);
+    expect(few[1]?.versus).toEqual([{ champion: 238, games: 2, wins: 2 }]);
+    // Ahri 4W 2L, three of the wins into Zed: behind Orianna's ten games until the draft shows Zed.
+    const met = [
+      ...Array.from({ length: 10 }, (_, i) => own(61, i < 6)),
+      ...Array.from({ length: 6 }, (_, i) => own(103, i < 4, i < 3 ? [238] : [])),
     ];
-    const table = new Map([
-      // Ahri is even into Zed in lane, and wins 58% of 1,000 games against Wukong.
-      records(103, {
-        opponents: [{ opponent: 238, games: 400, wins: 204 }],
-        enemies: [
-          { champion: 62, games: 1000, wins: 580 },
-          { champion: 238, games: 400, wins: 204 },
-        ],
-      }),
-      // Orianna wins 57% of 800 games beside Lux, and 60% of 20 against Wukong: too few to tell.
-      records(61, {
-        allies: [{ champion: 99, games: 800, wins: 456 }],
-        enemies: [{ champion: 62, games: 20, wins: 12 }],
-      }),
-      // Syndra has nothing above her usual.
-      records(134, { enemies: [{ champion: 62, games: 500, wins: 255 }] }),
-    ]);
-    const picks = suggest(draft, [134, 61, 103], snapshot, table);
+    expect(suggest(select({ enemies: [] }), snapshot, met).map((p) => p.champion)).toEqual([61, 103, 134, 238, 157]);
+    expect(suggest(select(), snapshot, met).map((p) => p.champion)).toEqual([103, 61, 134, 157]);
+  });
 
-    expect(picks.map((p) => p.champion)).toEqual([103, 61, 134]);
-    expect(picks.map((p) => p.reason)).toEqual([
-      { kind: "counter", champion: 62, games: 1000, wins: 580 },
-      { kind: "synergy", champion: 99, games: 800, wins: 456 },
-      { kind: "role", games: 3000, wins: 1560 },
-    ]);
-    // What else the draft says of each pick, on enough games, whichever way it moves it.
-    expect(picks.map((p) => p.also)).toEqual([
-      [{ kind: "lane", champion: 238, games: 400, wins: 204 }],
-      [],
-      [{ kind: "counter", champion: 62, games: 500, wins: 255 }],
-    ]);
-    // 51% in the role; the lane record leaves it there, Wukong lifts it by 1,200 games' worth of 58%.
-    expect(picks[0]?.estimate).toBeCloseTo(0.51 + ((580 + 200 * 0.51) / 1200 - 0.51), 6);
-    // The enemy in lane counts once: Zed is not counted again among the enemies.
-    const twice = suggest(draft, [103], snapshot, new Map([table.entries().next().value as [number, Matchups]]));
-    expect(twice[0]?.estimate).toBeCloseTo(picks[0]?.estimate ?? 0, 6);
+  test("only their latest hundred games in the role count", () => {
+    const old = [
+      ...Array.from({ length: 100 }, (_, i) => own(61, i % 2 === 0)),
+      ...Array.from({ length: 5 }, () => own(134, true)),
+    ];
+    const picks = suggest(select({ enemies: [] }), snapshot, old);
+    expect(picks[0]).toMatchObject({ champion: 61, games: 100, wins: 50 });
+    expect(picks.find((p) => p.champion === 134)?.games, "Syndra, last played before those, only fills").toBe(0);
   });
 
   test("reads the champion the player shows against each enemy and with each teammate of the draft", () => {
@@ -209,21 +196,18 @@ describe("draft help", () => {
     ).toEqual([{ champion: 238, games: 400, wins: 180, side: "enemy", lane: true, edge: expect.closeTo(-0.06, 6) }]);
   });
 
-  test("leaves out the taken, the rarely played in this role, and modes without roles", () => {
-    const picks = suggest(select({ enemy_bans: [61] }), [103, 61, 99], snapshot, new Map());
+  test("leaves out the taken and modes without roles, and gives five at most", () => {
+    const picks = suggest(select({ enemy_bans: [61] }), snapshot, mine);
     expect(
       picks.map((p) => p.champion),
-      "Orianna banned, Lux mid on 50 games",
-    ).toEqual([103]);
-    expect(suggest(select({ allies: [player(1, { is_me: true })] }), [103], snapshot, new Map())).toEqual([]);
-  });
-
-  test("equal estimates keep the most recently played first, and three at most", () => {
+      "Orianna banned",
+    ).toEqual([103, 134, 157]);
+    expect(suggest(select({ allies: [player(1, { is_me: true })] }), snapshot, mine)).toEqual([]);
     const even: StatsSnapshot = {
       ...snapshot,
-      rows: [1, 2, 3, 4].map((champion) => ({ champion, role: "MIDDLE", games: 1000, wins: 500 })),
+      rows: [1, 2, 3, 4, 5, 6, 7].map((champion) => ({ champion, role: "MIDDLE", games: 1000, wins: 500 })),
     };
-    expect(suggest(select({ enemies: [] }), [4, 3, 2, 1], even, new Map()).map((p) => p.champion)).toEqual([4, 3, 2]);
+    expect(suggest(select({ enemies: [] }), even)).toHaveLength(5);
   });
 
   // A patch a few thousand games old: nothing has the games for a win rate yet.
@@ -249,26 +233,27 @@ describe("draft help", () => {
     ],
   };
 
-  test("still suggests the pool on a thin patch, without a win rate, by where each champion is played", () => {
+  test("fills on a thin patch without a win rate, with the most played of those whose main role it is", () => {
     const open = select({ enemies: [] });
-    const picks = suggest(open, [99, 134, 157, 103, 1], thin, new Map());
+    const picks = suggest(open, thin);
     expect(
-      picks.map((p) => [p.champion, p.estimate]),
-      "mid is the main role of Syndra and Ahri; not of Lux or Yasuo; champion 1 is unknown",
+      picks.map((p) => [p.champion, p.role]),
+      "mid is not the main role of Lux or Yasuo",
     ).toEqual([
-      [134, null],
+      [238, null],
       [103, null],
+      [61, null],
+      [134, null],
     ]);
-    const mine = suggest(open, [99, 134, 157, 103, 1], thin, new Map(), new Set([99, 1]));
     expect(
-      mine.map((p) => p.champion),
-      "the player's own games in the role count too",
-    ).toEqual([99, 134, 103]);
+      suggest(open, thin, [own(99, true)]).map((p) => p.champion),
+      "a champion of theirs still leads",
+    ).toEqual([99, 238, 103, 61, 134]);
     const mixed = { ...thin, rows: [...thin.rows, { champion: 1, role: "MIDDLE" as const, games: 400, wins: 180 }] };
     expect(
-      suggest(open, [134, 1], mixed, new Map()).map((p) => p.champion),
-      "a pick with a win rate comes first",
-    ).toEqual([1, 134]);
+      suggest(open, mixed).map((p) => p.champion),
+      "a fill with a win rate comes first",
+    ).toEqual([1, 238, 103, 61, 134]);
   });
 
   test("suggests the lane's proven bans, then its most banned champions when too few are proven", () => {
@@ -286,8 +271,10 @@ describe("draft help", () => {
       { champion: 157, reason: { kind: "counter", mine: 103, games: 300, wins: 132 } },
       { champion: 134, reason: { kind: "lane" } },
     ]);
-    expect(banSuggestions(planning, snapshot, undefined, { ...lane, champion: 61 })).not.toContain(157);
-    expect(banSuggestions(banning, snapshot), "best proven win rate first").toEqual([134, 103, 238]);
+    expect(
+      suggestBans(planning, snapshot, undefined, { ...lane, champion: 61 }).map((b) => b.reason.kind),
+    ).not.toContain("counter");
+    expect(banSuggestions(banning, snapshot), "best proven win rate first").toEqual([134, 103, 238, 61, 157]);
     expect(banSuggestions(banning, thin), "Yasuo is a top laner here, Syndra is never banned").toEqual([238, 61]);
     const hovered = select({
       enemies: [],
@@ -318,13 +305,15 @@ describe("draft help", () => {
       { champion: 157, reason: { kind: "usual", times: 2 } },
       { champion: 238, reason: { kind: "usual", times: 2 } },
       { champion: 103, reason: { kind: "record", wins: 1, losses: 3 } },
+      { champion: 61, reason: { kind: "record", wins: 1, losses: 2 } },
+      { champion: 134, reason: { kind: "lane" } },
     ]);
     // The player hovers Yasuo, their usual ban: it stays named. A teammate hovering Zed takes Zed off.
     const hovering = select({
       enemies: [],
       allies: [player(0, { banning: 238 }), player(1, { position: "MIDDLE", is_me: true, banning: 157 })],
     });
-    expect(suggestBans(hovering, snapshot, own).map((b) => b.champion)).toEqual([157, 103, 61]);
+    expect(suggestBans(hovering, snapshot, own).map((b) => b.champion)).toEqual([157, 103, 61, 134]);
     expect(
       suggestBans(select({ enemies: [], ally_bans: [157, 238] }), snapshot, own).map((b) => [
         b.champion,

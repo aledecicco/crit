@@ -1,5 +1,4 @@
 import type { JSX } from "@solidjs/web";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { fetchSettings, onOverlay, onOverlayHeld, onSettings } from "./api";
 import { FULL_CLEAR, preciseClock } from "./clear";
@@ -21,8 +20,9 @@ export { WIDGETS, type Widget };
 /**
  * One widget of the in-game overlay. Together they only repeat the build picked before the game,
  * the player's own numbers and what the Tab scoreboard shows of the lane opponent. Each stays faint
- * and lets the mouse through, until Tab holds it forward and it can be dragged. A widget with
- * nothing to say shows nothing, and only its name while Tab is held, so it can still be placed.
+ * until Tab holds it forward, and lets the mouse through always: the app drags it by reading the
+ * mouse while Tab is held. A widget with nothing to say shows nothing, and only its name while Tab
+ * is held, so it can still be placed.
  * How faint it stays is the player's setting.
  */
 export function Overlay(props: { widget: Widget }) {
@@ -54,9 +54,6 @@ export function Overlay(props: { widget: Widget }) {
   );
   onCleanup(() => stops.forEach((stop) => void stop.then((unlisten) => unlisten())));
 
-  const drag = (event: MouseEvent) => {
-    if (held() && event.button === 0) void getCurrentWindow().startDragging();
-  };
   const Lines = {
     pace: Pace,
     lane: Lane,
@@ -78,7 +75,6 @@ export function Overlay(props: { widget: Widget }) {
           class={{ overlay: true, held: held(), alert: queued && queue().length > 0 }}
           style={{ "--rest": String(REST_OPACITY[prefs().overlay_rest]) }}
           aria-label={WIDGETS[props.widget]}
-          onMouseDown={drag}
         >
           <Lines o={o()} spikes={shownSpikes(queue())} />
         </section>

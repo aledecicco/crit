@@ -1982,17 +1982,45 @@ fn place_overlay(
     Ok(())
 }
 
-/// While a game runs and Tab is down, the overlay's widgets take the mouse so the player can drag
-/// each, and their windows hear `overlay-held`. Letting go keeps where each was left, in the
-/// settings of the player the client last showed.
+/// While a game runs and Tab is down, the overlay's widgets hear `overlay-held` and the player can
+/// drag each with the left button. The mouse passes through them even then, so a click on one
+/// still reaches the game: the drag is read from the mouse. Letting go keeps where each was left,
+/// in the settings of the player the client last showed.
 fn hold_overlay_on_tab(
     handle: tauri::AppHandle,
     widgets: Vec<tauri::WebviewWindow>,
     game: tokio::sync::watch::Receiver<bool>,
 ) {
-    tauri::async_runtime::spawn(tab::watch(game, tab::POLL, tab::tab_down, move |held| {
+    let drag = std::sync::Arc::new(std::sync::Mutex::new(tab::Drag::default()));
+    let (dragged, following) = (widgets.clone(), std::sync::Arc::clone(&drag));
+    let follow = move || {
+        let (Some((pressed, at)), Ok(mut drag)) = (tab::mouse(), following.lock()) else { return };
+        // A widget not shown has no spot to press.
+        let spots = || {
+            dragged
+                .iter()
+                .map(|window| match (window.is_visible(), window.outer_position(), window.outer_size()) {
+                    (Ok(true), Ok(at), Ok(size)) => tab::Spot {
+                        x: at.x,
+                        y: at.y,
+                        width: i32::try_from(size.width).unwrap_or(0),
+                        height: i32::try_from(size.height).unwrap_or(0),
+                    },
+                    _ => tab::Spot { x: 0, y: 0, width: 0, height: 0 },
+                })
+                .collect()
+        };
+        if let Some((widget, (x, y))) = drag.follow(pressed, at, spots)
+            && let Some(window) = dragged.get(widget)
+        {
+            let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+        }
+    };
+    let changed = move |held: bool| {
+        if let Ok(mut drag) = drag.lock() {
+            *drag = tab::Drag::starting(tab::mouse().is_some_and(|(pressed, _)| pressed));
+        }
         for window in &widgets {
-            let _ = window.set_ignore_cursor_events(!held);
             let _ = handle.emit_to(window.label(), "overlay-held", held);
         }
         if held {
@@ -2009,7 +2037,8 @@ fn hold_overlay_on_tab(
         if let Err(e) = kept {
             eprintln!("could not keep where the overlay was left: {e}");
         }
-    }));
+    };
+    tauri::async_runtime::spawn(tab::watch(game, tab::POLL, tab::tab_down, changed, follow));
 }
 
 #[tauri::command]
