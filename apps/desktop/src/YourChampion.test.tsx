@@ -145,8 +145,8 @@ describe("YourChampion", () => {
       }),
     );
     show(clears);
-    expect((await screen.findByText("First clear")).closest("figcaption")?.textContent).toBe(
-      "First clear3:21.4Fastest3:19.8Usual 3:21.4",
+    expect((await screen.findByText("Latest clear")).closest("figcaption")?.textContent).toBe(
+      "Latest clear3:21.4Fastest3:19.8Usual 3:21.4",
     );
     expect(screen.queryByRole("list", { name: "Numbers" })?.children).toHaveLength(0);
     const latest = within(screen.getByRole("region", { name: "Latest games" })).getAllByRole("listitem");
@@ -165,7 +165,7 @@ describe("YourChampion", () => {
       <YourChampion champion={ahri} catalog={catalog} rank="ALL" games={clears} region="EUW1" role={shown} />
     ));
     expect((await screen.findByRole("region", { name: "Latest games" })).textContent).not.toContain("Clear");
-    expect(screen.queryByText("First clear")).toBeNull();
+    expect(screen.queryByText("Latest clear")).toBeNull();
   });
 
   test("says so before the player has a game on the champion", () => {

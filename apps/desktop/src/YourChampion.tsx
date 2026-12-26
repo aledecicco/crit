@@ -153,7 +153,7 @@ function Numbers(props: {
               <figure class="pace-track">
                 <figcaption class="pace-now">
                   <span class="third">
-                    <b>First clear</b>
+                    <b>Latest clear</b>
                     <span>{preciseClock(c().latest)}</span>
                   </span>
                   <span class="third">
