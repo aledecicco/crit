@@ -75,11 +75,11 @@ const thirds = (list: HTMLElement) =>
     .getAllByRole("listitem")
     .map((li) => [...li.children].map((block) => block.textContent));
 
-/** Twelve games on Ahri mid, newest first: seven won, the score known, one lane opponent met in all. */
+/** Twelve games on Ahri mid, one a day and newest first: seven won, the score known, one lane opponent met in all. */
 const mine = () =>
   Array.from({ length: 12 }, (_, i) =>
     game({
-      ended_at: NOW - (i + 1) * 3_600_000,
+      ended_at: NOW - (i + 1) * 86_400_000,
       won: i < 7,
       seconds: 1800,
       cs: Array.from({ length: 30 }, (_, m) => (m + 1) * 8),
@@ -117,6 +117,7 @@ describe("YourChampion", () => {
     expect(screen.getByRole("img", { name: "Ahead" })).toBeTruthy();
     expect(asked).toContainEqual({ cmd: "benchmark", slug: "Ahri", role: "MIDDLE", rank: "ALL" });
     expect(document.querySelectorAll(".pace-lines")).toHaveLength(1);
+    expect(screen.getByText("Win rate by day").parentElement?.textContent).toBe("Win rate by day58.3%");
     expect(screen.getByText("58.3% of games won on Ahri, against 30.0% on every other champion.")).toBeTruthy();
 
     const opponents = screen.getByRole("region", { name: "Lane opponents" });
@@ -125,11 +126,11 @@ describe("YourChampion", () => {
     expect(onOpen).toHaveBeenCalledWith("MonkeyKing");
     const latest = within(screen.getByRole("region", { name: "Latest games" })).getAllByRole("listitem");
     expect(latest).toHaveLength(6);
-    expect(latest[0]?.textContent).toBe("W6 / 3 / 9240 CSvs Wukong30:00 · 1 h ago");
+    expect(latest[0]?.textContent).toBe("W6 / 3 / 9240 CSvs Wukong30:00 · 1 d ago");
     within(latest[0] as HTMLElement)
       .getByRole("button")
       .click();
-    expect(onOpenGame).toHaveBeenCalledWith(NOW - 3_600_000);
+    expect(onOpenGame).toHaveBeenCalledWith(NOW - 86_400_000);
   });
 
   test("shows a jungler's first clears, and what there is of a game with little kept", async () => {

@@ -8,12 +8,15 @@ import { YourChampions } from "./YourChampions";
 
 afterEach(cleanup);
 
-/** Two days after the last game of `played`. */
-const NOW = 2 * 86_400_000 + 60_000;
+/** Noon on a day of 2026, counted from January 1. */
+const noon = (day: number) => new Date(2026, 0, day, 12).getTime();
 
-/** Games on a champion, oldest first, won and lost in turn. */
+/** The day after the fortieth game of `played`. */
+const NOW = noon(41);
+
+/** Games on a champion, one a day and oldest first, won and lost in turn. */
 const played = (champion: string, count: number, role: GameRecord["role"] = "MIDDLE", won?: boolean) =>
-  Array.from({ length: count }, (_, i) => game({ champion, role, ended_at: i, won: won ?? i % 2 === 0 }));
+  Array.from({ length: count }, (_, i) => game({ champion, role, ended_at: noon(1 + i), won: won ?? i % 2 === 0 }));
 
 const lux = {
   id: 99,
@@ -49,13 +52,13 @@ describe("YourChampions", () => {
     expect(document.querySelectorAll(".sparkline polyline")).toHaveLength(2);
     expect(document.querySelectorAll(".sparkline .half")).toHaveLength(2);
 
-    // The pointer reads the win rate at a game and how long ago that game ended.
+    // The pointer reads the win rate and record a day ended on.
     const line = document.querySelector(".sparkline") as SVGSVGElement;
     line.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect;
     fireEvent.pointerEnter(line, { clientX: 100 });
     await new Promise((shown) => setTimeout(shown, 200));
     flush();
-    expect(screen.getByRole("tooltip").textContent).toBe("50% · 2 d ago");
+    expect(screen.getByRole("tooltip").textContent).toBe("50% · 20W 20L · Yesterday");
     fireEvent.pointerLeave(line);
     expect(
       screen.queryByRole("heading", { name: "Your Top pool" }),
