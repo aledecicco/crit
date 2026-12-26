@@ -272,7 +272,7 @@ describe("Overlay", () => {
     expect(within(gold() as HTMLElement).getByLabelText("even")).toBeTruthy();
   });
 
-  test("stays faint and still until Tab holds it forward, then drags with the mouse", async () => {
+  test("stays faint until Tab holds it forward, and never takes the mouse itself", async () => {
     mockWindows("overlay-build");
     const calls: string[] = [];
     mockIPC(
@@ -291,19 +291,13 @@ describe("Overlay", () => {
     };
 
     expect(overlay.classList.contains("held")).toBe(false);
-    fireEvent.mouseDown(overlay);
-
     await held(true);
     expect(overlay.classList.contains("held")).toBe(true);
-    fireEvent.mouseDown(overlay, { button: 2 });
-    expect(calls).not.toContain("plugin:window|start_dragging");
+    // The drag is the app's, read from the mouse: the page starts none.
     fireEvent.mouseDown(overlay);
-    expect(calls.filter((c) => c === "plugin:window|start_dragging")).toHaveLength(1);
-
+    expect(calls).not.toContain("plugin:window|start_dragging");
     await held(false);
     expect(overlay.classList.contains("held")).toBe(false);
-    fireEvent.mouseDown(overlay);
-    expect(calls.filter((c) => c === "plugin:window|start_dragging")).toHaveLength(1);
   });
 
   test("puts the vision score against the player's own usual once there is one", async () => {

@@ -5441,7 +5441,6 @@ tbody tr:hover {
 }
 .overlay.held {
   opacity: 1;
-  cursor: move;
 }
 /* A widget with nothing to say is not there, held or not: only what shows can be moved. */
 .overlay:not(:has(> p, > ol)) {

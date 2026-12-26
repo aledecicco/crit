@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
-import { fetchGames, fetchMatchups, fetchMyBans, fetchMyChampions, hoverChampion } from "./api";
+import { fetchGames, fetchMatchups, fetchMyBans, hoverChampion } from "./api";
 import { championById, championBySlug, championName } from "./catalog";
 import { championSplit, champions, type Damage, damageOf, mostly, readComp, teamSplit } from "./comp";
 import { DamageSplit } from "./DamageSplit";
@@ -12,6 +12,7 @@ import {
   MIN_PAIR_GAMES,
   MIN_ROLE_GAMES,
   myRole,
+  type OwnGame,
   readPick,
   type Suggestion,
   suggest,
@@ -21,7 +22,7 @@ import { percent } from "./format";
 import { ChampionIcon } from "./GameIcons";
 import type { Drafted } from "./lengths";
 import { OpponentNotes } from "./OpponentNotes";
-import { Empty, Skeleton } from "./States";
+import { Skeleton } from "./States";
 import { tip } from "./Tooltip";
 import { ROLE_LABEL } from "./tier";
 import type {
@@ -179,7 +180,7 @@ export function BanHelp(props: Props) {
 }
 
 /**
- * Help through the draft, each part its own panel: up to three picks from the champions they play
+ * Help through the draft, each part its own panel: up to five picks from the champions they play
  * until they lock one in, how the champion they show fares against and with the champions of this
  * draft, their notes against the likely lane opponent, the clock, and the shape of both teams.
  * Champion select shows it in two parts: the `picks` over the build, the `read` under the teams.
@@ -256,25 +257,23 @@ const FACTS = 4;
 const NONE = "—";
 
 /**
- * Up to three champions the player plays, best for this game first, each with the reason it stands
- * there and the win rate behind it: against an enemy the draft shows, with a teammate, against the
- * likely lane opponent, else in the player's role.
+ * Up to five champions for this game: the ones the player plays in the role first, by their own
+ * record there and against the enemies the draft shows, then the role's strongest this patch to
+ * fill the list. Each carries the win rate that put it there.
  */
 function Picks(props: Props & { role: Role; missing: Damage | null }) {
-  const pool = createMemo(() => fetchMyChampions().catch((): ChampionId[] => []));
-  const table = createMemo(() =>
-    pool().length > 0 ? fetchMatchups(pool(), props.role, props.rank).catch(() => []) : Promise.resolve([]),
-  );
   const games = createMemo(() => fetchGames().catch((): GameRecord[] => []));
-  /** The champions the player has played in this role, in their recorded games. */
-  const played = () =>
-    new Set(
-      games()
-        .filter((g) => g.role === props.role)
-        .flatMap((g) => championBySlug(props.catalog, g.champion)?.id ?? []),
-    );
-  const picks = () =>
-    suggest(props.select, pool(), props.snapshot, new Map(table().map((m) => [m.champion, m])), played());
+  const id = (slug: string | null) => championBySlug(props.catalog, slug)?.id;
+  /** The player's finished games in this role, with the enemies each one kept. */
+  const mine = () =>
+    games().flatMap((g): OwnGame[] => {
+      const champion = id(g.champion);
+      if (g.role !== props.role || g.won === null || champion === undefined) return [];
+      const theirs = g.teams?.find((t) => !t.players.some((p) => p.me))?.players.map((p) => p.champion);
+      const enemies = (theirs ?? [g.opponent]).flatMap((slug) => id(slug) ?? []);
+      return [{ champion, won: g.won, enemies }];
+    });
+  const picks = () => suggest(props.select, props.snapshot, mine());
   const champion = (id: ChampionId) => championById(props.catalog, id);
   /** Whether the champion deals mostly the damage the team lacks: by its damage in ranked games, else its type. */
   const balances = (c: ChampionSummary) => {
@@ -282,49 +281,27 @@ function Picks(props: Props & { role: Role; missing: Damage | null }) {
     const dealt = championSplit({ champion: c.id, role: props.role }, props.snapshot);
     return (dealt ? mostly(dealt) : damageOf(c)) === props.missing;
   };
-  /** The player's own finished games on the champion in this role. */
-  const own = (c: ChampionSummary) => {
-    const mine = games().filter(
-      (g) => g.role === props.role && g.won !== null && championBySlug(props.catalog, g.champion)?.id === c.id,
-    );
-    const wins = mine.filter((g) => g.won).length;
-    return { label: "You", value: `${wins}W ${mine.length - wins}L` };
-  };
+  const tally = (r: { games: number; wins: number }) => `${r.wins}W ${r.games - r.wins}L`;
   /**
-   * What stands under every pick, the same from one to the next: the player's own record on it,
-   * the champion's in the role where another record leads, then the draft's other records.
+   * What stands under every pick: the player's own record on it in the role, their record on it
+   * against the enemies the draft shows, then its win rate in the role this patch under a pick of theirs.
    */
-  const also = (s: Suggestion, c: ChampionSummary) =>
+  const also = (s: Suggestion) =>
     [
-      own(c),
-      ...(s.estimate !== null && s.reason !== null && s.reason.kind !== "role"
-        ? [{ label: `As ${ROLE_LABEL[props.role]}`, value: percent(s.wins / s.games) }]
+      { label: "You", value: tally(s) },
+      ...s.versus.map((v) => ({ label: `Vs ${champion(v.champion)?.name ?? "them"}`, value: tally(v) })),
+      ...(s.games > 0 && s.role
+        ? [{ label: `As ${ROLE_LABEL[props.role]}`, value: percent(s.role.wins / s.role.games) }]
         : []),
-      ...s.also.flatMap((r) =>
-        r.kind === "role"
-          ? []
-          : [
-              {
-                label: `${r.kind === "synergy" ? "With" : "Vs"} ${champion(r.champion)?.name ?? "them"}`,
-                value: percent(r.wins / r.games),
-              },
-            ],
-      ),
     ].slice(0, FACTS);
+  const why = (s: Suggestion): { label: string; rate: number | null } => {
+    if (s.games > 0) return { label: `Your win rate as ${ROLE_LABEL[props.role]}`, rate: s.wins / s.games };
+    if (s.role === null) return { label: "No win rate yet this patch", rate: null };
+    return { label: `Win rate as ${ROLE_LABEL[props.role]}`, rate: s.role.wins / s.role.games };
+  };
   const rate = (s: Suggestion) => {
     const known = why(s).rate;
     return known === null ? NONE : percent(known);
-  };
-  const why = (s: Suggestion): { label: string; rate: number | null } => {
-    if (s.estimate === null) return { label: "No win rate yet this patch", rate: null };
-    const r = s.reason;
-    if (r === null) return { label: "No win rate yet this patch", rate: null };
-    if (r.kind === "role") return { label: `Win rate as ${ROLE_LABEL[props.role]}`, rate: r.wins / r.games };
-    const other = champion(r.champion)?.name;
-    return {
-      label: r.kind === "synergy" ? `Win rate with ${other ?? "them"}` : `Win rate vs ${other ?? "them"}`,
-      rate: r.wins / r.games,
-    };
   };
 
   return (
@@ -333,18 +310,13 @@ function Picks(props: Props & { role: Role; missing: Damage | null }) {
         <h3>Picks for you</h3>
         <span class="label">{ROLE_LABEL[props.role]}</span>
       </header>
-      <Errored fallback={<p class="meta">Could not read your champions.</p>}>
-        <Loading fallback={<Skeleton label="Reading your champions…" rows={3} height={48} />}>
+      <Errored fallback={<p class="meta">Could not read your games.</p>}>
+        <Loading fallback={<Skeleton label="Reading your games…" rows={5} height={48} />}>
           <Show
-            when={pool().length > 0}
-            fallback={<Empty title="No champions of yours yet">Play a few games and your picks show up here.</Empty>}
+            when={picks().length > 0}
+            fallback={<p class="meta">No champion is left for {ROLE_LABEL[props.role]}.</p>}
           >
-            <Show
-              when={picks().length > 0}
-              fallback={
-                <p class="meta">None of your recent champions fits {ROLE_LABEL[props.role]} and is still free.</p>
-              }
-            >
+            <>
               <ol class="suggestions">
                 <For each={picks()} keyed={(s) => s.champion}>
                   {(s) => (
@@ -368,7 +340,7 @@ function Picks(props: Props & { role: Role; missing: Damage | null }) {
                           </span>
                           <b class="rate">{rate(s())}</b>
                           <span class="also">
-                            <For each={also(s(), c())} keyed={(more) => more.label}>
+                            <For each={also(s())} keyed={(more) => more.label}>
                               {(more) => (
                                 <span>
                                   <small>{more().label}</small> <b>{more().value}</b>
@@ -382,7 +354,7 @@ function Picks(props: Props & { role: Role; missing: Damage | null }) {
                   )}
                 </For>
               </ol>
-            </Show>
+            </>
           </Show>
         </Loading>
       </Errored>

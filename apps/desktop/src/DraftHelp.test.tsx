@@ -71,8 +71,8 @@ const help = (onOpen = () => {}) =>
   ));
 
 describe("DraftHelp", () => {
-  test("suggests the player's own champions, with the record against the likely lane opponent", async () => {
-    const asked = serve([103, 62]);
+  test("fills the picks from the role's champions while the player has no game there", async () => {
+    serve([]);
     const onOpen = vi.fn();
     help(onOpen);
 
@@ -80,26 +80,23 @@ describe("DraftHelp", () => {
     expect(within(section).getByRole("heading").textContent).toBe("Picks for you");
     expect(within(section).getByText("Top")).toBeTruthy();
     const items = await within(section).findAllByRole("listitem");
-    expect(items.map((i) => i.textContent)).toEqual(["AhriWin rate vs Wukong60.0%You 0W 0LAs Top 50.0%"]);
-    expect(asked).toContainEqual({ champions: [103, 62], role: "TOP", rank: "ALL" });
+    expect(
+      items.map((i) => i.textContent),
+      "Wukong is taken",
+    ).toEqual(["AhriWin rate as Top50.0%You 0W 0L"]);
 
     within(section).getByRole("button", { name: "Ahri" }).click();
     await vi.waitFor(() => expect(hovered).toEqual([{ kind: "pick", champion: 103 }]));
     expect(onOpen, "hovered in the client for the player to lock in").not.toHaveBeenCalled();
   });
 
-  test("names the teammate a pick wins with when that lifts it more than the lane does", async () => {
-    // Ahri is even into Wukong in lane, and wins 58% of 1,000 games with the Wukong her team shows.
-    serve([103], [], {
-      ...ahriIntoWukong,
-      opponents: [{ opponent: 62, games: 200, wins: 100 }],
-      allies: [{ champion: 62, games: 1000, wins: 580 }],
-    });
+  test("puts the player's own champion first, with their record on it and against the enemy the draft shows", async () => {
+    // Two games on Ahri top, both into Wukong, whom the enemy has locked.
+    serve([], [game({ role: "TOP", won: true }), game({ role: "TOP", won: false }), game({ won: true })]);
     help();
     const picks = await screen.findByRole("region", { name: "Picks for you" });
-    // Under the reason, what else the draft says of the pick: here the lane, which is even.
     expect((await within(picks).findAllByRole("listitem")).map((i) => i.textContent)).toEqual([
-      "AhriWin rate with Wukong58.0%You 0W 0LAs Top 50.0%Vs Wukong 50.0%",
+      "AhriYour win rate as Top50.0%You 1W 1LVs Wukong 1W 1LAs Top 50.0%",
     ]);
   });
 
@@ -206,7 +203,7 @@ describe("DraftHelp", () => {
     ));
     const picks = await screen.findByRole("region", { name: "Picks for you" });
     expect((await within(picks).findAllByRole("listitem")).map((i) => i.textContent)).toEqual([
-      "AhriWin rate vs WukongBalances your damage60.0%You 0W 0LAs Top 50.0%",
+      "AhriWin rate as TopBalances your damage50.0%You 0W 0L",
     ]);
     expect(screen.getByText("Your team's damage").parentElement?.textContent).toBe(
       "Your team's damage80% physical15% magic5% true",
@@ -252,12 +249,6 @@ describe("DraftHelp", () => {
     expect(notes.textContent).toBe("You vs Wukong1W 1L");
   });
 
-  test("explains itself when the client has not said which champions the player plays", async () => {
-    serve([]);
-    help();
-    expect(await screen.findByText("No champions of yours yet")).toBeTruthy();
-  });
-
   test("suggests bans for the player's lane while they ban, leaving out champions too rare to meet", async () => {
     serve([]);
     const draft = midDraft();
@@ -285,10 +276,19 @@ describe("DraftHelp", () => {
     await vi.waitFor(() => expect(onOpen).toHaveBeenCalledWith("MonkeyKing"));
   });
 
-  test("says so when every recent champion is taken", async () => {
-    serve([62]);
-    help();
-    expect(await screen.findByText("None of your recent champions fits Top and is still free.")).toBeTruthy();
+  test("says so when no champion is left for the role", async () => {
+    serve([]);
+    const taken = { ...snapshot, rows: snapshot.rows.filter((r) => r.champion === 62) };
+    render(() => (
+      <DraftHelp
+        select={{ ...midDraft(), enemy_bans: [999] }}
+        catalog={catalog}
+        snapshot={taken}
+        rank="ALL"
+        onOpen={() => {}}
+      />
+    ));
+    expect(await screen.findByText("No champion is left for Top.")).toBeTruthy();
   });
 
   test("on a patch with too few games, still suggests the player's champions and the lane's bans, without numbers", async () => {
@@ -322,8 +322,8 @@ describe("DraftHelp", () => {
     ));
     const picks = await screen.findByRole("region", { name: "Picks for you" });
     expect((await within(picks).findAllByRole("listitem")).map((i) => i.textContent)).toEqual([
-      // The player's own record on the champion in the lane stands under it.
-      "WukongNo win rate yet this patch—You 1W 0L",
+      // Their own champion leads on their own record; Ahri fills the list, without a number.
+      "WukongYour win rate as Top100.0%You 1W 0L",
       "AhriNo win rate yet this patch—You 0W 0L",
     ]);
     const bans = screen.getByRole("list", { name: "Bans to consider" });
