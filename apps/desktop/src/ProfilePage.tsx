@@ -114,6 +114,7 @@ export function ProfilePage(props: Props) {
                   games={own().records}
                   catalog={props.catalog}
                   snapshot={props.snapshot}
+                  now={now()}
                   online={props.detail.online}
                   onOpen={props.detail.onOpenChampion}
                 />

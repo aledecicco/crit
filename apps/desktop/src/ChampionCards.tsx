@@ -4,11 +4,15 @@ import { championName } from "./catalog";
 import { curves, rateText } from "./curves";
 import { percent } from "./format";
 import { LineChart } from "./LineChart";
+import { ago } from "./profile";
 import { favouriteSkins, ownSkin } from "./skins";
 import type { Catalog, GameRecord } from "./types";
 
-/** The player's win rate on a champion as their games on it went by, against half, as a small line. Needs two values. */
-function Sparkline(props: { rates: number[] }) {
+/**
+ * The player's win rate on a champion as their games on it went by, against half, as a small line.
+ * Needs two values. The pointer reads the rate at a game and how long ago that game ended.
+ */
+function Sparkline(props: { rates: number[]; ats: number[]; now: number }) {
   return (
     <LineChart
       class="sparkline"
@@ -18,7 +22,7 @@ function Sparkline(props: { rates: number[] }) {
       pad={3}
       lines={[{ points: props.rates.map((rate, i) => [i, rate] as const) }]}
       rules={[{ class: "half", y: 0.5 }]}
-      says={(i) => rateText(props.rates[i] ?? 0)}
+      says={(i) => `${rateText(props.rates[i] ?? 0)} · ${ago(props.ats[i] ?? props.now, props.now)}`}
     />
   );
 }
@@ -31,6 +35,7 @@ function Sparkline(props: { rates: number[] }) {
 export function ChampionCards(props: {
   games: GameRecord[];
   catalog: Catalog;
+  now: number;
   /** The most cards to show; all of them without it. */
   limit?: number;
   onOpen?: (slug: string) => void;
@@ -50,7 +55,7 @@ export function ChampionCards(props: {
                 {percent(c().wins / c().games)}
               </span>
               <Show when={c().rates.length > 1}>
-                <Sparkline rates={c().rates} />
+                <Sparkline rates={c().rates} ats={c().ats} now={props.now} />
               </Show>
             </button>
           </li>

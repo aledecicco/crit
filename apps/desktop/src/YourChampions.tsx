@@ -14,6 +14,7 @@ export function YourChampions(props: {
   games: GameRecord[];
   catalog: Catalog;
   snapshot: StatsSnapshot;
+  now: number;
   /** Whether the stats server answers; without it the snapshot is made up and the doctor reads games alone. */
   online?: boolean;
   onOpen?: (slug: string) => void;
@@ -27,7 +28,7 @@ export function YourChampions(props: {
   return (
     <section class="your-champions" aria-label="Your champions">
       <h3>Your champions</h3>
-      <ChampionCards games={props.games} catalog={props.catalog} onOpen={props.onOpen} />
+      <ChampionCards games={props.games} catalog={props.catalog} now={props.now} onOpen={props.onOpen} />
       <Show when={advice()}>
         {(a) => (
           <div class="pool-doctor">
