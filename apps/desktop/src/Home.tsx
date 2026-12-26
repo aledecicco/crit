@@ -236,7 +236,13 @@ export function Home(props: Props) {
       <Show when={props.games.length > 0}>
         <section class="pool" aria-label="Your champions">
           <h2>Your champions</h2>
-          <ChampionCards games={props.games} catalog={props.catalog} limit={POOL_SIZE} onOpen={props.onOpen} />
+          <ChampionCards
+            games={props.games}
+            catalog={props.catalog}
+            now={now()}
+            limit={POOL_SIZE}
+            onOpen={props.onOpen}
+          />
         </section>
       </Show>
 

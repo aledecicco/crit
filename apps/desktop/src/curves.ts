@@ -15,6 +15,8 @@ export interface Curve {
    * `MIN_CURVE_GAMES`th on: over all of them until there are `WINDOW`.
    */
   rates: number[];
+  /** When the game at each point of `rates` ended. */
+  ats: number[];
 }
 
 /** The win rate over the latest `WINDOW` results as each came, from the `MIN_CURVE_GAMES`th on. */
@@ -40,12 +42,16 @@ export function curves(newestFirst: GameRecord[]): Curve[] {
   // Each champion's games oldest first; of two played as often, the one played last stays ahead.
   for (const g of newestFirst) byChampion.set(g.champion, [g, ...(byChampion.get(g.champion) ?? [])]);
   return [...byChampion]
-    .map(([champion, games]) => ({
-      champion,
-      role: mostPlayed(games.flatMap((g) => (g.role ? [g.role] : []))),
-      games: games.length,
-      wins: games.filter((g) => g.won).length,
-      rates: rollingRates(games.flatMap((g) => (g.won === null ? [] : [g.won]))),
-    }))
+    .map(([champion, games]) => {
+      const decided = games.filter((g) => g.won !== null);
+      return {
+        champion,
+        role: mostPlayed(games.flatMap((g) => (g.role ? [g.role] : []))),
+        games: games.length,
+        wins: games.filter((g) => g.won).length,
+        rates: rollingRates(decided.map((g) => g.won === true)),
+        ats: decided.slice(MIN_CURVE_GAMES - 1).map((g) => g.ended_at),
+      };
+    })
     .sort((a, b) => b.games - a.games);
 }

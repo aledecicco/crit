@@ -29,13 +29,15 @@ describe("curves", () => {
       ...played("Zed", [true, true, true]),
     ];
     expect(curves([...games].reverse())).toEqual([
-      { champion: "Ahri", role: "MIDDLE", games: 7, wins: 4, rates: [0.4, 0.5, 4 / 7] },
-      { champion: "Zed", role: "MIDDLE", games: 3, wins: 3, rates: [] },
+      { champion: "Ahri", role: "MIDDLE", games: 7, wins: 4, rates: [0.4, 0.5, 4 / 7], ats: [4, 5, 6] },
+      { champion: "Zed", role: "MIDDLE", games: 3, wins: 3, rates: [], ats: [] },
     ]);
   });
 
   test("leaves a game with no result out of the line", () => {
     const games = played("Ahri", [true, null, true, false, true, true], null);
-    expect(curves([...games].reverse())).toEqual([{ champion: "Ahri", role: null, games: 6, wins: 4, rates: [0.8] }]);
+    expect(curves([...games].reverse())).toEqual([
+      { champion: "Ahri", role: null, games: 6, wins: 4, rates: [0.8], ats: [5] },
+    ]);
   });
 });
