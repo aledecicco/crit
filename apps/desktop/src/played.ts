@@ -1,5 +1,5 @@
 import { fullClear } from "./clear";
-import { MIN_CURVE_GAMES, rollingRates } from "./curves";
+import { type Evolution, evolution } from "./curves";
 import { clock, percent } from "./format";
 import { mean, median } from "./math";
 import { hasLanes } from "./modes";
@@ -123,9 +123,8 @@ export interface Summary {
   gold: number | null;
   damage: number | null;
   vision: number | null;
-  /** The win rate as the games went by, oldest first, and when the game at each point ended. */
-  rates: number[];
-  rateAts: number[];
+  /** How the win rate moved over time. */
+  line: Evolution;
   /** Full first clears, oldest first, with when each game ended, the fastest and the middle one; null with none. */
   clears: { times: number[]; ats: number[]; fastest: number; usual: number; latest: number } | null;
   /** The lane opponents faced most, most faced first. */
@@ -158,8 +157,7 @@ export function summary(newestFirst: Played[]): Summary {
     gold: aMinute(newestFirst, (g) => g.gold),
     damage: aMinute(newestFirst, (g) => g.damage),
     vision: averaged(newestFirst.flatMap((g) => (g.vision === null ? [] : [g.vision]))),
-    rates: rollingRates(decided.map((g) => g.won === true)),
-    rateAts: decided.slice(MIN_CURVE_GAMES - 1).map((g) => g.at),
+    line: evolution(decided.map((g) => ({ at: g.at, won: g.won === true }))),
     clears:
       times.length > 0
         ? {

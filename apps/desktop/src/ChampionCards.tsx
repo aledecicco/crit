@@ -1,18 +1,17 @@
 import { createMemo, For, Show } from "solid-js";
 import { championArt } from "./api";
 import { championName } from "./catalog";
-import { curves, rateText } from "./curves";
+import { curves, type Evolution, points, stepText } from "./curves";
 import { percent } from "./format";
 import { LineChart } from "./LineChart";
-import { ago } from "./profile";
 import { favouriteSkins, ownSkin } from "./skins";
 import type { Catalog, GameRecord } from "./types";
 
 /**
- * The player's win rate on a champion as their games on it went by, against half, as a small line.
- * Needs two values. The pointer reads the rate at a game and how long ago that game ended.
+ * How the player's win rate on a champion moved over time, against half, as a small line. Needs two
+ * steps. The pointer reads the win rate and record a day or week ended on.
  */
-function Sparkline(props: { rates: number[]; ats: number[]; now: number }) {
+function Sparkline(props: { line: Evolution; now: number }) {
   return (
     <LineChart
       class="sparkline"
@@ -20,9 +19,9 @@ function Sparkline(props: { rates: number[]; ats: number[]; now: number }) {
       height={30}
       stretch
       pad={3}
-      lines={[{ points: props.rates.map((rate, i) => [i, rate] as const) }]}
+      lines={[{ points: points(props.line) }]}
       rules={[{ class: "half", y: 0.5 }]}
-      says={(i) => `${rateText(props.rates[i] ?? 0)} · ${ago(props.ats[i] ?? props.now, props.now)}`}
+      says={(i) => stepText(props.line, i, props.now) ?? ""}
     />
   );
 }
@@ -30,7 +29,7 @@ function Sparkline(props: { rates: number[]; ats: number[]; now: number }) {
 /**
  * The player's champions as art cards, most played first, the same on Home and their profile: the
  * name over the games played, the win rate beside them, in the skin they wear most, then how that
- * win rate moved as they played it. A card opens the champion.
+ * win rate moved over time. A card opens the champion.
  */
 export function ChampionCards(props: {
   games: GameRecord[];
@@ -54,8 +53,8 @@ export function ChampionCards(props: {
               <span class={["pool-rate", c().wins / c().games >= 0.5 ? "good" : "bad"]}>
                 {percent(c().wins / c().games)}
               </span>
-              <Show when={c().rates.length > 1}>
-                <Sparkline rates={c().rates} ats={c().ats} now={props.now} />
+              <Show when={c().line.steps.length > 1}>
+                <Sparkline line={c().line} now={props.now} />
               </Show>
             </button>
           </li>

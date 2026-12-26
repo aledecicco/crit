@@ -122,7 +122,7 @@ describe("summary", () => {
     expect(all.clears).toMatchObject({ times: [205, 210, 200], fastest: 200, usual: 205, latest: 200 });
     expect(all.clears?.ats).toHaveLength(3);
     expect(all.opponents, "an opponent met once is not listed").toEqual([{ slug: "LeeSin", won: 1, lost: 1 }]);
-    expect(all.rates).toEqual([]);
+    expect(all.line.steps).toEqual([]);
   });
 
   test("says nothing of what no game holds", () => {
@@ -134,9 +134,12 @@ describe("summary", () => {
       clears: null,
       opponents: [],
     });
-    const six = summary(Array.from({ length: 6 }, (_, i) => played({ at: 600 - i * 100 })));
-    expect(six.rates).toEqual([1, 1]);
-    expect(six.rateAts, "when the game at each point ended").toEqual([500, 600]);
+    const noon = (day: number) => new Date(2026, 0, day, 12).getTime();
+    const six = summary(Array.from({ length: 6 }, (_, i) => played({ at: noon(10 - i) })));
+    expect(six.line.steps, "the record up to the end of each day, from the fifth game on").toEqual([
+      { at: new Date(2026, 0, 9).getTime(), wins: 5, games: 5 },
+      { at: new Date(2026, 0, 10).getTime(), wins: 6, games: 6 },
+    ]);
   });
 });
 

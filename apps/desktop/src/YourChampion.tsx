@@ -2,7 +2,7 @@ import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js"
 import { fetchBenchmark, fetchProfile } from "./api";
 import { championName } from "./catalog";
 import { preciseClock } from "./clear";
-import { rateText } from "./curves";
+import { points, stepText } from "./curves";
 import { clock, percent, whole } from "./format";
 import { ChampionIcon } from "./GameIcons";
 import { Icon } from "./icons";
@@ -125,14 +125,14 @@ function Numbers(props: {
         <Third label="Vision" value={all().vision === null ? null : one(all().vision ?? 0)} unit="a game" />
       </ul>
 
-      <Show when={all().rates.length > 1 || clears()}>
+      <Show when={all().line.steps.length > 1 || clears()}>
         <div class="played-charts">
-          <Show when={all().rates.length > 1}>
+          <Show when={all().line.steps.length > 1}>
             <figure class="pace-track">
               <figcaption class="pace-now">
                 <span class="third">
-                  <b>Win rate</b>
-                  <span>{percent(all().rates.at(-1) ?? 0)}</span>
+                  <b>Win rate by {all().line.by}</b>
+                  <span>{percent(all().record?.rate ?? 0)}</span>
                 </span>
                 <span class="dim expected">50%</span>
               </figcaption>
@@ -142,9 +142,9 @@ function Numbers(props: {
                 height={CHART.height}
                 stretch
                 pad={4}
-                lines={[{ class: "you", points: all().rates.map((rate, i) => [i, rate] as const) }]}
+                lines={[{ class: "you", points: points(all().line) }]}
                 rules={[{ class: "half", y: 0.5 }]}
-                says={(i) => `${rateText(all().rates[i] ?? 0)} · ${ago(all().rateAts[i] ?? props.now, props.now)}`}
+                says={(i) => stepText(all().line, i, props.now) ?? ""}
               />
             </figure>
           </Show>

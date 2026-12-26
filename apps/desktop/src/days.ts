@@ -20,7 +20,8 @@ export function dayOf(startedAt: number) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
-function label(day: number, now: number) {
+/** A day of play in words: "Today", "Yesterday", "Sat, Dec 19", and the year for a day of another one. */
+export function dayLabel(day: number, now: number) {
   const today = dayOf(now);
   // Rounded, since a day the clocks change on is an hour short or long.
   const back = Math.round((today - day) / 86_400_000);
@@ -47,7 +48,7 @@ export function days(lines: GameLine[], now: number): Map<GameLine, Day> {
     const played = dayOf(l.endedAt - l.seconds * 1000);
     if (!tally || played !== day) {
       day = played;
-      tally = { label: label(played, now), wins: 0, losses: 0 };
+      tally = { label: dayLabel(played, now), wins: 0, losses: 0 };
       heads.set(l, tally);
     }
     if (l.remake || l.won === null) continue;
