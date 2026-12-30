@@ -2,6 +2,7 @@ import { createSignal, For, onCleanup, Show } from "solid-js";
 import { duelAnswer } from "./api";
 import { championById } from "./catalog";
 import { CHALLENGE_SECONDS, recordText, ruleLabel, secondsLeft, termsLines } from "./duels";
+import { plural } from "./format";
 import { ChampionIcon } from "./GameIcons";
 import { failure } from "./States";
 import type { Catalog, ChampionId, Duel, DuelView } from "./types";
@@ -80,7 +81,7 @@ function Card(props: { duel: Duel; view: DuelView; catalog: Catalog; now: () => 
         <div
           class="duel-clock"
           role="timer"
-          aria-label={`${left()} seconds to answer`}
+          aria-label={`${plural(left(), "second")} to answer`}
           style={{ "--left": `${(left() / CHALLENGE_SECONDS) * 100}%` }}
         >
           <span />

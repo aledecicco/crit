@@ -1,3 +1,4 @@
+import { plural } from "./format";
 import type { TeamKill } from "./types";
 
 /** The longest wait between two kills of one fight, in milliseconds. */
@@ -63,7 +64,9 @@ export const winner = (fight: Fight): "ours" | "theirs" | "even" =>
 /** A fight as the end of a sentence about the side that won it: "won a fight, 4 kills for 1". */
 export function wonText(fight: Fight): string {
   const [won, lost] = [Math.max(fight.ours, fight.theirs), Math.min(fight.ours, fight.theirs)];
-  return won === lost ? `a fight, ${won} kills each` : `won a fight, ${won} kills for ${lost === 0 ? "none" : lost}`;
+  return won === lost
+    ? `a fight, ${plural(won, "kill")} each`
+    : `won a fight, ${plural(won, "kill")} for ${lost === 0 ? "none" : lost}`;
 }
 
 /** How long before a fight a death still stands beside it, in milliseconds. */

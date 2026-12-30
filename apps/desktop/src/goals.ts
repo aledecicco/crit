@@ -1,3 +1,4 @@
+import { plural } from "./format";
 import type { Goal, GoalProgress, GoalResult } from "./types";
 
 export type GoalKind = Goal["kind"];
@@ -53,7 +54,7 @@ export function progressParts(progress: GoalProgress): { value: string; detail: 
       return { value: `${value.toFixed(1)} / ${goal.target} CS/min`, detail: null };
     case "deaths_before_ten":
     case "deaths":
-      return { value: `${value} / ${goal.max} deaths`, detail: null };
+      return { value: `${value} / ${plural(goal.max, "death")}`, detail: null };
   }
 }
 

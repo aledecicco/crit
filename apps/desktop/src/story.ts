@@ -1,5 +1,5 @@
 import { type Fight, fights, winner, wonText } from "./fights";
-import { clock, whole } from "./format";
+import { clock, plural, whole } from "./format";
 import { median } from "./math";
 import type { PlayerTimeline } from "./types";
 
@@ -314,7 +314,7 @@ const TEAM = { ours: "Your team", theirs: "The enemy" } as const;
 /** One fight in a sentence. */
 export function fightText(fight: Fight): string {
   const side = winner(fight);
-  return side === "even" ? `A fight went ${fight.ours} kills each.` : `${TEAM[side]} ${wonText(fight)}.`;
+  return side === "even" ? `A fight went ${plural(fight.ours, "kill")} each.` : `${TEAM[side]} ${wonText(fight)}.`;
 }
 
 /** A turning point's gold in a sentence. */

@@ -1,6 +1,6 @@
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 import { fetchGames, fetchMyChampions, fetchPatchNotes } from "./api";
-import { percent } from "./format";
+import { percent, plural } from "./format";
 import { ChampionIcon, ItemIcon } from "./GameIcons";
 import { Icon } from "./icons";
 import { PatchCalls } from "./PatchCalls";
@@ -30,7 +30,7 @@ function EffectLine(props: { effect: Effect; from: string; to: string }) {
         CS at 10:00 {cs(e().before)} → {cs(e().after)}
       </span>
       <span class="dim">
-        {e().before.games} games on {props.from} · {e().after.games} on {props.to}
+        {plural(e().before.games, "game")} on {props.from} · {e().after.games} on {props.to}
       </span>
     </li>
   );

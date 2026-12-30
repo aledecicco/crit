@@ -1,7 +1,7 @@
 import { createMemo, For, Loading, Show } from "solid-js";
 import { fetchPatchCalls } from "./api";
 import { callChip, calledRate, rateText, result, trackLabel } from "./calls";
-import { whole } from "./format";
+import { plural } from "./format";
 import { ChampionIcon } from "./GameIcons";
 import { LineChart } from "./LineChart";
 import { ROLE_LABEL } from "./tier";
@@ -91,7 +91,7 @@ export function PatchCalls(props: { catalog: Catalog; patch?: string; onOpen: (s
                           {(now) => (
                             <>
                               <b>{rateText(now().rate)}</b>
-                              <small class="dim">{whole(now().games)} games</small>
+                              <small class="dim">{plural(now().games, "game")}</small>
                             </>
                           )}
                         </Show>

@@ -1,7 +1,7 @@
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 import { fetchBuild, importItems, importRunes, importSpells, runeIcon } from "./api";
 import { maxOrder } from "./experiments";
-import { percent, whole } from "./format";
+import { percent, plural } from "./format";
 import { ItemIcon, RuneIcon, SpellIcon, spellTip } from "./GameIcons";
 import { hasLanes, MODE_LABEL } from "./modes";
 import { failed, Skeleton } from "./States";
@@ -184,7 +184,7 @@ function Choices(props: { builds: BuildChoice[]; choice: number; version: string
               <Show when={i === 0}>
                 <span class="main">Main</span>
               </Show>
-              {whole(build.games)} games
+              {plural(build.games, "game")}
             </span>
           </>
         );

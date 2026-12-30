@@ -124,7 +124,7 @@ export function ProfilePage(props: Props) {
           </Show>
 
           <h3>
-            Last {games().length} games{" "}
+            {games().length === 1 ? "Last game" : `Last ${games().length} games`}{" "}
             <span class="dim">
               {record().wins}W {record().losses}L
             </span>

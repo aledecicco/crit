@@ -6,8 +6,8 @@
 //! it, so its time is off by an eighth of a second at most. Kills a few seconds apart, such as the
 //! small monsters of a camp, are one camp, timed at the last.
 //!
-//! Only the first clear counts: six camps in a row from the first. Going back to buy, dying or
-//! taking part in a champion kill ends it early, and gold from that kill is not a camp. The
+//! Only the first clear counts: the first six camps, done by `CLEAR_WINDOW`. A fight, a death or a
+//! back in between costs it time and does not end it; gold from a champion kill is not a camp. The
 //! thresholds are checked against one recorded game, a full clear from red buff.
 
 use std::time::Duration;
@@ -44,7 +44,6 @@ pub fn needs_precision(game: &LiveGame) -> bool {
 struct Reading {
     at: f64,
     gold: u32,
-    deaths: u32,
     /// The player's kills and assists.
     takedowns: u32,
 }
@@ -55,7 +54,6 @@ impl Reading {
         Self {
             at: game.game_time,
             gold: game.current_gold,
-            deaths: game.deaths,
             takedowns: me.map_or(0, |l| u32::from(l.kills) + u32::from(l.assists)),
         }
     }
@@ -67,7 +65,7 @@ pub struct ClearTimer {
     last: Option<Reading>,
     /// When the last monster of each camp died. At most `FULL_CLEAR`.
     camps: Vec<f64>,
-    /// The game time from which no more camps count: the sixth was done, or the clear ended before it.
+    /// The game time from which no more camps count: the sixth was done, or the window closed before it.
     ended: Option<f64>,
     /// The game has shown the player in the jungle.
     jungling: bool,
@@ -88,15 +86,14 @@ impl ClearTimer {
         if self.ended.is_some() {
             return;
         }
-        let fought = now.deaths > then.deaths || now.takedowns > then.takedowns;
-        let started = !self.camps.is_empty();
-        let last_camp_done = self.camps.len() == FULL_CLEAR && now.at - self.camps[FULL_CLEAR - 1] >= CAMP_GAP;
-        if last_camp_done || started && (fought || now.gold < then.gold) {
+        if self.camps.len() == FULL_CLEAR && now.at - self.camps[FULL_CLEAR - 1] >= CAMP_GAP {
             self.ended = Some(now.at);
             return;
         }
+        // Gold that comes with a kill or an assist is the champion's, not a camp's.
+        let takedown = now.takedowns > then.takedowns;
         let gained = f64::from(now.gold) - f64::from(then.gold) - PASSIVE_GOLD * (now.at - then.at);
-        if fought || then.at < CAMPS_UP || gained < KILL_GOLD {
+        if takedown || then.at < CAMPS_UP || gained < KILL_GOLD {
             return;
         }
         // Within `CAMP_GAP` of the sixth camp, a kill is that camp's: the check above ends the clear
@@ -109,7 +106,7 @@ impl ClearTimer {
     }
 
     /// The first clear's camps, rounded to tenths of a second: six for a full clear, fewer for
-    /// one still running or ended early.
+    /// one still running or cut off by the window.
     #[must_use]
     pub fn camps(&self) -> Vec<f64> {
         self.camps.iter().map(|at| (at * 10.0).round() / 10.0).collect()
@@ -123,7 +120,7 @@ impl ClearTimer {
         self.jungling && self.ended.is_none_or(|ended| !self.camps.is_empty() && now - ended < SHOWN_AFTER)
     }
 
-    /// Whether no more camps count: the sixth is done, or the clear ended before it.
+    /// Whether no more camps count: the sixth is done, or the window closed before it.
     #[must_use]
     pub const fn over(&self) -> bool {
         self.ended.is_some()
@@ -142,7 +139,7 @@ pub struct Split {
     /// The player's fastest full clear, the time to beat.
     #[serde(default)]
     pub goal: Option<f64>,
-    /// No more camps count: the sixth is done, or the clear ended before it.
+    /// No more camps count: the sixth is done, or the window closed before it.
     #[serde(default)]
     pub over: bool,
 }
@@ -230,8 +227,8 @@ mod tests {
     }
 
     #[test]
-    fn a_back_a_death_or_a_takedown_ends_the_clear_before_its_sixth_camp() {
-        let games = readings(90.0, 170.0, &[(103.4, 90), (124.9, 83), (150.0, 70)]);
+    fn a_back_a_death_or_a_takedown_costs_the_clear_time_and_does_not_end_it() {
+        let games = readings(90.0, 400.0, &[(103.4, 90), (124.9, 83), (190.4, 70), (215.4, 100)]);
         let changed_from_2_10 = |change: fn(&mut LiveGame)| {
             let mut games = games.clone();
             games.iter_mut().filter(|g| g.game_time >= 130.0).for_each(change);
@@ -239,14 +236,22 @@ mod tests {
         };
         let back = changed_from_2_10(|g| g.current_gold -= 400);
         let death = changed_from_2_10(|g| g.deaths = 1);
+        // A death, then the buy on respawn.
+        let death_and_buy = changed_from_2_10(|g| {
+            g.deaths = 1;
+            if g.game_time >= 160.0 {
+                g.current_gold -= 400;
+            }
+        });
         let takedown = changed_from_2_10(|g| {
             g.current_gold += 150;
             g.teams[0].players.push(me(1));
         });
-        for (timer, why) in [(back, "back"), (death, "death"), (takedown, "takedown")] {
-            assert_eq!(timer.camps(), [103.4, 124.9], "{why}");
-            assert!(timer.over() && timer.on_overlay(170.0), "{why}: its result shows");
-            assert!(!timer.on_overlay(130.0 + SHOWN_AFTER), "{why}: gone a minute after it ended");
+        for (timer, why) in [(back, "back"), (death, "death"), (death_and_buy, "death and buy"), (takedown, "takedown")]
+        {
+            assert_eq!(timer.camps(), [103.4, 124.9, 190.4, 215.4], "{why}: the camps after it count");
+            assert!(timer.over(), "{why}: the window closed on four camps");
+            assert!(timer.on_overlay(CLEAR_WINDOW + 30.0) && !timer.on_overlay(CLEAR_WINDOW + SHOWN_AFTER + 1.0));
         }
         let running = clear(90.0, 135.0, &[(103.4, 90), (124.9, 83)]);
         assert!(!running.over() && running.on_overlay(135.0), "no end, still running");

@@ -2,7 +2,7 @@ import { createMemo, Errored, For, Loading, Show } from "solid-js";
 import { fetchModeStats } from "./api";
 import { championById } from "./catalog";
 import { champions, readComp } from "./comp";
-import { percent, whole } from "./format";
+import { percent, plural } from "./format";
 import { ChampionIcon } from "./GameIcons";
 import { hasNumbers, MODE_LABEL } from "./modes";
 import { Skeleton } from "./States";
@@ -115,7 +115,7 @@ export function ModeDraft(props: {
                     </b>
                     <span>{percent(won())}</span>
                   </span>
-                  <span class="meta">{whole(rate(c()).games)} games this patch</span>
+                  <span class="meta">{plural(rate(c()).games, "game")} this patch</span>
                 </section>
               )}
             </Show>

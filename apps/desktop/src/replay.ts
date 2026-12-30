@@ -1,5 +1,5 @@
 import { watchMoment } from "./api";
-import { clock } from "./format";
+import { clock, plural } from "./format";
 import { failure } from "./States";
 import type { ReplayStep } from "./types";
 
@@ -11,7 +11,7 @@ export const LEAD = 15;
 export function stepText(step: ReplayStep): string {
   if (step.step === "downloading") return "Downloading replay…";
   if (step.step === "opening") return "Opening…";
-  return `${step.made.length} of ${step.total} clips made…`;
+  return `${step.made.length} of ${plural(step.total, "clip")} made…`;
 }
 
 /** Opens the replay of `gameId` just before `at` seconds, and tells `show` each step, then how it ended. */

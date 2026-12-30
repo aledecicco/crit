@@ -6,7 +6,7 @@ import type { Rarity } from "./badges";
 import { SUBMITTED_TEXT } from "./boards";
 import { underConstruction } from "./construction";
 import { type Fight, fights, lostAfter } from "./fights";
-import { clock } from "./format";
+import { clock, plural } from "./format";
 import { GamePart } from "./GamePart";
 import { GameStory } from "./GameStory";
 import { GoalVerdict } from "./GoalCard";
@@ -307,7 +307,7 @@ function Clips(props: { gameId: number; champion: string }) {
     setMade([]);
     setText("Opening…");
     let filming = { made: [] as string[], total: 0 };
-    const clipsMade = () => `${filming.made.length} of ${filming.total} clips made`;
+    const clipsMade = () => `${filming.made.length} of ${plural(filming.total, "clip")} made`;
     try {
       const opened = await makeClips(props.gameId, (step) => {
         if (step.step === "filming") {

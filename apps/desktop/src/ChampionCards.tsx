@@ -2,7 +2,7 @@ import { createMemo, For, Show } from "solid-js";
 import { championArt } from "./api";
 import { championName } from "./catalog";
 import { curves, type Evolution, points, stepText } from "./curves";
-import { percent } from "./format";
+import { percent, plural } from "./format";
 import { LineChart } from "./LineChart";
 import { favouriteSkins, ownSkin } from "./skins";
 import type { Catalog, GameRecord } from "./types";
@@ -49,7 +49,7 @@ export function ChampionCards(props: {
             <button type="button" class="pool-card" onClick={() => props.onOpen?.(c().champion)}>
               <img src={championArt("centered", c().champion, ownSkin(favourites(), c().champion))} alt="" />
               <span class="pool-name">{championName(props.catalog, c().champion)}</span>
-              <span class="pool-games">{c().games} games</span>
+              <span class="pool-games">{plural(c().games, "game")}</span>
               <span class={["pool-rate", c().wins / c().games >= 0.5 ? "good" : "bad"]}>
                 {percent(c().wins / c().games)}
               </span>
