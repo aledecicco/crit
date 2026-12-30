@@ -1,3 +1,4 @@
+import { plural } from "./format";
 import type { GameRecord, ScoreLine } from "./types";
 
 /** One number of the player's set against their own team's. */
@@ -97,7 +98,10 @@ export function partOf(game: GameRecord, name: (slug: string) => string): Part |
     if (first("taken")) reads.push("You took the most damage on your team.");
   }
   const worst = nemesis(game);
-  if (worst) reads.push(`${name(worst.killer)} killed you ${worst.count} times, of your ${worst.total} deaths.`);
+  if (worst)
+    reads.push(
+      `${name(worst.killer)} killed you ${plural(worst.count, "time")}, of your ${plural(worst.total, "death")}.`,
+    );
   return { measures, reads: reads.slice(0, READS) };
 }
 

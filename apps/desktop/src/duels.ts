@@ -1,4 +1,5 @@
 import { CS_TO_WIN } from "./duelGoals";
+import { plural } from "./format";
 import type {
   ChampionId,
   Duel,
@@ -101,8 +102,8 @@ export function dayText(seconds: number): string {
 /** Where a season is, in a few words. */
 export function seasonText(season: DuelSeason): string {
   if (season.state === "sign_up") return `Starts ${dayText(season.starts_at)} · ${season.players} joined`;
-  if (season.state === "waiting") return `${season.players} of ${season.needed} players to start`;
-  return `${season.players} players · ends ${dayText(season.ends_at)}`;
+  if (season.state === "waiting") return `${season.players} of ${plural(season.needed, "player")} to start`;
+  return `${plural(season.players, "player")} · ends ${dayText(season.ends_at)}`;
 }
 
 /** The terms a challenge is sent with from the composer's choices. */

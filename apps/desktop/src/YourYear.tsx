@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 import { preciseClock } from "./clear";
-import { percent } from "./format";
+import { percent, plural } from "./format";
 import type { GameRecord } from "./types";
 import { wrapped } from "./wrapped";
 
@@ -29,19 +29,27 @@ export function YourYear(props: { games: GameRecord[]; name: (slug: string) => s
           const { best, nemesis, killer, fastestClear: clear, mostPlayed: main } = y();
           const won = (t: { wins: number; games: number }) => percent(t.wins / t.games);
           return [
-            { label: "Games", value: `${y().games}`, detail: `${Math.round(y().hours)} hours` },
-            { label: "Won", value: percent(y().wins / y().games), detail: `${y().wins} games` },
-            { label: "Your main", value: props.name(main.champion), detail: `${main.games} games, ${won(main)} won` },
+            { label: "Games", value: `${y().games}`, detail: plural(Math.round(y().hours), "hour") },
+            { label: "Won", value: percent(y().wins / y().games), detail: plural(y().wins, "game") },
+            {
+              label: "Your main",
+              value: props.name(main.champion),
+              detail: `${plural(main.games, "game")}, ${won(main)} won`,
+            },
             best && {
               label: "Your best",
               value: props.name(best.champion),
-              detail: `${won(best)} won in ${best.games} games`,
+              detail: `${won(best)} won in ${plural(best.games, "game")}`,
             },
-            { label: "Longest win streak", value: `${y().longestStreak}`, detail: "games in a row" },
+            {
+              label: "Longest win streak",
+              value: `${y().longestStreak}`,
+              detail: y().longestStreak === 1 ? "game in a row" : "games in a row",
+            },
             {
               label: "Busiest month",
               value: MONTHS[y().busiestMonth.month],
-              detail: `${y().busiestMonth.games} games`,
+              detail: plural(y().busiestMonth.games, "game"),
             },
             nemesis && {
               label: "Your nemesis",
@@ -51,7 +59,7 @@ export function YourYear(props: { games: GameRecord[]; name: (slug: string) => s
             killer && {
               label: "Killed you most",
               value: props.name(killer.champion),
-              detail: `${killer.deaths} times`,
+              detail: plural(killer.deaths, "time"),
             },
             clear && {
               label: "Fastest full clear",

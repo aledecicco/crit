@@ -225,7 +225,7 @@ describe("App", () => {
     const pool = within(screen.getByRole("region", { name: "Your champions" }));
     expect(pool.getAllByRole("button").map((b) => b.textContent)).toEqual([
       expect.stringMatching(/^Ahri2 games50\.0%/),
-      expect.stringMatching(/^Wukong1 games100\.0%/),
+      expect.stringMatching(/^Wukong1 game100\.0%/),
     ]);
     const recent = screen.getByRole("region", { name: "Recent games" });
     expect(recent.querySelectorAll(".game-row")).toHaveLength(3);

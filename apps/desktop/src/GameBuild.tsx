@@ -1,7 +1,7 @@
 import { createMemo, Errored, For, Loading } from "solid-js";
 import { fetchBuild } from "./api";
 import { maxOrder } from "./experiments";
-import { whole } from "./format";
+import { plural } from "./format";
 import { RuneIcon } from "./GameIcons";
 import { hasLanes, MODE_LABEL } from "./modes";
 import { Skeleton } from "./States";
@@ -47,7 +47,7 @@ export function GameBuild(props: {
           <header class="build-head">
             <h3>Build</h3>
             <span class="meta">
-              {where()} · {whole(build().games)} games
+              {where()} · {plural(build().games, "game")}
             </span>
           </header>
           <dl class="build-rows">
