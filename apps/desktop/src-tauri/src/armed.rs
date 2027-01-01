@@ -5,7 +5,7 @@
 use std::sync::{Mutex, PoisonError};
 
 use crit_types::ChampionId;
-use lcu::champ_select::{Action, ChampSelect, Turn};
+use lcu::champ_select::{Action, ChampSelect, Phase as DraftPhase, Turn};
 use lcu::lobby::Phase;
 use serde::Serialize;
 
@@ -21,6 +21,10 @@ pub struct Armed {
     pub shown_ban: Option<ChampionId>,
     /// The same for their pick.
     pub shown_pick: Option<ChampionId>,
+    /// The ban the player chose from Crit, still to show in the client once their ban is on the
+    /// clock: the client keeps none chosen while players plan.
+    #[serde(skip)]
+    pub owed_ban: Option<ChampionId>,
 }
 
 /// What an armed accept does at a look at the queue.
@@ -58,9 +62,28 @@ impl Armed {
     /// Notes the champion Crit just showed in the client as the player's ban or pick.
     pub const fn show(&mut self, kind: Action, champion: ChampionId) {
         match kind {
-            Action::Ban => self.shown_ban = Some(champion),
+            Action::Ban => {
+                self.shown_ban = Some(champion);
+                self.owed_ban = Some(champion);
+            }
             Action::Pick => self.shown_pick = Some(champion),
         }
+    }
+
+    /// The ban the player chose from Crit before their ban came up, due to be shown in the client
+    /// now that it is on the clock and shows none. Handed out once, and dropped once they show or
+    /// lock a ban themself.
+    pub fn on_ban_turn(&mut self, select: &ChampSelect) -> Option<ChampionId> {
+        let champion = self.owed_ban?;
+        let me = select.allies.iter().find(|p| p.is_me)?;
+        let banning = select.phase == DraftPhase::BanPick && me.acting == Some(Action::Ban);
+        let past = select.my_ban.is_some()
+            || matches!(select.phase, DraftPhase::Finalization | DraftPhase::GameStarting)
+            || (banning && me.banning.is_some());
+        if past || banning {
+            self.owed_ban = None;
+        }
+        (banning && !past).then_some(champion)
     }
 
     /// The locks due at this look at champion select, each taken off as it is handed out. What can
@@ -191,6 +214,44 @@ mod tests {
 
         assert_eq!(armed.on_select(None), []);
         assert_eq!(armed, Armed { accept: true, ..Armed::default() });
+    }
+
+    #[test]
+    fn a_ban_chosen_while_planning_is_shown_once_when_the_ban_comes_up() {
+        let yasuo = ChampionId(157);
+        let mut armed = Armed::default();
+        let mut select = draft();
+        assert_eq!(armed.on_ban_turn(&select), None, "nothing chosen");
+
+        armed.show(Action::Ban, yasuo);
+        select.phase = Draft::Planning;
+        select.allies[0].acting = Some(Action::Ban);
+        assert_eq!(armed.on_ban_turn(&select), None, "the client marks bans in progress while players plan");
+
+        select.phase = Draft::BanPick;
+        assert_eq!(armed.on_ban_turn(&select), Some(yasuo));
+        assert_eq!(armed.on_ban_turn(&select), None, "once");
+        assert_eq!(armed.shown_ban, Some(yasuo));
+    }
+
+    #[test]
+    fn a_ban_the_player_shows_or_locked_themself_is_left_alone() {
+        let (yasuo, zed) = (ChampionId(157), ChampionId(238));
+        let mut select = draft();
+        select.allies[0].acting = Some(Action::Ban);
+
+        let mut armed = Armed::default();
+        armed.show(Action::Ban, yasuo);
+        select.allies[0].banning = Some(zed);
+        assert_eq!(armed.on_ban_turn(&select), None);
+        select.allies[0].banning = None;
+        assert_eq!(armed.on_ban_turn(&select), None, "dropped for good");
+
+        armed.show(Action::Ban, yasuo);
+        select.allies[0].acting = None;
+        select.my_ban = Some(zed);
+        assert_eq!(armed.on_ban_turn(&select), None);
+        assert_eq!(armed.owed_ban, None);
     }
 
     #[test]
