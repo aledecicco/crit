@@ -15,8 +15,8 @@ Riot asks two things of an application: is the use case approved, and does the d
 | Website | https://aledecicco.github.io/crit/ |
 | Source | [github.com/aledecicco/crit](https://github.com/aledecicco/crit), AGPL-3.0 |
 | Download | [github.com/aledecicco/crit/releases](https://github.com/aledecicco/crit/releases) |
-| Region at launch | [one region, such as EUW1] |
-| Contact | [your email] |
+| Region at launch | LA2 (Latin America South) |
+| Contact | alejandrodecicco99@gmail.com |
 
 ## 2. Product description
 
@@ -30,14 +30,14 @@ It is a native desktop app of a few megabytes. It never reads game memory and ne
 
 No account and no setup. The player installs Crit and opens it beside the League client.
 
-1. **Home.** Crit reads who is signed in to the League client and shows their Riot ID and rank, their focus goal, their last game, the patch's changes to the champions they play, and their recent games. A Play button joins the queue through the client, as the client's own button does. While the search runs the player can turn on Auto-accept for that one search. [screenshot]
-2. **Champion select.** Crit follows the picks and bans the client shows. It opens the build for the player's champion and lane, with alternatives, and imports runes, summoner spells and an item set when the player clicks. It suggests picks from the player's own champions and bans for their lane, each with the win rate behind it. The player can arm the champion they show as their ban or their pick, and Crit locks it in once when that turn comes. [screenshot]
-3. **Loading.** The player's champion and both teams as champion select left them. Once the game names the players, the rank of each visible player. [screenshot]
-4. **In game.** Six small overlay windows over the game, each read in a glance: the player's gold and CS against the usual for their champion, their level and CS beside the lane opponent's, a jungler's first clear, an enemy's power spike, the build path with finished items checked off and the next skill, and a recap while dead. The app's own window, on a second monitor, is a live screen of the player's numbers, a timeline of the kill feed's lines that involve them, and their build. [screenshot]
-5. **After the game.** The result, both teams' scoreboard, how the focus goal went, the badges the game earned, and the review: each death explained, the one thing to work on, a note for the next time against that lane opponent. [screenshot]
-6. **Between games.** Champions (the tier list by role and rank, and each champion's page), the player's profile (every game with its review), Insights, Groups (the people the player keeps queueing with), patch notes, and any player's profile by Riot ID.
+1. **Home.** Crit reads who is signed in to the League client and shows their Riot ID and rank, their focus goal, their last game, the patch's changes to the champions they play, and their recent games. A Play button joins the queue through the client, as the client's own button does. While the search runs the player can turn on Auto-accept for that one search. ([picture](screenshots/home.webp))
+2. **Champion select.** Crit follows the picks and bans the client shows. It opens the build for the player's champion and lane, with alternatives, and imports runes, summoner spells and an item set when the player clicks. It suggests picks from the player's own champions and bans for their lane, each with the win rate behind it. The player can arm the champion they show as their ban or their pick, and Crit locks it in once when that turn comes. ([picture](screenshots/draft.webp), [the draft panels](screenshots/draft-read.webp))
+3. **Loading.** The player's champion and both teams as champion select left them. Once the game names the players, the rank of each visible player.
+4. **In game.** Six small overlay windows over the game, each read in a glance: the player's gold and CS against the usual for their champion, their level and CS beside the lane opponent's, a jungler's first clear, an enemy's power spike, the build path with finished items checked off and the next skill, and a recap while dead. The app's own window, on a second monitor, is a live screen of the player's numbers, a timeline of the kill feed's lines that involve them, and their build. ([overlay](screenshots/overlay.webp), [up close](screenshots/overlay-close.webp), [while dead](screenshots/overlay-death.webp), [live screen](screenshots/live.webp))
+5. **After the game.** The result, both teams' scoreboard, how the focus goal went, the badges the game earned, and the review: each death explained, the one thing to work on, a note for the next time against that lane opponent. ([review](screenshots/review.webp), [how the game went](screenshots/story.webp))
+6. **Between games.** Champions (the tier list by role and rank, and each champion's page), the player's profile (every game with its review), Insights, Groups (the people the player keeps queueing with), patch notes, and any player's profile by Riot ID. ([tier list](screenshots/tier-list.webp), [champion](screenshots/champion.webp), [Insights](screenshots/insights.webp), [Groups](screenshots/groups.webp), [profile](screenshots/profile.webp), [patch notes](screenshots/patch.webp))
 
-[A link to a two-minute video of one game, from Home to the review.]
+The pictures are taken from the app running on made-up data, so no other player's name is in them.
 
 ## 4. Not in this application
 
@@ -52,7 +52,7 @@ Four features are built but shut in the app behind an Under construction screen.
 
 ## 5. Features in this application
 
-**Champions.** A tier list by role and rank with win, pick and ban rates, from ranked solo games (queue 420) of the current patch. Champion pages: abilities from Data Dragon; the most played build and its alternatives with runes, spells and skill order, each with its own win rate; the champion's win rate by game length; the player's own games on the champion, with their CS a minute beside the usual. ARAM games (queue 450) are aggregated the same way into a table of their own, with no roles: a champion's win rate and most played build in ARAM, shown in ARAM's champion select and games only.
+**Champions.** A tier list by role and rank with win, pick and ban rates, from ranked solo games (queue 420) of the current patch. Champion pages: abilities from Data Dragon; the most played build and its alternatives with runes, spells and skill order, each with its own win rate; the champion's win rate by game length; the player's own games on the champion, with their CS a minute beside the usual and their win rate on it by day or week. ARAM games (queue 450) are aggregated the same way into a table of their own, with no roles: a champion's win rate and most played build in ARAM, shown in ARAM's champion select and games only.
 
 **Champion select.** The picks and bans the client already shows. Rune, spell and item-set import, each on a click, never without one, from the main build or an alternative the player picks. Up to five picks, the player's own champions by their own record first and then the lane's strongest, and up to five bans for their lane, each with its win rate. Three panels of aggregate data about the draft: the win rate of each team's champions in games of each length this patch; how each team's damage splits into physical, magic and true; and the player's champion read against the draft, its win rate against each enemy shown and with each teammate shown. They state what past games show, never a chance of winning this game. Beside them, the player's own record against the likely lane opponent. Allies' names, which ranked hides, are never read or looked up.
 
@@ -150,7 +150,7 @@ Duels, which are not in this application, would add `/lol-lobby/v2/lobby/invitat
 | Rule | How Crit meets it |
 |---|---|
 | No unfair advantage; nothing a player could not learn in regular play | The overlay and live screen show the player's own numbers, pre-game static data, and what the Tab scoreboard and kill feed show. No enemy gold, positions, cooldowns or ultimate timers. Questions 10 to 12 ask about the three places Crit repeats or combines visible data |
-| Do not dictate decisions | Builds show alternatives; picks and bans come in threes with their numbers; nothing is imported, queued, accepted or locked in without a click. Auto-accept, auto-ban and auto-pick are each turned on by the player, the accept for one search and the ban and the pick for one use on a champion the player chose, and each is off again when a new search or champion select starts (question 15) |
+| Do not dictate decisions | Builds show alternatives; picks and bans come as up to five, each with its numbers; nothing is imported, queued, accepted or locked in without a click. Auto-accept, auto-ban and auto-pick are each turned on by the player, the accept for one search and the ban and the pick for one use on a champion the player chose, and each is off again when a new search or champion select starts (question 15) |
 | No alternative to the ranked ladder; no MMR or Elo | Only league-v4's official ranks. The duel ladder Crit was first built with is gone; duels are ranked only inside a monthly tournament (question 14) |
 | Do not de-anonymize or analyze hidden players | Ranked allies in champion select are never read. Loading-screen lookups use only names the game shows |
 | No Arena or Augment win rates | None |
@@ -163,9 +163,9 @@ Duels, which are not in this application, would add `/lol-lobby/v2/lobby/invitat
 
 ## 9. Working prototype
 
-- **Install:** the latest installer from [Releases](https://github.com/aledecicco/crit/releases). [It is not code-signed yet, so Windows SmartScreen asks before it runs; signing through SignPath Foundation is in progress.]
+- **Install:** the latest installer from [Releases](https://github.com/aledecicco/crit/releases). It is not code-signed yet, so Windows SmartScreen asks before it runs.
 - **What a reviewer sees:** every feature of section 5 that reads the League client or the game works as described. Stats, builds and profiles show made-up numbers, because the server is not hosted until there is a key to host it with.
-- **With real numbers:** [a hosted test server's address, once there is one], or "Run Crit with your development key" in CONTRIBUTING.md, which runs the server on the reviewer's own PC.
+- **With real numbers:** "Run Crit with your development key" in CONTRIBUTING.md, which runs the server on the reviewer's own PC.
 - **Tests:** unit and component tests at 90% line coverage in Rust and 95% in the interface, and end-to-end tests against a Windows build run on every pull request.
 
 ## 10. Questions for Riot
@@ -192,9 +192,9 @@ The standard production limits are enough. Covering a patch on one region at aro
 
 ## 12. Before you submit
 
-- [ ] The website is live and section 1 links to it
-- [ ] The privacy policy is live and section 7 links to it
-- [ ] Screenshots are in section 3, with other players' names cropped or blurred, and the video is linked
+- [x] The website is live and section 1 links to it
+- [x] The privacy policy is live and section 7 links to it
+- [x] Pictures are in section 3
 - [ ] The release on GitHub is the one this page describes
-- [ ] Region and contact are filled in
-- [ ] Every bracket on this page is gone
+- [x] Region and contact are filled in
+- [x] Every bracket on this page is gone

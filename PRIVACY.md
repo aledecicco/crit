@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last updated: December 11, 2026. Draft: the owner reads and approves this before it is published.*
+*Last updated: January 1, 2027.*
 
 The privacy of your data, and it is your data, not ours, is a big deal to us. In this policy, we lay out: what data we collect and why; how your data is handled; and your rights with respect to your data. We promise we never sell your data: never have, never will.
 
@@ -88,7 +88,7 @@ We strive to apply the same data rights to everyone, regardless of their locatio
 - **Right to not Be Subject to Automated Decision-Making.** You have the right to object to and prevent any decision that could have a legal or similarly significant effect on you from being made solely based on automated processes. Crit makes no such decisions.
 - **Right to Non-Discrimination.** Crit is free for everyone, and exercising your data privacy rights changes nothing about how you can use it.
 
-Everything on your computer is yours to read and delete: deleting Crit's two folders removes it all. For what the Crit server holds, in some cases we need to take reasonable steps to verify your identity before responding to a request. If you have questions about exercising these rights or need assistance, please contact us at [contact email].
+Everything on your computer is yours to read and delete: deleting Crit's two folders removes it all. For what the Crit server holds, in some cases we need to take reasonable steps to verify your identity before responding to a request. If you have questions about exercising these rights or need assistance, please contact us at alejandrodecicco99@gmail.com.
 
 You also have the right to lodge a complaint with a supervisory authority. If you are in the EU or UK, you can contact your data protection authority to file a complaint or learn more about local privacy laws.
 
@@ -104,13 +104,13 @@ We keep your information for the time necessary for the purposes for which it is
 
 ## Location of site and data
 
-[Where the Crit server is hosted, once it is.] If you are located elsewhere, please be aware that any information you provide to the Crit server will be transferred to and stored there.
+The Crit server is not running yet. When it is, it will be hosted in the United States. If you are located elsewhere, please be aware that any information you provide to the Crit server will be transferred to and stored there.
 
 ## Changes and questions
 
 We may update this policy as needed to comply with relevant regulations and reflect any new practices. You can view a history of the changes to our policies [on GitHub](https://github.com/aledecicco/crit/commits/main/PRIVACY.md). Whenever we make a significant change to our policies, we will refresh the date at the top of this page.
 
-Have any questions, comments, or concerns about this privacy policy, your data, or your rights with respect to your information? Please get in touch by emailing us at [contact email] and we'll be happy to try to answer them!
+Have any questions, comments, or concerns about this privacy policy, your data, or your rights with respect to your information? Please get in touch by emailing us at alejandrodecicco99@gmail.com and we'll be happy to try to answer them!
 
 Adapted from the [Basecamp open-source policies](https://github.com/basecamp/policies) / [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
