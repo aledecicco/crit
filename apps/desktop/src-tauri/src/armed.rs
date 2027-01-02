@@ -105,6 +105,10 @@ impl Armed {
                 Turn::Gone => *armed = None,
             }
         }
+        // A ban being locked needs no showing first.
+        if due.iter().any(|(kind, _)| *kind == Action::Ban) {
+            self.owed_ban = None;
+        }
         due
     }
 }
@@ -232,6 +236,18 @@ mod tests {
         assert_eq!(armed.on_ban_turn(&select), Some(yasuo));
         assert_eq!(armed.on_ban_turn(&select), None, "once");
         assert_eq!(armed.shown_ban, Some(yasuo));
+    }
+
+    #[test]
+    fn a_ban_locked_for_the_player_is_not_shown_first() {
+        let yasuo = ChampionId(157);
+        let mut armed = Armed::default();
+        armed.show(Action::Ban, yasuo);
+        armed.arm(Action::Ban, Some(yasuo));
+        let mut select = draft();
+        select.allies[0].acting = Some(Action::Ban);
+        assert_eq!(armed.on_select(Some(&select)), [(Action::Ban, yasuo)]);
+        assert_eq!(armed.on_ban_turn(&select), None);
     }
 
     #[test]

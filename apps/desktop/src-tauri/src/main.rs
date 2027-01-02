@@ -764,6 +764,54 @@ impl GameLog {
         Ok(true)
     }
 
+    /// Records from the client's match history the signed-in player's games that were not followed
+    /// as they were played, as when Crit was closed: the ones since their earliest recorded game,
+    /// so none from before Crit was theirs. Skips the games in `asked` and adds the ones it asks
+    /// about. Saves what it recorded, even when the client stops answering partway. Returns how
+    /// many it recorded.
+    async fn record_unseen(&self, state: &AppState, rest: &Rest, asked: &mut HashSet<u64>) -> Result<usize, Error> {
+        let Some(player) = lcu::identity::me(rest).await? else { return Ok(0) };
+        let Some(since) = self.history().of(Some(&player.puuid)).map(|g| g.ended_at).min() else { return Ok(0) };
+        let list = lcu::match_history::latest(rest).await?;
+        let wanted: Vec<u64> = lcu::match_history::listed_ends(&list)
+            .into_iter()
+            .filter(|(id, ended_at)| *ended_at > since && !asked.contains(id) && !self.history().has(*id))
+            .map(|(id, _)| id)
+            .collect();
+        if wanted.is_empty() {
+            return Ok(0);
+        }
+        let catalog = state.catalog().await?;
+        let slug = |id| catalog.champions.iter().find(|c| c.id == id).map(|c| c.slug.clone());
+        let mut recorded = 0;
+        let mut outcome = Ok(());
+        for game_id in wanted {
+            let told = async {
+                let Some(game) = lcu::match_history::game(rest, game_id).await? else { return Ok(None) };
+                let minutes = lcu::match_history::timeline(rest, game_id).await?;
+                Ok::<_, Error>(lcu::match_history::unseen(&game, minutes.as_ref(), &player.puuid))
+            };
+            match told.await {
+                Ok(game) => {
+                    asked.insert(game_id);
+                    let record = game.and_then(|game| history::GameRecord::unseen(game, Some(player.clone()), slug));
+                    if record.is_some_and(|record| self.history().record_unseen(record)) {
+                        tracing::info!("games: recorded a game that was not followed, from the match history");
+                        recorded += 1;
+                    }
+                }
+                Err(e) => {
+                    outcome = Err(e);
+                    break;
+                }
+            }
+        }
+        if recorded > 0 {
+            self.history().save(&self.path)?;
+        }
+        outcome.map(|()| recorded)
+    }
+
     /// Fills in from the client's match history the scoreboard of each recorded game that wants
     /// one, newest first, skipping the games in `asked` and adding the ones it asks about. Saves
     /// what it filled, even when the client stops answering partway. Returns how many it filled.
@@ -923,20 +971,25 @@ async fn fill_scoreboard_soon(
     Ok(false)
 }
 
-/// Once the client runs, fills in from its match history the scoreboards of recorded games that
-/// have none, or only the live game's, and the gold between the teams of the newest that have
-/// none: once a session, once the client has answered for each.
+/// Once the client runs, records from its match history the player's games that were not
+/// followed, then fills in the scoreboards of recorded games that have none, or only the live
+/// game's, and the gold between the teams of the newest that have none: once a session, once the
+/// client has answered for each.
 async fn backfill_scoreboards(handle: tauri::AppHandle) {
-    let (mut asked, mut asked_gold) = (HashSet::new(), HashSet::new());
+    let (mut asked_unseen, mut asked, mut asked_gold) = (HashSet::new(), HashSet::new(), HashSet::new());
     loop {
         if let Ok(rest) = client_rest().await {
             let (log, state) = (handle.state::<GameLog>(), handle.state::<AppState>());
+            let unseen = log.record_unseen(&state, &rest, &mut asked_unseen).await;
+            if let Err(e) = &unseen {
+                tracing::warn!("games: could not look for games that were not followed: {e}");
+            }
             let filled = log.fill_scoreboards(&state, &rest, &mut asked).await;
             let gold = log.fill_gold(&state, &rest, &mut asked_gold).await;
-            if filled.as_ref().is_ok_and(|&n| n > 0) || gold.as_ref().is_ok_and(|&n| n > 0) {
+            if [&unseen, &filled, &gold].iter().any(|n| n.as_ref().is_ok_and(|&n| n > 0)) {
                 let _ = handle.emit_to("main", "games", ());
             }
-            if filled.is_ok() && gold.is_ok() {
+            if unseen.is_ok() && filled.is_ok() && gold.is_ok() {
                 return;
             }
         }
@@ -2637,6 +2690,84 @@ mod tests {
 
         let gone = Rest::new("http://127.0.0.1:9".into(), "Basic x".into()).unwrap();
         assert!(log.fill_gold(&state, &gone, &mut HashSet::new()).await.is_err(), "the client went away");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn games_that_were_not_followed_are_recorded_from_the_client_match_history() {
+        use wiremock::matchers::path;
+        use wiremock::{Mock, ResponseTemplate};
+
+        let dir = std::env::temp_dir().join(format!("crit-app-unseen-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (state, _server) = state_with_ahri().await;
+        let (lcu, rest) = match_history().await;
+        Mock::given(path("/lol-summoner/v1/current-summoner"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({ "puuid": "puuid-me" })))
+            .mount(&lcu)
+            .await;
+        Mock::given(path("/lol-platform-config/v1/namespaces/LoginDataPacket/platformId"))
+            .respond_with(ResponseTemplate::new(200).set_body_json("EUW1"))
+            .mount(&lcu)
+            .await;
+        let listed = |game_id: u64, created: i64| serde_json::json!({ "gameId": game_id, "gameCreation": created, "gameDuration": 1_800 });
+        // Game 42 is recorded, 49 ended before the player's first recorded game, 50 was missed.
+        Mock::given(path("/lol-match-history/v1/products/lol/current-summoner/matches"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "games": { "games": [listed(50, 10_000_000), listed(42, 3_200_000), listed(49, 1_000)] }
+            })))
+            .mount(&lcu)
+            .await;
+        let player = |id: u32, team: u16, champion: u32| {
+            serde_json::json!({
+                "participantId": id, "teamId": team, "championId": champion,
+                "stats": { "win": team == 100, "champLevel": 16, "kills": 5, "deaths": 2, "assists": 9,
+                    "totalMinionsKilled": 190, "neutralMinionsKilled": 8 },
+                "timeline": { "lane": "MIDDLE", "role": "SOLO" }
+            })
+        };
+        Mock::given(path(lcu::match_history::uri(50)))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "gameId": 50, "gameCreation": 10_000_000, "gameDuration": 1_800, "queueId": 420, "mapId": 11,
+                "gameType": "MATCHED_GAME", "gameVersion": "16.24.846.9498",
+                "participants": [player(1, 100, 103), player(2, 200, 62)],
+                "participantIdentities": [
+                    { "participantId": 1, "player": { "puuid": "puuid-me", "gameName": "Me", "tagLine": "EUW" } },
+                    { "participantId": 2, "player": { "puuid": "puuid-someone", "gameName": "Someone", "tagLine": "EUW" } }
+                ]
+            })))
+            .mount(&lcu)
+            .await;
+
+        let log = GameLog::open(history::history_path(&dir));
+        let mut asked = HashSet::new();
+        assert_eq!(log.record_unseen(&state, &rest, &mut asked).await.unwrap(), 0, "no game of theirs recorded yet");
+        assert!(log.history().games.is_empty() && asked.is_empty());
+
+        let me = lcu::identity::Identity { puuid: "puuid-me".into(), region: Region::Euw1 };
+        log.history().record(history::GameRecord {
+            ended_at: 5_000_000,
+            player: Some(me.clone()),
+            ..history::tests::played(20, 7)
+        });
+        assert_eq!(log.record_unseen(&state, &rest, &mut asked).await.unwrap(), 1);
+        assert_eq!(asked, HashSet::from([50]), "only the game that was missed is asked about");
+        assert_eq!(log.record_unseen(&state, &rest, &mut asked).await.unwrap(), 0, "nothing asked again");
+
+        let games = GameLog::open(history::history_path(&dir)).history().games.clone();
+        assert_eq!(games.iter().map(|g| g.game_id).collect::<Vec<_>>(), [Some(42), Some(50)], "kept and saved");
+        let missed = &games[1];
+        assert_eq!(
+            (missed.champion.as_str(), missed.opponent.as_deref(), missed.won, missed.ended_at, missed.seconds),
+            ("Ahri", Some("MonkeyKing"), Some(true), 11_800_000, 1_800),
+        );
+        assert_eq!((missed.patch.as_deref(), missed.player.as_ref()), (Some("16.24"), Some(&me)));
+        assert!(missed.wants_scoreboard(), "its scoreboard is filled in like any recorded game's");
+        log.fill_scoreboards(&state, &rest, &mut HashSet::new()).await.unwrap();
+        assert!(log.history().games[1].teams.is_some());
+
+        let gone = Rest::new("http://127.0.0.1:9".into(), "Basic x".into()).unwrap();
+        assert!(log.record_unseen(&state, &gone, &mut HashSet::new()).await.is_err(), "the client went away");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

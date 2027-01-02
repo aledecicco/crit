@@ -8,7 +8,7 @@
 
 use std::cmp::Reverse;
 
-use crit_types::{ChampionId, MatchSummary, Region, RiotId, Role, TeamKill};
+use crit_types::{ChampionId, GameMode, MatchSummary, Region, RiotId, Role, TeamKill};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -362,6 +362,14 @@ struct RawPosition {
 struct RawParticipantFrame {
     participant_id: u32,
     total_gold: i32,
+    #[serde(default)]
+    current_gold: i32,
+    #[serde(default)]
+    level: u8,
+    #[serde(default)]
+    minions_killed: u32,
+    #[serde(default)]
+    jungle_minions_killed: u32,
 }
 
 /// The player's team's gold minus the enemy's at each minute of `game`, then at its end, from the
@@ -688,6 +696,165 @@ fn role(timeline: &RawTimeline) -> Option<Role> {
     }
 }
 
+/// The id of each game in a list the client answered, with when it ended in Unix milliseconds,
+/// as its start and its length tell.
+#[must_use]
+pub fn listed_ends(list: &Value) -> Vec<(u64, i64)> {
+    let Ok(list) = RawList::deserialize(list) else { return Vec::new() };
+    let listed = |g: &Value| {
+        let seconds = g.get("gameDuration")?.as_i64()?;
+        Some((g.get("gameId")?.as_u64()?, g.get("gameCreation")?.as_i64()? + seconds * 1000))
+    };
+    list.games.games.iter().filter_map(listed).collect()
+}
+
+/// Shorter games are remakes.
+const SHORTEST_GAME: u32 = 5 * 60;
+/// A minute of a game, in the milliseconds its record counts in.
+const MINUTE: u64 = 60_000;
+
+/// One of the player's deaths as Riot's record of a game tells it. Their level and gold, and the
+/// killer's level, are as they stood at the minute before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnseenDeath {
+    /// Seconds since the game started.
+    pub at: u32,
+    /// `None` for a turret, minion or monster.
+    pub killer: Option<ChampionId>,
+    pub killer_level: Option<u8>,
+    pub level: u8,
+    /// The enemy champions credited, the killer first.
+    pub by: Vec<ChampionId>,
+    pub unspent_gold: u32,
+    /// The killer's kills and deaths, this kill counted.
+    pub killer_score: Option<(u16, u32)>,
+}
+
+/// A game the player was in as the client's match history alone tells it, for one that was not
+/// followed as it was played.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unseen {
+    pub game_id: u64,
+    /// Unix time in milliseconds.
+    pub ended_at: i64,
+    pub seconds: u32,
+    pub mode: GameMode,
+    /// The patch, as `16.24`.
+    pub patch: Option<String>,
+    pub champion: ChampionId,
+    pub role: Option<Role>,
+    /// The enemy in the player's role.
+    pub opponent: Option<ChampionId>,
+    pub won: bool,
+    /// The player's CS by the end of each minute, from minute 1. Empty without the game's minutes.
+    pub cs: Vec<u32>,
+    /// Empty without the game's minutes.
+    pub deaths: Vec<UnseenDeath>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawUnseen {
+    game_id: u64,
+    game_creation: i64,
+    game_duration: u32,
+    #[serde(default)]
+    queue_id: i64,
+    #[serde(default)]
+    map_id: u16,
+    #[serde(default)]
+    game_mode: String,
+    #[serde(default)]
+    game_type: String,
+    #[serde(default)]
+    game_version: String,
+    participants: Vec<RawParticipant>,
+    #[serde(default)]
+    participant_identities: Vec<RawIdentity>,
+}
+
+/// How participant `id` stood at a minute of a game.
+fn stood(frame: &RawFrame, id: u32) -> Option<&RawParticipantFrame> {
+    frame.participant_frames.values().find(|p| p.participant_id == id)
+}
+
+/// The game `game`, as the client's match history answers one, from the side of the player
+/// `puuid`, with their CS and deaths from its `minutes` when the history has them. `None` for a
+/// custom game, a remake, a game of another shape, or one the player is not named in.
+#[must_use]
+pub fn unseen(game: &Value, minutes: Option<&Value>, puuid: &str) -> Option<Unseen> {
+    let raw = RawUnseen::deserialize(game).ok()?;
+    if raw.game_type == "CUSTOM_GAME" || puuid.is_empty() || raw.game_duration < SHORTEST_GAME {
+        return None;
+    }
+    let named = raw.participant_identities.iter().find(|i| i.player.puuid == puuid)?;
+    let mine = raw.participants.iter().find(|p| p.participant_id == named.participant_id)?;
+    if mine.stats.game_ended_in_early_surrender {
+        return None;
+    }
+    let lane = if raw.map_id == SUMMONERS_RIFT { role(&mine.timeline) } else { None };
+    let opponent = lane.and_then(|lane| {
+        raw.participants.iter().find(|p| p.team_id != mine.team_id && role(&p.timeline) == Some(lane))
+    });
+    let champion =
+        |id: u32| raw.participants.iter().find(|p| p.participant_id == id).map(|p| ChampionId(p.champion_id));
+    let frames = minutes.and_then(|m| RawMinutes::deserialize(m).ok()).map_or_default(|m| m.frames);
+
+    // The last frame is the game's end, wherever in a minute it fell.
+    let cs = frames
+        .iter()
+        .enumerate()
+        .skip(1)
+        .take_while(|(i, frame)| frame.timestamp.abs_diff(*i as u64 * MINUTE) < MINUTE / 2)
+        .map_while(|(_, frame)| stood(frame, mine.participant_id).map(|p| p.minions_killed + p.jungle_minions_killed))
+        .collect();
+
+    let kills = || frames.iter().flat_map(|f| &f.events).filter(|e| e.kind == "CHAMPION_KILL");
+    let deaths = frames
+        .iter()
+        .enumerate()
+        .flat_map(|(i, frame)| frame.events.iter().map(move |event| (i, event)))
+        .filter(|(_, e)| e.kind == "CHAMPION_KILL" && e.victim_id == mine.participant_id)
+        .map(|(i, death)| {
+            let before = &frames[i.saturating_sub(1)];
+            let me = stood(before, mine.participant_id);
+            let killer = Some(death.killer_id).filter(|id| *id != 0);
+            let score = |id: u32| {
+                let until = || kills().filter(|k| k.timestamp <= death.timestamp);
+                let got = u16::try_from(until().filter(|k| k.killer_id == id).count()).unwrap_or(u16::MAX);
+                let lost = u32::try_from(until().filter(|k| k.victim_id == id).count()).unwrap_or(u32::MAX);
+                (got, lost)
+            };
+            UnseenDeath {
+                at: u32::try_from(death.timestamp / 1000).unwrap_or(u32::MAX),
+                killer: killer.and_then(champion),
+                killer_level: killer.and_then(|id| stood(before, id)).map(|p| p.level),
+                level: me.map_or(1, |p| p.level),
+                by: killer.iter().chain(&death.assisting_participant_ids).filter_map(|id| champion(*id)).collect(),
+                unspent_gold: me.map_or(0, |p| u32::try_from(p.current_gold).unwrap_or(0)),
+                killer_score: killer.map(score),
+            }
+        })
+        .collect();
+
+    let mut version = raw.game_version.split('.');
+    let patch = version.next().filter(|major| !major.is_empty()).zip(version.next()).map(|(a, b)| format!("{a}.{b}"));
+    Some(Unseen {
+        game_id: raw.game_id,
+        ended_at: raw.game_creation + i64::from(raw.game_duration) * 1000,
+        seconds: raw.game_duration,
+        mode: GameMode::of_queue(raw.queue_id)
+            .unwrap_or_else(|| GameMode::of_game(&raw.game_mode, Some(u64::from(raw.map_id)))),
+        patch,
+        champion: ChampionId(mine.champion_id),
+        role: lane,
+        opponent: opponent.map(|p| ChampionId(p.champion_id)),
+        won: mine.stats.win,
+        cs,
+        deaths,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -985,6 +1152,110 @@ mod tests {
             (ChampionId(222), ChampionId(412), "Support")
         );
         assert_eq!(laners(&history(), "puuid-caps"), None, "no enemy played mid");
+    }
+
+    /// A ranked game of 6:40 the player `puuid-jungler` lost on Viego, against Lee Sin.
+    fn unseen_game() -> Value {
+        json!({
+            "gameId": 1_648_731_454_u64, "gameCreation": 1_000_000, "gameDuration": 400, "queueId": 420,
+            "mapId": 11, "gameMode": "CLASSIC", "gameType": "MATCHED_GAME", "gameVersion": "16.24.846.9498",
+            "participants": [
+                participant(1, 100, 234, "JUNGLE", "NONE"),
+                participant(2, 100, 62, "TOP", "SOLO"),
+                participant(6, 200, 64, "JUNGLE", "NONE"),
+                participant(7, 200, 103, "MIDDLE", "SOLO"),
+            ],
+            "participantIdentities": [
+                identity(1, "puuid-jungler", "Jungler"),
+                identity(2, "puuid-top", "Top"),
+                identity(6, "puuid-lee", "Lee"),
+                identity(7, "puuid-ahri", "Ahri"),
+            ]
+        })
+    }
+
+    fn unseen_minutes() -> Value {
+        let stood = |id: u32, level: u8, gold: i32, cs: [u32; 2]| {
+            json!({ "participantId": id, "totalGold": 0, "currentGold": gold, "level": level,
+                "minionsKilled": cs[0], "jungleMinionsKilled": cs[1] })
+        };
+        let kill = |at: u64, killer: u32, victim: u32, assists: &[u32]| {
+            json!({ "type": "CHAMPION_KILL", "timestamp": at, "killerId": killer, "victimId": victim,
+                "assistingParticipantIds": assists })
+        };
+        let frame = |at: u64, mine: Value, lee: Value, events: Vec<Value>| json!({ "timestamp": at, "participantFrames": { "1": mine, "6": lee }, "events": events });
+        json!({ "frames": [
+            frame(0, stood(1, 1, 500, [0, 0]), stood(6, 1, 500, [0, 0]), vec![]),
+            frame(60_005, stood(1, 1, 0, [0, 0]), stood(6, 1, 0, [0, 0]), vec![]),
+            frame(120_011, stood(1, 2, 90, [0, 8]), stood(6, 3, 120, [0, 12]), vec![kill(100_000, 6, 2, &[])]),
+            frame(180_020, stood(1, 3, 310, [2, 16]), stood(6, 4, 40, [0, 20]), vec![kill(150_500, 6, 1, &[7])]),
+            frame(400_000, stood(1, 6, 800, [5, 40]), stood(6, 7, 900, [0, 50]), vec![kill(390_000, 0, 1, &[])]),
+        ] })
+    }
+
+    #[test]
+    fn reads_a_game_that_was_not_followed_from_the_players_side() {
+        let game = unseen(&unseen_game(), Some(&unseen_minutes()), "puuid-jungler").unwrap();
+        assert_eq!(
+            (game.game_id, game.ended_at, game.seconds, game.mode, game.patch.as_deref()),
+            (1_648_731_454, 1_400_000, 400, GameMode::Rift, Some("16.24")),
+        );
+        assert_eq!(
+            (game.champion, game.role, game.opponent, game.won),
+            (ChampionId(234), Some(Role::Jungle), Some(ChampionId(64)), false),
+        );
+        assert_eq!(game.cs, [0, 8, 18], "by the end of each minute; the last frame is the game's end");
+        assert_eq!(
+            game.deaths,
+            [
+                UnseenDeath {
+                    at: 150,
+                    killer: Some(ChampionId(64)),
+                    killer_level: Some(3),
+                    level: 2,
+                    by: vec![ChampionId(64), ChampionId(103)],
+                    unspent_gold: 90,
+                    killer_score: Some((2, 0)),
+                },
+                UnseenDeath {
+                    at: 390,
+                    killer: None,
+                    killer_level: None,
+                    level: 3,
+                    by: vec![],
+                    unspent_gold: 310,
+                    killer_score: None,
+                },
+            ],
+        );
+    }
+
+    #[test]
+    fn an_unseen_game_without_its_minutes_keeps_what_the_game_tells() {
+        let game = unseen(&unseen_game(), None, "puuid-jungler").unwrap();
+        assert_eq!((game.champion, game.seconds, game.cs.len(), game.deaths.len()), (ChampionId(234), 400, 0, 0));
+    }
+
+    #[test]
+    fn a_remake_a_custom_game_and_a_game_of_someone_else_are_not_read_as_unseen() {
+        let with = |key: &str, value: Value| {
+            let mut game = unseen_game();
+            game[key] = value;
+            game
+        };
+        assert!(unseen(&with("gameDuration", json!(200)), None, "puuid-jungler").is_none(), "a remake");
+        assert!(unseen(&with("gameType", json!("CUSTOM_GAME")), None, "puuid-jungler").is_none());
+        assert!(unseen(&unseen_game(), None, "puuid-nobody").is_none());
+        assert!(unseen(&unseen_game(), None, "").is_none());
+    }
+
+    #[test]
+    fn lists_each_game_with_when_it_ended() {
+        let list = json!({ "games": { "games": [
+            { "gameId": 7, "gameCreation": 1_000_000, "gameDuration": 400 },
+            { "gameId": 8 },
+        ] } });
+        assert_eq!(listed_ends(&list), [(7, 1_400_000)]);
     }
 
     #[test]

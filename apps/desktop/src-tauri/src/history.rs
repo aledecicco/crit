@@ -21,6 +21,10 @@ const SHORTEST_GAME: f64 = 5.0 * 60.0;
 const MINUTES: usize = 60;
 /// Games kept on disk, newest last.
 const KEPT: usize = 500;
+/// A game recorded without the client's id is the one the match history files, on the same
+/// champion, when the two ended within this long of each other: the history counts from the
+/// game's creation, before its loading screen.
+const SAME_GAME_MS: i64 = 10 * 60_000;
 /// The player's usual vision score comes from their latest games in the role.
 const USUAL_GAMES: usize = 10;
 /// Games in the role that must reach a moment before their vision score there is the player's usual.
@@ -154,6 +158,64 @@ impl GameRecord {
             Some(player) if !puuid.is_empty() => player.puuid == puuid,
             _ => champion == self.champion,
         }
+    }
+
+    /// A game Crit did not see played, as the client's match history tells it: the player's
+    /// champion, result, CS by the minute and deaths. Its scoreboard, gold and kills are filled in
+    /// from the same history like any recorded game's; what only the running game shows, as the
+    /// vision score by the minute and the first clear, it never has. `None` when `slug` does not
+    /// know the player's champion.
+    #[must_use]
+    pub fn unseen(
+        game: lcu::match_history::Unseen,
+        player: Option<Identity>,
+        slug: impl Fn(crit_types::ChampionId) -> Option<String>,
+    ) -> Option<Self> {
+        let deaths = game
+            .deaths
+            .into_iter()
+            .map(|death| Death {
+                at: death.at,
+                killer: death.killer.and_then(&slug),
+                killer_level: death.killer_level,
+                level: death.level,
+                enemies: u8::try_from(death.by.len()).unwrap_or(u8::MAX),
+                unspent_gold: death.unspent_gold,
+                by: death.by.into_iter().filter_map(&slug).collect(),
+                killer_score: death.killer_score,
+                allies_dead: 0,
+                armor: None,
+                magic_resist: None,
+            })
+            .collect();
+        Some(Self {
+            ended_at: game.ended_at,
+            game_id: Some(game.game_id),
+            champion: slug(game.champion)?,
+            skin: None,
+            role: game.role,
+            mode: game.mode,
+            opponent: game.opponent.and_then(&slug),
+            won: Some(game.won),
+            seconds: game.seconds,
+            cs: game.cs.into_iter().take(MINUTES).collect(),
+            vision: Vec::new(),
+            deaths,
+            note: None,
+            patch: game.patch,
+            first_clear: Vec::new(),
+            player,
+            teams: None,
+            kills: None,
+            feed: None,
+            team_kills: None,
+            aces: None,
+            gold_lead: None,
+            cast: None,
+            taken: None,
+            badges: None,
+            goal: None,
+        })
     }
 
     /// Takes the result from the kept scoreboard, when the game's end was not seen and the
@@ -401,6 +463,30 @@ impl History {
         self.games.drain(..excess);
     }
 
+    /// Whether the game with the client's id `game_id` is kept.
+    #[must_use]
+    pub fn has(&self, game_id: u64) -> bool {
+        self.games.iter().any(|g| g.game_id == Some(game_id))
+    }
+
+    /// Keeps a game that was not followed as it was played, in its place by when it ended.
+    /// `false` when the game is already kept: under its id, or without one, as a game on the same
+    /// champion that ended around then, recorded while the client could not name it.
+    pub fn record_unseen(&mut self, game: GameRecord) -> bool {
+        let same = |g: &GameRecord| match g.game_id {
+            Some(id) => Some(id) == game.game_id,
+            None => g.champion == game.champion && (g.ended_at - game.ended_at).abs() < SAME_GAME_MS,
+        };
+        if self.games.iter().any(same) {
+            return false;
+        }
+        let at = self.games.partition_point(|g| g.ended_at <= game.ended_at);
+        self.games.insert(at, game);
+        let excess = self.games.len().saturating_sub(KEPT);
+        self.games.drain(..excess);
+        true
+    }
+
     /// Keeps `teams` on the latest game with the client's id `game_id`, in place of any it had,
     /// and the result they tell when the game's end was not seen.
     /// `false` when no such game is kept.
@@ -618,6 +704,89 @@ pub mod tests {
         last.won = Some(true);
         tape.update(&last);
         tape.finish(Ended { at: 1_000, game_id: Some(42), patch: Some("16.23".into()), ..Ended::default() }).unwrap()
+    }
+
+    fn unseen_game(game_id: u64, ended_at: i64) -> lcu::match_history::Unseen {
+        lcu::match_history::Unseen {
+            game_id,
+            ended_at,
+            seconds: 1_800,
+            mode: GameMode::Rift,
+            patch: Some("16.24".into()),
+            champion: crit_types::ChampionId(234),
+            role: Some(Role::Jungle),
+            opponent: Some(crit_types::ChampionId(64)),
+            won: false,
+            cs: (1..=80).collect(),
+            deaths: vec![lcu::match_history::UnseenDeath {
+                at: 150,
+                killer: Some(crit_types::ChampionId(64)),
+                killer_level: Some(3),
+                level: 2,
+                by: vec![crit_types::ChampionId(64), crit_types::ChampionId(103)],
+                unspent_gold: 90,
+                killer_score: Some((2, 0)),
+            }],
+        }
+    }
+
+    fn slug(id: crit_types::ChampionId) -> Option<String> {
+        let name = match id.0 {
+            234 => "Viego",
+            64 => "LeeSin",
+            103 => "Ahri",
+            _ => return None,
+        };
+        Some(name.to_owned())
+    }
+
+    #[test]
+    fn a_game_that_was_not_followed_is_kept_as_the_match_history_tells_it() {
+        let game = GameRecord::unseen(unseen_game(7, 5_000), None, slug).unwrap();
+        assert_eq!(
+            (game.game_id, game.champion.as_str(), game.opponent.as_deref(), game.won, game.seconds),
+            (Some(7), "Viego", Some("LeeSin"), Some(false), 1_800),
+        );
+        assert_eq!((game.cs.len(), game.cs[0], game.patch.as_deref()), (MINUTES, 1, Some("16.24")));
+        assert_eq!(
+            game.deaths,
+            [Death {
+                at: 150,
+                killer: Some("LeeSin".into()),
+                killer_level: Some(3),
+                level: 2,
+                enemies: 2,
+                unspent_gold: 90,
+                by: vec!["LeeSin".into(), "Ahri".into()],
+                killer_score: Some((2, 0)),
+                allies_dead: 0,
+                armor: None,
+                magic_resist: None,
+            }],
+        );
+        assert!(game.wants_scoreboard() && game.wants_gold(), "the rest is filled in from the same history");
+        let unknown = lcu::match_history::Unseen { champion: crit_types::ChampionId(1), ..unseen_game(7, 5_000) };
+        assert!(GameRecord::unseen(unknown, None, slug).is_none());
+    }
+
+    #[test]
+    fn an_unseen_game_is_kept_once_in_its_place_by_when_it_ended() {
+        let at = |ended_at| GameRecord { ended_at, game_id: Some(u64::try_from(ended_at).unwrap()), ..played(20, 7) };
+        let mut history = History { games: vec![at(1_000), at(9_000)] };
+        let missed = || GameRecord::unseen(unseen_game(7, 5_000), None, slug).unwrap();
+        assert!(history.record_unseen(missed()));
+        assert_eq!(history.games.iter().map(|g| g.ended_at).collect::<Vec<_>>(), [1_000, 5_000, 9_000]);
+        assert!(history.has(7));
+        assert!(!history.record_unseen(missed()), "already kept under its id");
+
+        // The same game, recorded while the client could not name it.
+        let unnamed =
+            GameRecord { champion: "Viego".into(), game_id: None, ended_at: 5_000 + 120_000, ..played(20, 7) };
+        let mut history = History { games: vec![unnamed] };
+        assert!(!history.record_unseen(missed()));
+        let other = GameRecord { champion: "Ahri".into(), game_id: None, ended_at: 5_000 + 120_000, ..played(20, 7) };
+        let mut history = History { games: vec![other] };
+        assert!(history.record_unseen(missed()), "another champion is another game");
     }
 
     #[test]
