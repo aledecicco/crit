@@ -1,18 +1,26 @@
 # Ready for Riot: what is left
 
-What stands between Crit as it is on 2026-12-11 and a production key application Riot is likely to approve. Checked against Riot's [general policies](https://developer.riotgames.com/policies/general) (updated 2025-05-29), the [League of Legends docs](https://developer.riotgames.com/docs/lol) and the [Developer Portal docs](https://developer.riotgames.com/docs/portal), read on 2026-12-11.
+What stands between Crit as it is on 2026-12-31 (v0.29.2) and a production key application Riot is likely to approve. Checked against Riot's [general policies](https://developer.riotgames.com/policies/general) (updated 2025-05-29), the [API terms](https://developer.riotgames.com/terms), the [League of Legends docs](https://developer.riotgames.com/docs/lol), the [Developer Portal docs](https://developer.riotgames.com/docs/portal) and Riot's [December 2026 developer update](https://developer.riotgames.com/devrel-update-december-2026.html), read on 2026-12-30.
 
 Riot judges two things: whether the use case is approved, and whether the developer shows they will deliver it. The lists below are ordered by how much each item threatens one of the two.
 
+## 0. Why now, and why our own key
+
+- **There is no other source.** Riot's terms forbid a key holder from selling or passing on API access or its data, and the policies ask products to ingest from Riot's supported services. The stats APIs on sale are scrapers of other sites, and the esports feeds cover pro games only. Crit's own key and crawler are the only allowed route (looked into on 2026-12-30).
+- **The queue is the long part.** Riot's December 2026 update reports a four-digit backlog of key requests, with some waits over 12 months. Every week before the application goes in is added to that wait, so apply as soon as section 1 is done, and leave polish for the wait.
+- **The rules are moving.** The same update says the policy pages are being refreshed, the endpoints open to development and personal keys are changing, and League's API changes will be explained after a reveal in January 2027. Read the policies again on the day you submit.
+- **A personal key for your own PC.** A personal key needs no verification and does not expire each day, but may not serve the public, open betas included. Registering one now would spare you pasting a new development key every 24 hours.
+
 ## 1. Blockers: fix before you apply
 
-| # | What | Why Riot cares | Who |
+| # | What | Why Riot cares | State |
 |---|---|---|---|
-| 1 | **A website.** Built in `site/`: one page with screenshots, download and the legal notice, plus the privacy policy and terms. It is live at https://aledecicco.github.io/crit/. | The portal docs say an incomplete website makes approval unlikely, and the application must link to a site, prototype or rendering "where it is easy to understand the user flows". | Done. You replace the preview screenshots with real ones when you have them. |
-| 2 | **A privacy policy.** `PRIVACY.md` and `TERMS.md` are adapted from Basecamp's open-source policies (CC BY 4.0), `SECURITY.md` from Tauri's, `CODE_OF_CONDUCT.md` is the Contributor Covenant 2.1, and `CONTRIBUTING.md` follows Nadia Eghbal's template. The facts about Crit in them come from what the code stores. | The server keeps PUUIDs, Riot IDs of signed-in players, and crawled matches. Riot's reviewers and SignPath both look for one. | You read them, fill in the contact address and where the server is hosted, and remove the draft line. Turn on private vulnerability reporting, which SECURITY.md points to. |
-| 3 | **Screenshots and a short video from a real game on Windows.** The application has a placeholder. | Riot must see the user flow: opening Crit, champion select, loading, in game with the overlay, after the game. | You. Record with your own account, and crop or blur other players' names. |
-| 4 | **A release that matches the application.** v0.10.0 has the Under construction gate, the Crit name and logo, the copy pass, tooltips on every hover and the shared loading, error and empty states. | A reviewer who installs Crit should see what the application describes, and nothing half-built. | Claude prepares it; the tag needs your go. |
-| 5 | **A Windows pass on the release build.** Section 4 lists what has never been confirmed on a real client. | "A new app that is fully functional and testable by Riot" is the strongest form of evidence. A demo that breaks is the weakest. | You play one ranked game and one replay with the release build and send `crit.log`. |
+| 1 | **A website.** | The portal docs say an incomplete website makes approval unlikely. | Done. Live at https://aledecicco.github.io/crit/ with the pictures the README uses. |
+| 2 | **A privacy policy.** | The server keeps PUUIDs, Riot IDs of signed-in players, and crawled matches. | Done. Live at `/privacy.html`, approved on 2027-01-01, with the contact address and the server named as hosted in the United States once it runs. Private vulnerability reporting, which `SECURITY.md` points to, is still off on GitHub. |
+| 3 | **Pictures and a short video.** | Riot must see the user flow: opening Crit, champion select, loading, in game with the overlay, after the game. | The application links a picture for every step but the loading screen, all from made-up data. A two-minute video of one game, with other players' names cut or blurred, would add to it and can follow on the product page. |
+| 4 | **A release that matches the application.** | A reviewer who installs Crit should see what the application describes, and nothing half-built. | v0.29.2 matches the application as of this page. Any release after it means reading section 5 of the application again. |
+| 5 | **A Windows pass on the release build.** | "A new app that is fully functional and testable by Riot" is the strongest form of evidence. | You have played on the dev build since 2026-12-12. Strike from section 4 what you have seen work, and play one ranked game and one replay on the installed release for the rest. |
+| 6 | **The form's blanks.** | An application with brackets in it reads as unfinished. | Done. No bracket is left in [riot-application.md](riot-application.md). |
 
 ## 2. Policy risks: decide before you apply
 
@@ -32,13 +40,12 @@ Each of these is something a reviewer could refuse. They are ordered by risk. Th
 | **Low** | **The clock, Level 6 and Your lane** in champion select. | They state aggregate win rates by game length and damage from static data. The clock could be read as a prediction. | The copy says what past games showed and never a chance of winning. Disclosed. |
 | **Low** | **The name.** The app was called Rift: half of Summoner's Rift and of Wild Rift, a registered trademark of an unrelated online game, and a name other League tools already use (Rift Companion, Riftly, RiftStats). | Riot: products "cannot closely resemble Riot's games or products in style or function". Trademark law is its own question. | Renamed to Crit on 2026-12-11. No League tool was found using it. Claude cannot clear a trademark: check the USPTO and EUIPO registers before buying a domain. |
 
-## 3. Done in this pass
+## 3. Done
 
-- **Under construction gate.** Duels, Boards, Sign in with Riot and highlight clips are shut behind one list, `apps/desktop/src/construction.ts`. The two tabs open on an Under construction screen; the parts inside other pages are left out or replaced by one line.
-- **Loading in.** The screen between champion select and the game now holds the game's stage with both teams, in place of two words on an empty panel.
-- **Application doc** rewritten around Riot's two questions, with the user flow, every Riot API, every League client endpoint, data handling, and the features left out of this audit: [riot-application.md](riot-application.md).
-- **README** rewritten for a reviewer and a first-time visitor, and the app's copy tightened.
-- **Logo.** Four options drawn in the current brand, in [brand/concepts](brand/concepts/concepts.png). The rollout to the app icon, header, installer, README and site waits on your pick.
+- **Under construction gate.** Duels, Boards, Sign in with Riot and highlight clips are shut behind one list, `apps/desktop/src/construction.ts`.
+- **Application doc** written around Riot's two questions, with the user flow, every Riot API, every League client endpoint, data handling, and the features left out of this audit: [riot-application.md](riot-application.md). On 2026-12-31 it gained the pictures, five picks and bans in the policy table, and the champion page's win rate over time.
+- **README and site** rebuilt around pictures a suite retakes (`pnpm shots`).
+- **Name, logo and bundle identifier.** Crit, `io.github.aledecicco.crit`.
 
 ## 4. Never confirmed on a Windows client
 
@@ -57,18 +64,18 @@ If any of these fails in your pass, the fix is either a repair or one more line 
 ## 5. Smaller things
 
 - **Code signing.** The installer is unsigned, so Windows SmartScreen warns a reviewer before they see Crit. The plan is SignPath Foundation, which needs its own application and a privacy policy. Say so in the application until it is signed.
-- **Mock stats.** Without the server every number is made up and labelled "Mock stats". That is honest, but tell the reviewer in the application, so they do not read the tier list as real.
-- **Repo page.** The GitHub description, website and topics are empty. They need an owner's hand, or the bot given that permission.
+- **Made-up stats.** Without the server every number is made up, and the app does not say so. The application tells the reviewer in section 9; keep that line until a test server is hosted.
+- **Repo page.** The website is set. The GitHub description and topics are still empty.
 - **PLAN.md is out of date.** It still describes 95% intervals, a removed feature, and a feature table that predates half the app. It now opens with a note that says so and points to PRODUCT.md and the application doc. Delete it once nothing in it is still needed.
 - **Two lines of copy lean past the voice.** Champion select's team tips are imperative ("Ward deeper and move together"), which reads closer to dictating than the rest of Crit, and the one thing shows a range ("usually have 62–78"), which the voice bans. Both are wording decisions with a behaviour change behind them, so they were left for you.
 - **Bundle identifier.** Now `io.github.aledecicco.crit`, which claims no domain that is not yours. A player who had Rift keeps their data: Crit takes over Rift's folders the first time it starts, and its installer removes Rift. Neither has run on Windows yet. Change the identifier before the first Crit release or not at all.
 - **Sign in with Riot** has never run against Riot. It cannot until Riot grants the RSO client, which comes after the production key.
 
-## 6. What Claude needs from you
+## 6. What is yours
 
-1. A logo pick (A to D, or changes).
-2. A yes or no on a GitHub Pages site and a drafted privacy policy.
-3. One game and one replay on the release build, with `crit.log`.
-4. Screenshots or a video for the application.
-5. Decisions on the two high risks above, if you disagree with the recommendation.
-6. Your go for the release that the application will point to.
+1. Turn on private vulnerability reporting on GitHub.
+2. Nothing: the region is LA2, the one you play on, so you can check the stats against your own games. The server goes in the United States, where Riot serves LA2 matches from its Americas route.
+3. The video, if you want one.
+4. One ranked game and one replay on the installed v0.29.2, with `crit.log`.
+5. Decisions on the high and medium risks in section 2, if you disagree with a recommendation.
+6. Submit the form on the Developer Portal. Only you can sign in there.

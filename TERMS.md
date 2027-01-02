@@ -1,6 +1,6 @@
 # Terms of Service
 
-*Last updated: December 11, 2026. Draft: the owner reads and approves this before it is published.*
+*Last updated: January 1, 2027.*
 
 Thank you for using Crit! Because we don't know every one of our users personally, we have to put in place some Terms of Service to help keep the ship afloat.
 
@@ -58,7 +58,7 @@ We mention liability throughout these Terms but to put it all in one section:
 
 In other words: choosing to use our Services does mean you are making a bet on us. If the bet does not work out, that's on you, not us.
 
-If you have a question about any of these Terms, please contact us at [contact email].
+If you have a question about any of these Terms, please contact us at alejandrodecicco99@gmail.com.
 
 Adapted from the [Basecamp open-source policies](https://github.com/basecamp/policies) / [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
