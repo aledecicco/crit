@@ -797,24 +797,24 @@ footer p {
   letter-spacing: var(--track-label);
 }
 /* The session's form as a light on the button's left edge, like a broadcast console's: blue when
-   fresh or warmed up, Paper when steady, rose when cold, tilted or tired. The one block on a side
+   fresh, warmed up or sharp, Paper when steady, rose when cold, tilted, tired or off. The one block on a side
    in the app: the button is a control, not a card, and the light is its state. */
 /* The triangle sits in its own margin: from the light to its edge is as far as from the label to
    the button's end. */
-.play-button:is(.fresh, .warm, .steady, .cold, .tilted, .tired) {
+.play-button:is(.fresh, .warm, .sharp, .steady, .cold, .tilted, .tired, .off) {
   padding-left: 32px;
 }
-.play-button:is(.fresh, .warm, .steady, .cold, .tilted, .tired)::before {
+.play-button:is(.fresh, .warm, .sharp, .steady, .cold, .tilted, .tired, .off)::before {
   content: "";
   position: absolute;
   inset: 0 auto 0 0;
   width: 14px;
   background: var(--text);
 }
-.play-button:is(.fresh, .warm)::before {
+.play-button:is(.fresh, .warm, .sharp)::before {
   background: var(--blue);
 }
-.play-button:is(.cold, .tilted, .tired)::before {
+.play-button:is(.cold, .tilted, .tired, .off)::before {
   background: var(--rose);
 }
 .play-button:hover:not(:disabled) {
@@ -903,13 +903,13 @@ button.third.auto[aria-pressed="true"] > span:last-child {
   align-items: center;
   gap: 6px;
 }
-.session:is(.fresh, .warm) .third .form {
+.session:is(.fresh, .warm, .sharp) .third .form {
   color: var(--blue-ink);
 }
-.session:is(.cold, .tilted, .tired) .third b {
+.session:is(.cold, .tilted, .tired, .off) .third b {
   background: var(--rose);
 }
-.session:is(.cold, .tilted, .tired) .third .form {
+.session:is(.cold, .tilted, .tired, .off) .third .form {
   color: var(--rose);
 }
 /* Which game of the session the next one is: a fact beside the form, never its value. */
@@ -934,7 +934,7 @@ button.third.auto[aria-pressed="true"] > span:last-child {
 .pips li.on {
   background: var(--text);
 }
-.session:is(.cold, .tilted, .tired) .pips li.on {
+.session:is(.cold, .tilted, .tired, .off) .pips li.on {
   background: var(--rose);
 }
 /* Why the form reads as it does, from the player's own games: each reason a smaller lower third

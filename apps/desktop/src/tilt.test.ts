@@ -123,7 +123,10 @@ describe("sessionForm", () => {
     expect(sessionForm(tonight, soonAfter(tonight))).toMatchObject({
       form: "warm",
       played: 1,
-      reasons: [{ label: "Game 2 and later", rate: 1, other: 0, more: true }],
+      reasons: [
+        { label: "Game 2 and later", rate: 1, other: 0, more: true },
+        { label: "After a loss", rate: 1, more: true },
+      ],
     });
   });
 
@@ -150,8 +153,8 @@ describe("sessionForm", () => {
       played: 3,
       losses: 2,
       reasons: [
-        { label: "After a loss", rate: 0, other: 0.5, more: false },
-        { label: "Game 3 and later", rate: 0, other: 0.5, more: false },
+        { label: "After a loss", rate: 0, other: 0.5, against: "otherwise", more: false },
+        { label: "Game 3 and later", rate: 0, other: 0.5, against: "otherwise", more: false },
       ],
     });
   });
@@ -174,6 +177,52 @@ describe("sessionForm", () => {
       form: "tired",
       reasons: [{ label: "Midnight to 5 a.m.", rate: 0, other: 1, more: false }],
     });
+  });
+});
+
+describe("sessionForm and the profile's patterns", () => {
+  /** Ten afternoons and ten evenings, a game in each: the afternoons all one way, the evenings the other. */
+  const days = (afternoonsWon: boolean) =>
+    Array.from({ length: 10 }, (_, d) => [
+      ...session(10 - d, 20, [!afternoonsWon]),
+      ...session(10 - d, 14, [afternoonsWon]),
+    ]).flat();
+  const at = (hour: number) => new Date(2026, 0, 21, hour).getTime();
+
+  test("says so at a time of day the player wins more in", () => {
+    expect(sessionForm(days(true), at(14))).toMatchObject({
+      form: "fresh",
+      reasons: [{ label: "Afternoons (12–18)", rate: 1, other: 0, against: "other times", more: true }],
+    });
+  });
+
+  test("is off at a time of day the player wins less in", () => {
+    expect(sessionForm(days(true), at(20))).toMatchObject({
+      form: "off",
+      reasons: [{ label: "Evenings (18–24)", rate: 0, other: 1, against: "other times", more: false }],
+    });
+  });
+
+  test("is sharp inside a session when what the next game starts in only goes better", () => {
+    const today = [...session(21, 13, [true]), ...days(true)];
+    expect(sessionForm(today, at(14))).toMatchObject({
+      form: "sharp",
+      played: 1,
+      reasons: [{ label: "Afternoons (12–18)", rate: 1, other: 0, against: "other times", more: true }],
+    });
+  });
+
+  test("reads every pattern the profile shows that the next game starts in, and no other", () => {
+    for (const games of [days(true), days(false), evenings([true, false, false, false])]) {
+      for (const hour of [9, 14, 20]) {
+        const shown = new Set(patterns(games).map((p) => p.label));
+        for (const reason of sessionForm(games, at(hour)).reasons) {
+          expect(shown.has(reason.label), reason.label).toBe(true);
+        }
+      }
+    }
+    const labels = sessionForm(days(true), at(14)).reasons.map((r) => r.label);
+    expect(labels, "not the evenings, in the afternoon").not.toContain("Evenings (18–24)");
   });
 });
 
