@@ -103,14 +103,14 @@ Responses are cached: matches for good, profiles for 2 minutes. The server count
 
 ### League client API (LCU), on the player's computer
 
-Crit knows this API is unsupported and may change without notice. A failed call disables the feature that needed it and nothing else. Every write follows a click. Three writes follow it later, each armed by a click and off by default every time: accepting the matches of the search the player is in, until that search ends, and locking in the one champion they named as their ban and as their pick, each once. None is a setting, and none outlives its search or its champion select.
+Crit knows this API is unsupported and may change without notice. A failed call disables the feature that needed it and nothing else. Every write follows a click. Three writes follow it later, each armed by a click and off by default every time: accepting the matches of the search the player is in, until that search ends, and locking in the one champion they named as their ban and as their pick, each once. A fourth is a hover and never a lock: a ban the player clicked in Crit before the ban phase is shown in the client once when their ban comes up, unless they hover or lock one themself. None is a setting, and none outlives its search or its champion select.
 
 | Endpoint | Method | Use |
 |---|---|---|
 | `/lol-summoner/v1/current-summoner`, `/lol-ranked/v1/current-ranked-stats`, `/lol-chat/v1/me`, `/riotclient/region-locale`, `/lol-platform-config/v1/namespaces/LoginDataPacket/platformId` | GET | Who is signed in, their rank and their region |
 | `/lol-gameflow/v1/gameflow-phase`, `/lol-gameflow/v1/session`, `/lol-gameflow/v1/availability` | GET | Which screen the player is on, and whether the client can queue yet |
 | `/lol-champ-select/v1/session` | GET, WebSocket | Picks and bans as the client shows them |
-| `/lol-champ-select/v1/session/actions/{id}` | PATCH | Show a suggested champion as the player's ban or pick, on a click (hovered, not locked). Lock in the champion the player armed as their ban or pick, once, when that turn comes |
+| `/lol-champ-select/v1/session/actions/{id}` | PATCH | Show a suggested champion as the player's ban or pick, on a click (hovered, not locked). A ban clicked while players still plan, when the client keeps none, is shown once when the player's ban comes up and they show no other. Lock in the champion the player armed as their ban or pick, once, when that turn comes |
 | `/lol-champ-select/v1/session/my-selection` | PATCH | Summoner spell import, on a click |
 | `/lol-perks/v1/pages`, `/lol-perks/v1/pages/{id}`, `/lol-perks/v1/inventory`, `/lol-perks/v1/currentpage` | GET, POST, PUT, DELETE | Rune page import, on a click. When every slot is taken it overwrites the selected page |
 | `/lol-item-sets/v1/item-sets/{summonerId}/sets` | GET, PUT | Item set import, on a click |
