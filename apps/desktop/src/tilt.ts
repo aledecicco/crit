@@ -366,7 +366,8 @@ export interface Pattern {
 /**
  * The situations and parts of the day where the player's games say something, the widest gap
  * first. A slice without enough games on both sides is left out, and so is one the player wins no
- * differently in: that is no pattern.
+ * differently in: that is no pattern. The night stands once, as the late-night situation,
+ * and so does a split two situations name from either side.
  */
 export function patterns(newestFirst: GameRecord[]): Pattern[] {
   const called = (s: Split, label: string, against: string) => {
@@ -375,8 +376,18 @@ export function patterns(newestFirst: GameRecord[]): Pattern[] {
       ? [{ label, rate: s.wins / s.games, other: s.otherWins / s.otherGames, against, verdict: v }]
       : [];
   };
+  const { limits, tallies } = read(newestFirst);
+  const told = (s: Situation) => tallies.some((t) => t.situation === s && called(t, "", "").length > 0);
+  // A long session that starts where the cold games end is the same split from its other side:
+  // said once, as the side the player wins less in.
+  const mirrored = limits.long === limits.cold + 1 && told("cold_start") && told("long_session");
   return [
-    ...records(newestFirst).flatMap((t) => called(t, t.label, "otherwise")),
-    ...byDayPart(newestFirst).flatMap((p) => called(p, DAY_PART_TEXT[p.part], "other times")),
+    ...tallies
+      .filter((t) => !(mirrored && ["cold_start", "long_session"].includes(t.situation) && verdict(t) === "better"))
+      .flatMap((t) => called(t, t.label, "otherwise")),
+    // The night is the late-night situation already: the same games, said once.
+    ...byDayPart(newestFirst)
+      .filter((p) => p.part !== "night")
+      .flatMap((p) => called(p, DAY_PART_TEXT[p.part], "other times")),
   ].sort((a, b) => Math.abs(b.rate - b.other) - Math.abs(a.rate - a.other));
 }

@@ -272,10 +272,29 @@ describe("patterns", () => {
     ).toEqual([
       ["After a loss", "0%", "worse", "67% otherwise"],
       ["Game 4 and later", "0%", "worse", "67% otherwise"],
-      ["First 3 games of a session", "67%", "better", "0% otherwise"],
       ["Mornings (5–12)", "75%", "better", "25% other times"],
       ["Evenings (18–24)", "25%", "worse", "75% other times"],
     ]);
+  });
+
+  test("says the night once, as the late-night situation", () => {
+    // Ten nights lost, ten evenings won.
+    const games = Array.from({ length: 10 }, (_, d) => [
+      ...session(10 - d, 20, [true]),
+      ...session(10 - d, 1, [false]),
+    ]).flat();
+    expect(patterns(games).map((p) => [p.label, p.verdict])).toEqual([
+      ["Midnight to 5 a.m.", "worse"],
+      ["Evenings (18–24)", "better"],
+    ]);
+  });
+
+  test("says a split once when the cold games end where the long session starts", () => {
+    // Two wins then two losses, every evening: the first two games and game three on are the same split.
+    const games = evenings([true, true, false, false]);
+    const labels = patterns(games).map((p) => [p.label, p.verdict]);
+    expect(labels).toContainEqual(["Game 3 and later", "worse"]);
+    expect(labels.map(([label]) => label)).not.toContain("First 2 games of a session");
   });
 
   test("calls nothing on a gap chance alone makes often, however wide it looks", () => {
