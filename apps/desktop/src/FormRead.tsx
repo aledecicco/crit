@@ -8,9 +8,11 @@ const FORM_TEXT: Record<Form, string> = {
   fresh: "Fresh",
   cold: "Cold",
   warm: "Warmed up",
+  sharp: "Sharp",
   steady: "Steady",
   tilted: "Tilted",
   tired: "Tired",
+  off: "Off",
 };
 
 /**
@@ -42,7 +44,9 @@ export function FormRead(props: { form: SessionForm }) {
                   <span>{reason.label}</span>
                   <span class="rate">{wholePercent(reason.rate)}</span>
                 </span>
-                <span class="session-game">{wholePercent(reason.other)} otherwise</span>
+                <span class="session-game">
+                  {wholePercent(reason.other)} {reason.against}
+                </span>
               </li>
             )}
           </For>

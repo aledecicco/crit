@@ -227,39 +227,47 @@ export function warnings(newestFirst: GameRecord[], now: number): Tally[] {
 
 /**
  * The player's state before the next game, named for its cause. Fresh and steady are the first
- * game and the later ones with nothing to tell. The rest come from the player's own record: cold
- * through the opening games that go worse for them and warm once past them, tilted on a losing streak that costs
- * them, tired deep in a session or late at night when those do.
+ * game and the later ones with nothing to tell. The rest come from the player's own record, from
+ * the same patterns their profile shows: cold through the opening games that go worse for them and
+ * warm once past them, tilted on a losing streak that costs them, tired deep in a session or late
+ * at night when those do, off at a time of day they win less in, and sharp when what the next game
+ * starts in only goes better for them.
  */
-export type Form = "fresh" | "cold" | "warm" | "steady" | "tilted" | "tired";
+export type Form = "fresh" | "cold" | "warm" | "sharp" | "steady" | "tilted" | "tired" | "off";
 
 /** The forms in which the player's record says they do worse now. */
-export const WORSE_FORMS: readonly Form[] = ["cold", "tilted", "tired"];
+export const WORSE_FORMS: readonly Form[] = ["cold", "tilted", "tired", "off"];
 
 /** A fact about the player and their session, never a guess at the match. */
 export interface SessionForm {
   form: Form;
   played: number;
   losses: number;
-  /** Why the form reads as it does, from the player's own record; none when it has nothing to tell. */
+  /**
+   * Every pattern of the player's own record the next game starts in, what they win less in
+   * first; none when their record has nothing to tell.
+   */
   reasons: Reason[];
 }
 
-/** One reason for the form: the situation the next game starts in, and how the player does in it. */
+/** One reason for the form: a situation or time of day the next game starts in, and how the player does in it. */
 export interface Reason {
   /** The situation, as a label: "After a loss". */
   label: string;
   /** Their win rate in it, and in the rest of their games. */
   rate: number;
   other: number;
+  /** What the rest of their games are, after that rate: "otherwise". */
+  against: string;
   /** Whether they win more in it. */
   more: boolean;
 }
 
-const told = (more: boolean, label: string, s: Split): Reason => ({
+const told = (more: boolean, label: string, s: Split, against = "otherwise"): Reason => ({
   label,
   rate: s.wins / s.games,
   other: s.otherWins / s.otherGames,
+  against,
   more,
 });
 
@@ -275,25 +283,42 @@ export function sessionForm(newestFirst: GameRecord[], now: number): SessionForm
   const session = sessionAt(newestFirst, now);
   const { limits, tallies } = read(newestFirst);
   const next = situationsOf(session, now, limits);
-  const bad = tallies.filter((t) => next.has(t.situation) && worse(t));
-  const cost = (s: Situation) => bad.some((t) => t.situation === s);
+  const part = dayPart(now);
+  const slices: { split: Split; label: string; against: string; situation?: Situation }[] = [
+    ...tallies
+      .filter((t) => next.has(t.situation))
+      .map((t) => ({ split: t, label: t.label, against: "otherwise", situation: t.situation })),
+    // The night is the late-night situation already.
+    ...byDayPart(newestFirst)
+      .filter((p) => p.part === part && p.part !== "night")
+      .map((p) => ({ split: p, label: DAY_PART_TEXT[p.part], against: "other times" })),
+  ];
+  const called = slices.flatMap((s) => {
+    const v = verdict(s.split);
+    return v === "better" || v === "worse" ? [{ ...s, reason: told(v === "better", s.label, s.split, s.against) }] : [];
+  });
+  const bad = called.filter((c) => !c.reason.more);
+  const good = called.filter((c) => c.reason.more).map((c) => c.reason);
+  const cost = (s: Situation) => bad.some((c) => c.situation === s);
   const first = tallies.find((t) => t.situation === "cold_start");
-  const firstGames = first ? verdict(first) : null;
 
   if (bad.length > 0) {
-    const form = cost("losing_streak") ? "tilted" : cost("long_session") || cost("late_night") ? "tired" : "cold";
-    return { form, ...session, reasons: bad.map((t) => told(false, t.label, t)) };
+    const form = cost("losing_streak")
+      ? "tilted"
+      : cost("long_session") || cost("late_night")
+        ? "tired"
+        : cost("cold_start")
+          ? "cold"
+          : "off";
+    return { form, ...session, reasons: [...bad.map((c) => c.reason), ...good] };
   }
-  if (session.played === 0)
-    return {
-      form: "fresh",
-      ...session,
-      reasons: first && firstGames === "better" ? [told(true, first.label, first)] : [],
-    };
-  if (first && firstGames === "worse") {
-    return { form: "warm", ...session, reasons: [told(true, `Game ${limits.cold + 1} and later`, rest(first))] };
+  if (session.played === 0) return { form: "fresh", ...session, reasons: good };
+  if (first && verdict(first) === "worse") {
+    const warmed = told(true, `Game ${limits.cold + 1} and later`, rest(first));
+    // A long session that starts where the cold games end is the same games.
+    return { form: "warm", ...session, reasons: [warmed, ...good.filter((r) => r.label !== warmed.label)] };
   }
-  return { form: "steady", ...session, reasons: [] };
+  return { form: good.length > 0 ? "sharp" : "steady", ...session, reasons: good };
 }
 
 export type DayPart = "morning" | "afternoon" | "evening" | "night";
