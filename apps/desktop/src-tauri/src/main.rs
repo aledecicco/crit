@@ -1244,6 +1244,21 @@ async fn lock_armed(handle: &tauri::AppHandle, select: Option<&ChampSelect>) {
             Err(e) => tracing::warn!("armed: could not lock the {kind:?}: {e}"),
         }
     }
+    // A ban chosen from Crit while players planned is shown in the client now that it can be.
+    let owed = select.and_then(|select| change_armed(handle, |armed| armed.on_ban_turn(select)));
+    if let Some(champion) = owed {
+        let shown = match client_rest().await {
+            Ok(rest) => {
+                lcu::champ_select::hover(&rest, lcu::champ_select::Action::Ban, champion).await.map_err(Error::from)
+            }
+            Err(e) => Err(e),
+        };
+        match shown {
+            Ok(true) => tracing::info!("armed: showed the ban the player chose while planning"),
+            Ok(false) => tracing::warn!("armed: no ban left to show the player's choice on"),
+            Err(e) => tracing::warn!("armed: could not show the ban the player chose: {e}"),
+        }
+    }
 }
 
 /// How often the queue is read while an accept is armed, and how long after arming the client may
@@ -1777,7 +1792,22 @@ async fn hover_champion(
     kind: lcu::champ_select::Action,
     champion: ChampionId,
 ) -> Result<bool, Error> {
-    let shown = lcu::champ_select::hover(&client_rest().await?, kind, champion).await?;
+    let planning = handle
+        .state::<LiveClient>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|current| current.as_ref().map(|select| select.phase == lcu::champ_select::Phase::Planning))
+        .unwrap_or(false);
+    let shown = match lcu::champ_select::hover(&client_rest().await?, kind, champion).await {
+        Ok(shown) => shown,
+        // The client may refuse a ban while players plan: it is kept, and shown when bans open.
+        Err(e) if planning && kind == lcu::champ_select::Action::Ban => {
+            tracing::info!("armed: the client took no ban while planning: {e}");
+            true
+        }
+        Err(e) => return Err(e.into()),
+    };
     if shown {
         change_armed(&handle, |armed| armed.show(kind, champion));
     }
